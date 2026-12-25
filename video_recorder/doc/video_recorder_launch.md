@@ -28,6 +28,7 @@ ros2 run video_recorder video_recorder --ros-args -p video_duration:=60 -r camer
 | `video_fps` | `10.0` | 视频帧率。和相机的帧率一致时画面速度才对 |
 | `save_dir` | 空 | 保存目录，留空时是 `~/xju_data/video`，不存在会自动创建 |
 | `image_topic` | `/camera_front/image` | 图像话题 |
+| `reliable` | `true` | 用 reliable 方式订阅图像，不丢帧。相机驱动按 best effort 发布时要设成 `false`，否则收不到 |
 
 ### 话题
 - 订阅图像（`sensor_msgs/Image`）和 `/odom`（`nav_msgs/Odometry`，用来显示车速，没有也能录）
@@ -36,6 +37,7 @@ ros2 run video_recorder video_recorder --ros-args -p video_duration:=60 -r camer
 录的时候文件名是 `ongoing.mp4`，一段录完改名为 `video_开始时间.mp4`，终端提示 `Save video to ...`。
 
 ### 常见问题
+- **一直没有视频文件**：没有收到图像。用 `ros2 topic info -v 图像话题` 看发布端的 Reliability，是 `BEST_EFFORT` 就加上 `reliable:=false`
 - **`Open .../ongoing.mp4 failed!`**：目录没有写权限，或者 OpenCV 没有 FFmpeg 支持。Ubuntu 自带的 `libopencv-dev` 是有的
 - **硬盘占满**：不会自动删除旧视频，要自己定期清理
 

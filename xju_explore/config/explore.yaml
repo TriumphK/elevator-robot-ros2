@@ -23,7 +23,7 @@ global_costmap:
         enabled: true
         observation_sources: laser_2d camera
         camera:
-          topic: /camera_front/depth/points
+          topic: /camera_front/depth/points_sparse    # 仿真里由 xju_bridge_node 抽稀，真车换成自己相机的点云
           data_type: "PointCloud2"
           marking: true
           clearing: true
@@ -46,7 +46,7 @@ local_costmap:
         enabled: true
         observation_sources: laser_2d camera
         camera:
-          topic: /camera_front/depth/points
+          topic: /camera_front/depth/points_sparse
           data_type: "PointCloud2"
           marking: true
           clearing: true
