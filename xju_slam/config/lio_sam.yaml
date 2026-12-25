@@ -8,10 +8,11 @@
     odomTopic: "odometry/imu"                   # IMU pre-preintegration odometry, same frequency as IMU
     gpsTopic: "odometry/gpsz"                   # GPS odometry topic from navsat, see module_navsat.launch file
 
-    # Frames
-    lidarFrame: "top_laser_link"
-    baselinkFrame: "base_link"
-    odometryFrame: "odom"
+    # Frames。LIO-SAM 会发布 odometryFrame -> baselinkFrame。仿真里 odom -> base_link 已经由 Gazebo 发布，
+    # 用同样的名字会互相覆盖，所以 LIO-SAM 用自己的一套，其余两段静态变换在 launch 里
+    lidarFrame: "lio_lidar"
+    baselinkFrame: "lio_base"
+    odometryFrame: "lio_odom"
     mapFrame: "map"
 
     # GPS Settings

@@ -8,11 +8,13 @@ LIO-SAM 没有 Jazzy 的安装包，用它的 `ros2` 分支从源码编译：
 sudo apt install ros-jazzy-gtsam ros-jazzy-perception-pcl ros-jazzy-pcl-msgs
 cd ~/ros2_ws/src
 git clone -b ros2 https://github.com/TixiaoShan/LIO-SAM.git
+# Jazzy 里 Eigen 的 CMake 包名是 Eigen3
+sed -i 's/find_package(Eigen REQUIRED)/find_package(Eigen3 REQUIRED)/; s/GTSAM Eigen)/GTSAM Eigen3)/' LIO-SAM/CMakeLists.txt
 cd .. && colcon build --packages-select lio_sam --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ```
 
-它的说明里测试到 Humble 为止，在 Jazzy 上编译如果报错，多半是 GTSAM 版本的问题。
+LIO-SAM 的说明里只测试到 Humble，按上面的步骤在 Jazzy 上编译、运行过，没有问题。
 
 ### 运行
 
@@ -41,6 +43,19 @@ ros2 service call /lio_sam/save_map lio_sam/srv/SaveMap "{resolution: 0.1, desti
 | `params_file` | `config/lio_sam.yaml` | LIO-SAM 参数，数值沿用原来的 `lio_config.yaml` |
 | `navsat` | `false` | 有 GPS 时设成 `true`，见 [module_navsat_launch.py](module_navsat_launch.md) |
 | `rviz` | `true` | 是否打开 RViz，用的是 LIO-SAM 自带的配置 |
+
+### 坐标系
+
+```
+map ──(launch)──> lio_odom ──(LIO-SAM)──> lio_base ──(launch)──> lio_lidar
+```
+
+仿真里 `odom -> base_link` 已经由 Gazebo 发布，LIO-SAM 用自己的一套名字，两边互不影响。RViz 里看不到小车模型是正常的，看 `lio_base` 的位置就行。
+
+真车上没有别的里程计、想让 LIO-SAM 来发布 `odom -> base_link` 时：`config/lio_sam.yaml` 里 `odometryFrame` 改成 `odom`，`baselinkFrame` 改成 `base_link`，`lidarFrame` 改成激光自己的坐标系；launch 里 `map_to_odom` 的 `lio_odom` 改成 `odom`，去掉 `base_to_lidar`。
+
+### 正常现象
+启动后先静止几秒再开。终端会提示 `Point cloud timestamp not available, deskew function disabled`：仿真的一帧点云是同一时刻采的，不需要去畸变，不用管它。真车上出现这条提示，说明点云里没有 `time` 字段，要换驱动或者改设置。
 
 ### 换成自己的激光和 IMU
 在 `config/lio_sam.yaml` 里改：
