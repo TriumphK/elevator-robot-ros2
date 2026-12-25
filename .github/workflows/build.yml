@@ -14,14 +14,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: src/elevator-robot-ros2
 
       - name: 装依赖
         run: |
           apt-get update
-          rosdep update --rosdistro jazzy
+          for i in 1 2 3; do rosdep update --rosdistro jazzy && break; sleep 20; done    # 偶尔会遇到网络错误
           rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy
 
       - name: 编译

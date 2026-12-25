@@ -751,7 +751,7 @@ void UKF::ctrv(const double p_x, const double p_y, const double v,
 }
 
 void UKF::cv(const double p_x, const double p_y, const double v,
-             const double yaw, const double yawd, const double delta_t,
+             const double yaw, const double /*yawd*/, const double delta_t,
              std::vector<double>& state) {
   // Reference: Bayesian Environment Representation, Prediction, and Criticality
   // Assessment for Driver Assistance Systems, 2016
@@ -768,9 +768,9 @@ void UKF::cv(const double p_x, const double p_y, const double v,
   state[4] = yawd_p;
 }
 
-void UKF::randomMotion(const double p_x, const double p_y, const double v,
-                       const double yaw, const double yawd,
-                       const double delta_t, std::vector<double>& state) {
+void UKF::randomMotion(const double p_x, const double p_y, const double /*v*/,
+                       const double yaw, const double /*yawd*/,
+                       const double /*delta_t*/, std::vector<double>& state) {
   // Reference: Bayesian Environment Representation, Prediction, and Criticality
   // Assessment for Driver Assistance Systems, 2016
   double px_p = p_x;
