@@ -4,7 +4,7 @@ amcl3d_node:
     base_frame_id: base_link
     odom_frame_id: odom
     global_frame_id: map
-    transform_tolerance: 0.2
+    transform_tolerance: 0.5
 
     # 初始位姿。三维地图的原点在顶部激光的高度，所以 base_link 的 z 是 -0.61
     set_initial_pose: true
@@ -18,9 +18,9 @@ amcl3d_node:
     init_a_dev: 0.1
 
     # 地图和栅格
-    publish_point_cloud_rate: 10.0
+    publish_point_cloud_rate: 1.0
     grid_slice_z: -1.0
-    publish_grid_slice_rate: 10.0
+    publish_grid_slice_rate: 1.0
     sensor_dev: 0.05
     sensor_range: 0.53
     voxel_size: 0.1

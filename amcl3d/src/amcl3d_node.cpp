@@ -118,16 +118,27 @@ private:
         alpha = this->declare_parameter("alpha", 0.5);
     }
 
+    // 地图不会变，点又很多，所以有新的订阅者时才发
     void on_map_cloud_timer()
     {
-        map_cloud_msg.header.stamp = this->now();
-        map_cloud_pub_->publish(map_cloud_msg);
+        const size_t count = map_cloud_pub_->get_subscription_count();
+        if (count > map_cloud_subscribers)
+        {
+            map_cloud_msg.header.stamp = this->now();
+            map_cloud_pub_->publish(map_cloud_msg);
+        }
+        map_cloud_subscribers = count;
     }
 
     void on_grid_slice_timer()
     {
-        grid_slice_msg.header.stamp = this->now();
-        grid_slice_pub_->publish(grid_slice_msg);
+        const size_t count = grid_slice_pub_->get_subscription_count();
+        if (count > grid_slice_subscribers)
+        {
+            grid_slice_msg.header.stamp = this->now();
+            grid_slice_pub_->publish(grid_slice_msg);
+        }
+        grid_slice_subscribers = count;
     }
 
     void publish_particles()
@@ -382,6 +393,8 @@ private:
     rclcpp::Time next_update_time{0, 0, RCL_ROS_TIME};
     sensor_msgs::msg::PointCloud2 map_cloud_msg;
     nav_msgs::msg::OccupancyGrid grid_slice_msg;
+    size_t map_cloud_subscribers = 0;
+    size_t grid_slice_subscribers = 0;
 
     std::unique_ptr<tf2_ros::Buffer> buffer_;
     std::shared_ptr<tf2_ros::TransformListener> listener_;
