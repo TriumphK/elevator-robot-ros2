@@ -13,6 +13,8 @@ colcon build --packages-up-to lidar_localization_ros2 --cmake-args -DCMAKE_BUILD
 source install/setup.bash
 ```
 
+编译要几分钟到十几分钟。按这个步骤在 Jazzy 上编译、运行过。
+
 ### 运行
 
 ```bash
