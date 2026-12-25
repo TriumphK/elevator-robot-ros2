@@ -27,7 +27,19 @@ ros2 launch xju_pnc nav2_task_launch.py localization:=3d
 | `map3d` | `simple.bt` | 八叉树地图，同上 |
 | `rviz` | `true` | 是否打开 RViz |
 
-大场景的地图是 `map2d:=3dcomplex.yaml map3d:=complex.bt`。
+### 换成大场景
+
+```bash
+# 终端 1
+ros2 launch xju_simu bigscene_launch.py
+# 终端 2，只启动定位
+ros2 launch xju_slam localization_3d_launch.py map2d:=3dcomplex.yaml map3d:=complex.bt
+# 终端 3，给初始位姿
+ros2 topic pub --once /initialpose_ori geometry_msgs/msg/PoseWithCovarianceStamped \
+  "{header: {frame_id: map}, pose: {pose: {position: {x: -0.25, y: 0.1}, orientation: {z: 0.0532, w: 0.9986}}}}"
+```
+
+这张地图录制时的方向和场景差 6.1°，小车从默认位置出生时在地图里的位姿是 (-0.25, 0.10, 6.1°)，所以要先给一次初始位姿。也可以在 RViz 里点 2D Pose Estimate。要接着导航，再开一个终端运行 `ros2 launch xju_pnc nav2_task_launch.py localization:=none rviz:=false`。
 
 ### 启动的节点
 

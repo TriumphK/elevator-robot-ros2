@@ -10,12 +10,18 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+# PCL 查找 FLANN 时会提示 CMP0144，按新策略处理
+if(POLICY CMP0144)
+  cmake_policy(SET CMP0144 NEW)
+endif()
+
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(octomap REQUIRED)
+find_package(OpenMP REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common filters kdtree)
 find_package(pcl_conversions REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -43,7 +49,7 @@ ament_target_dependencies(
   "octomap"
   "PCL"
 )
-target_link_libraries(amcl3d_core ${OCTOMAP_LIBRARIES})
+target_link_libraries(amcl3d_core ${OCTOMAP_LIBRARIES} OpenMP::OpenMP_CXX)
 
 # 定位节点
 add_executable(amcl3d_node src/amcl3d_node.cpp)

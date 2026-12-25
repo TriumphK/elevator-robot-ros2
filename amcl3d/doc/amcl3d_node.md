@@ -38,6 +38,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 | `map_path` | 空，必须给 | 八叉树地图，`.bt` 或 `.ot` |
 | `base_frame_id`、`odom_frame_id`、`global_frame_id` | `base_link`、`odom`、`map` | 坐标系 |
 | `publish_odom_tf` | `false` | 是否由它发布 `odom -> base_link`。底盘已经发布时保持 `false` |
+| `transform_tolerance` | `0.1` | `map -> odom` 的时间往后推多少，s |
 | `set_initial_pose` | `true` | 启动时是否用下面的位姿初始化 |
 | `init_x`、`init_y`、`init_z`、`init_a` | `0.0` | 初始位姿。地图原点在激光高度时，`init_z` 要写成负的激光高度 |
 | `init_x_dev`、`init_y_dev`、`init_z_dev` | `0.05` | 初始粒子散开的范围，m |
@@ -59,7 +60,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 `xju_slam/config/amcl3d.yaml` 里是调好的数值。
 
 ### 正常现象
-第一次用一张新地图时要先计算概率栅格，会打印进度，之后存成同名的 `.grid` 文件。初始化以后就开始发 `map -> odom`，小车动起来粒子才更新。
+第一次用一张新地图时要先计算概率栅格，终端提示 `Computing 3D occupancy grid`，算完提示 `done!`，存成同名的 `.grid` 文件。`simple.bt` 大概 40 s，文件 120 MB。初始化以后就开始发 `map -> odom`，小车动起来粒子才更新。
 
 ### 常见问题
 - **提示 `Odometry transform not received`**：没有 `odometry` 输入。仿真里检查 `xju_bridge_node` 有没有启动

@@ -21,7 +21,9 @@
   <depend>tf2_ros</depend>
   <depend>xju_pnc</depend>
 
+  <exec_depend>nav2_rviz_plugins</exec_depend>
   <exec_depend>ros2launch</exec_depend>
+  <exec_depend>rviz2</exec_depend>
   <exec_depend>xju_slam</exec_depend>
 
   <test_depend>ament_cmake_gtest</test_depend>

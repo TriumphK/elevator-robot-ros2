@@ -35,7 +35,9 @@ ros2 service call /explore_node/cancel std_srvs/srv/Trigger
 ```
 
 ### 注意
+- `simple` 场景东墙有一个 0.9 m 宽的门洞通向场景外面。比 1.2 m（`min_length`）短的边界不去，所以小车不会从这里跑出去；把 `min_length` 调小时要留意
 - 不要同时运行 `localization_launch.py`、`nav2_launch.py`，会有两份 `map`
+- 保存地图时提示 `Failed to spin map subscription`：默认只等 2 s，电脑慢的时候不够，命令最后加上 `--ros-args -p save_map_timeout:=10.0`
 - 探索时小车会自己动，在真车上试之前先把速度调低，手边留好急停
 
 ### 对应原工程

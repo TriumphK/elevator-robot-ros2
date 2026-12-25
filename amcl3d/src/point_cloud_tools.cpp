@@ -17,6 +17,8 @@
 
 #include <filesystem>
 
+#include "rclcpp/rclcpp.hpp"
+
 #include <pcl/kdtree/kdtree_flann.h>
 
 #include "amcl3d/point_cloud_tools.hpp"
@@ -113,13 +115,16 @@ Grid3dInfo::Ptr computeGrid(PointCloudInfo::Ptr pc_info, const double sensor_dev
   /* Compute the distance to the closest point of the grid */
   const float gauss_const1 = static_cast<float>(1. / (grid_info->sensor_dev * sqrt(2 * M_PI)));
   const float gauss_const2 = static_cast<float>(1. / (2. * grid_info->sensor_dev * grid_info->sensor_dev));
-  uint32_t index;
-  float dist;
-  pcl::PointXYZ search_point;
-  std::vector<int> point_idx_nkn_search(1);
-  std::vector<float> point_nkn_squared_distance(1);
+  uint32_t done = 0;
+  /* 每个格子互不影响，用全部 CPU 核一起算 */
+#pragma omp parallel for schedule(dynamic)
   for (uint32_t iz = 0; iz < grid_info->size_z; ++iz)
   {
+    uint32_t index;
+    float dist;
+    pcl::PointXYZ search_point;
+    std::vector<int> point_idx_nkn_search(1);
+    std::vector<float> point_nkn_squared_distance(1);
     for (uint32_t iy = 0; iy < grid_info->size_y; ++iy)
     {
       for (uint32_t ix = 0; ix < grid_info->size_x; ++ix)
@@ -142,6 +147,12 @@ Grid3dInfo::Ptr computeGrid(PointCloudInfo::Ptr pc_info, const double sensor_dev
           grid_info->grid[index].prob = 0.0;
         }
       }
+    }
+#pragma omp critical
+    {
+      ++done;
+      if (done * 10 / grid_info->size_z != (done - 1) * 10 / grid_info->size_z)
+        RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Computing 3D occupancy grid: %u%%", done * 100 / grid_info->size_z);
     }
   }
 
