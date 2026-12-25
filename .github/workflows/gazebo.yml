@@ -16,9 +16,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: nav, run: "sensors gui nav"}
+          - {name: sensors, run: "sensors gui"}
+          - {name: nav, run: "nav"}
+          - {name: zone, run: "zone lattice"}
           - {name: vehicle, run: "ackermann tricycle"}
           - {name: worlds, run: "worlds"}
+          - {name: maps, run: "apartment bigscene"}
+          - {name: big3d, run: "big3d"}
+          - {name: traffic, run: "traffic"}
           - {name: mapping, run: "mapping carto"}
           - {name: explore, run: "explore"}
           - {name: loc3d, run: "loc3d dock"}
@@ -33,7 +38,7 @@ jobs:
       - name: deps
         run: |
           apt-get update
-          rosdep update --rosdistro jazzy
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
           rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
           apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log

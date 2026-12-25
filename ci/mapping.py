@@ -22,4 +22,7 @@ for k in dict.fromkeys([sys.argv[2], '/map']):
     for _ in range(3): K[1:] |= K[:-1]; K[:-1] |= K[1:]; K[:, 1:] |= K[:, :-1]; K[:, :-1] |= K[:, 1:]
     ii, jj = ((wx - o[0]) / r).astype(int), ((wy - o[1]) / r).astype(int); ok = (ii >= 0) & (jj >= 0) & (ii < g.shape[1]) & (jj < g.shape[0])
     print('   建出的墙有 %.3f 落在录好的地图的墙上（0.15 m 以内）' % K[jj[ok], ii[ok]].mean() if ok.any() else '   没有墙')
+    if len(sys.argv) > 4:
+        from scanmap import world_dist
+        e = world_dist(sys.argv[4])(wx, wy); print('   建出的墙离场景墙面 平均 %.3f m，0.1 m 以内 %.3f' % (np.minimum(e, .3).mean(), (e <= 0.1).mean()))
 os._exit(0)
