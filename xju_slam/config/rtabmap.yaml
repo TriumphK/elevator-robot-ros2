@@ -6,8 +6,9 @@
     subscribe_scan: true
     approx_sync: true
     wait_for_transform: 0.2
-    topic_queue_size: 10
-    sync_queue_size: 10
+    # 按时间配对时各话题缓存多少条。里程计 50 Hz，图像要晚 0.1 到 0.3 s 才到，缓存太短会一直配不上
+    topic_queue_size: 20
+    sync_queue_size: 50
 
     RGBD/NeighborLinkRefining: "true"       # 用相邻两帧激光修正里程计
     RGBD/ProximityBySpace: "true"           # 按位置做局部回环

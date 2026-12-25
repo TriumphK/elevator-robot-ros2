@@ -21,7 +21,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 | `odometry` | `geometry_msgs/TransformStamped` | 订阅 | 里程计，仿真里由 `xju_bridge_node` 发布 |
 | `radiorange_sensor` | `xju_interfaces/RangePose` | 订阅 | 测距锚点，没有就不用管 |
 | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | 订阅 | 重新给位姿 |
-| `~/map_point_cloud` | `sensor_msgs/PointCloud2` | 发布 | 地图点云 |
+| `~/map_point_cloud` | `sensor_msgs/PointCloud2` | 发布 | 地图点云，有新的订阅者时才发 |
 | `~/grid_slice` | `nav_msgs/OccupancyGrid` | 发布 | 概率栅格在某个高度的切片 |
 | `~/particle_cloud` | `geometry_msgs/PoseArray` | 发布 | 粒子 |
 | `~/pointcloud_filtered` | `sensor_msgs/PointCloud2` | 发布 | 滤波后的当前帧 |
@@ -54,7 +54,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 | `sensor_range` | `0.5` | 测距锚点的误差，m |
 | `alpha` | `0.5` | 点云的权重，`1 - alpha` 是测距锚点的权重 |
 | `take_off_height` | `0.5` | 原来给无人机用：没有飞到这个高度之前只用里程计。地面车设成负数 |
-| `publish_point_cloud_rate`、`publish_grid_slice_rate` | `1.0` | 地图点云、切片的发布频率，Hz |
+| `publish_point_cloud_rate`、`publish_grid_slice_rate` | `1.0` | 每秒检查几次地图点云、切片有没有新的订阅者，有才发一次，Hz |
 | `grid_slice_z` | `0.5` | 切片的高度，m |
 
 `xju_slam/config/amcl3d.yaml` 里是调好的数值。
