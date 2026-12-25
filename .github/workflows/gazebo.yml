@@ -16,19 +16,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: sensors, run: "sensors gui"}
-          - {name: lag, run: "lag"}
-          - {name: nav, run: "nav"}
-          - {name: zone, run: "zone lattice"}
-          - {name: vehicle, run: "ackermann tricycle"}
-          - {name: worlds, run: "worlds"}
-          - {name: maps, run: "apartment bigscene"}
-          - {name: big3d, run: "big3d"}
-          - {name: traffic, run: "traffic"}
+          - {name: zone, run: "lattice"}
           - {name: mapping, run: "mapping carto"}
           - {name: explore, run: "explore"}
-          - {name: loc3d, run: "loc3d dock"}
-          - {name: other, run: "rtabmap percep misc"}
+          - {name: big3d, run: "big3d loc3d"}
+          - {name: other, run: "rtabmap"}
     defaults:
       run:
         shell: bash

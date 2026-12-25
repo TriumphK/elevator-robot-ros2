@@ -1,6 +1,9 @@
 # 开着车按路点走一圈，再把建好的地图和录好的地图比较
 from common import *
 c = start(); c.sub(OccupancyGrid, sys.argv[2], LATCH); c.sub(OccupancyGrid, '/map', LATCH)
+w0 = time.time()
+while sys.argv[2] not in c.last and time.time() - w0 < 90: time.sleep(1)   # 和平时用法一样，建图节点起来以后再开车
+print('等到第一张地图用了 %.0f s' % (time.time() - w0)); c.wait_sim(3)
 def go(wx, wy, lim=60):
     t0 = c.clk
     while c.clk - t0 < lim:
