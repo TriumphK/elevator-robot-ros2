@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - {name: sensors, run: "sensors gui"}
+          - {name: lag, run: "lag"}
           - {name: nav, run: "nav"}
           - {name: zone, run: "zone lattice"}
           - {name: vehicle, run: "ackermann tricycle"}
