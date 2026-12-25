@@ -16,8 +16,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: rate, run: "rate gui"}
-          - {name: explore2, run: "explore"}
+          - {name: f_sensors, run: "sensors lag worlds"}
+          - {name: f_nav, run: "nav lattice"}
+          - {name: f_big, run: "apartment bigscene"}
+          - {name: f_cars, run: "ackermann tricycle"}
+          - {name: f_traffic, run: "traffic zone"}
+          - {name: f_maps, run: "mapping carto explore"}
+          - {name: f_3d, run: "loc3d big3d"}
+          - {name: f_vis, run: "rtabmap dock percep"}
+          - {name: f_misc, run: "misc rate gui"}
     defaults:
       run:
         shell: bash

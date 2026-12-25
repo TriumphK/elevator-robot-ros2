@@ -30,7 +30,7 @@ s_lattice(){ sec 状态栅格规划; up sim ros2 launch xju_simu simple_world_la
 s_zone(){ sec 禁行区 + 覆盖; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up nav ros2 launch xju_pnc nav2_task_launch.py; py 1800 zone.py; shot nav2_zone; errs sim nav; down; }
 s_mapping(){ sec slam_toolbox 建图; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up map ros2 launch xju_slam mapping_launch.py; py 900 mapping.py $MAP/simple.yaml /map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_slam_toolbox --ros-args -p save_map_timeout:=10.0 2>&1 | tail -12; shot mapping; errs map; down; }
 s_rate(){ sec 相机话题的帧率; up sim ros2 launch xju_simu bigscene_launch.py gui:=false; py 900 rate.py /camera_front/image:I /camera_front/depth/image:I /camera_front/depth/points:P /camera_front/depth/points_sparse:P; sec 录像; up vid ros2 launch video_recorder video_recorder_launch.py video_duration:=20 save_dir:=$OUT/video; python3 - <<'P'
-import sys; sys.path.insert(0,'ci')
+import sys,os; sys.path.insert(0,os.environ['CI'])
 from common import *
 c=start(); c.drive(0,0.5,15); c.stop(); os._exit(0)
 P
