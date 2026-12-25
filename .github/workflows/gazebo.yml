@@ -1,0 +1,50 @@
+# 临时分支用：在 GitHub 的机器上用软件渲染跑 Gazebo，检查每个 launch
+name: gazebo
+
+on:
+  push:
+    branches: [ci-gazebo]
+
+jobs:
+  sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: ros:jazzy
+      options: --shm-size=4g
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: nav, run: "sensors gui nav"}
+          - {name: vehicle, run: "ackermann tricycle"}
+          - {name: worlds, run: "worlds"}
+          - {name: mapping, run: "mapping carto"}
+          - {name: explore, run: "explore"}
+          - {name: loc3d, run: "loc3d dock"}
+          - {name: other, run: "rtabmap percep misc"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
+          tail -3 /tmp/rosdep.log
+          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+      - name: run
+        run: bash src/elevator-robot-ros2/ci/run_all.sh ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.name }}
+          path: out
