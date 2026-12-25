@@ -54,6 +54,7 @@ ros2 launch xju_simu gz_world_launch.py gui:=false
 | `/scan` | `sensor_msgs/LaserScan`，10 Hz | 1387 线，±111° | 1800 线，360° | 无 |
 | `/vlp_points` | `sensor_msgs/PointCloud2`，16 线 10 Hz | ✓ | 无 | ✓ |
 | `/camera_front/image`、`/camera_front/depth/image`、`/camera_front/depth/points` | 深度相机，1280×720 10 Hz | ✓ | 无 | 无 |
+| `/camera_front/depth/points_sparse` | 上面的点云抽稀以后的，给代价地图用，由 `xju_bridge` 发布 | ✓ | 无 | 无 |
 | `/ultra_left_front` 等 4 个 | `sensor_msgs/Range` | ✓ | 无 | 无 |
 | `/cmd_vel`（订阅） | `geometry_msgs/Twist` | Gazebo 直接用 | 经过 `twist_to_ackermann` | 经过 `twist_to_ackermann` |
 
@@ -72,5 +73,6 @@ rviz2 -d $(ros2 pkg prefix --share xju_simu)/rviz/xju.rviz
 ### 常见问题
 - **Gazebo 黑屏或者一启动就退出**：多半是显卡驱动不支持 OGRE 2，先单独运行 `gz sim shapes.sdf` 确认 Gazebo 自己能不能用。虚拟机里可以试 `export LIBGL_ALWAYS_SOFTWARE=1`，会很慢。
 - **没有 `/scan`、点云、图像，`/odom` 正常**：这三种传感器靠显卡渲染，原因同上。
+- **相机图像、点云一秒只有两三帧，或者一直收不到**：一帧图像 2.8 MB，一帧点云 29 MB，按 best effort（`SensorDataQoS`）订阅时大部分会丢。自己写的节点改成 reliable 订阅；RViz 里把这个显示的 Reliability Policy 选成 Reliable；只用来避障的话订阅 `/camera_front/depth/points_sparse`。
 - **小车没出现**：看终端里 `create` 的输出。场景的名字固定是 `default`，自己做的场景也要叫这个名字。
 - **按了运行但是 TF 时间对不上**：所有节点都要用仿真时间，自己另外启动的节点加上 `--ros-args -p use_sim_time:=true`。

@@ -26,6 +26,8 @@ ros2 run nav2_map_server map_saver_cli -f ~/explore_map --ros-args -p save_map_t
 
 导航参数在 `config/explore.yaml`，叠加在 `xju_pnc` 的 `nav2.yaml` 后面：地图还没建好，所以全局坐标系用 `carto_map`，静态地图用探索节点整理过的 `/explore_map`。
 
+避障除了二维激光，还用深度相机的点云（`explore.yaml` 里的 `camera`），能看到比激光低或者高的东西。仿真里的话题是 `/camera_front/depth/points_sparse`，由 `xju_bridge_node` 抽稀得到；真车换成自己相机的点云，没有相机时不用改。
+
 ### 中途控制
 
 ```bash

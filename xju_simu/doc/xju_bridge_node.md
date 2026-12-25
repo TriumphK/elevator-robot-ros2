@@ -1,7 +1,8 @@
 ## xju_bridge_node
-做两件事：
+做三件事：
 - 把速度指令和里程计反馈换算成左右轮转速，合成一条消息，方便画曲线看底盘跟得好不好
 - 把 `/odom` 转成 `TransformStamped`，`amcl3d` 用它做里程计输入
+- 把深度相机的点云抽稀。原来 1280×720 的点云一帧 29 MB，Nav2 的代价地图按 best effort 订阅，绝大部分会丢，用不起来
 
 `gz_world_launch.py` 和各个场景的 launch 默认已经启动它。
 
@@ -19,6 +20,8 @@ ros2 run xju_simu xju_bridge_node --ros-args -p use_sim_time:=true
 | `/odom` | `nav_msgs/Odometry` | 订阅 |
 | `/fusion_analysis` | `xju_interfaces/FusionAnalysis` | 发布，5 Hz |
 | `/odom_transform` | `geometry_msgs/TransformStamped` | 发布，和 `/odom` 同频 |
+| `/camera_front/depth/points` | `sensor_msgs/PointCloud2` | 订阅，下面这个话题有人订阅时才去订阅 |
+| `/camera_front/depth/points_sparse` | `sensor_msgs/PointCloud2` | 发布，抽稀后的点云，最多 1.4 万个点 |
 
 ### 参数
 
@@ -27,6 +30,7 @@ ros2 run xju_simu xju_bridge_node --ros-args -p use_sim_time:=true
 | `wheel_separation` | `0.35` | 左右轮间距，m |
 | `wheel_radius` | `0.07` | 轮子半径，m |
 | `publish_period` | `0.2` | `/fusion_analysis` 的发布周期，s |
+| `cloud_stride` | `8` | 点云每隔几行、几列取一个点 |
 
 ### 画曲线
 
