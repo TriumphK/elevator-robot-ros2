@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [orb]
+        kinds: ["raw raw raw raw raw", "rgbd rgbd rgbd rgbd rgbd"]
     defaults:
       run:
         shell: bash
@@ -34,4 +34,4 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
       - name: run
-        run: bash src/elevator-robot-ros2/ci/ext.sh ${{ matrix.run }}
+        run: ORBK="${{ matrix.kinds }}" bash src/elevator-robot-ros2/ci/ext.sh orb
