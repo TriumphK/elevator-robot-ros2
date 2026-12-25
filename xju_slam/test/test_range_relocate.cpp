@@ -30,8 +30,8 @@ nav_msgs::msg::OccupancyGrid load_simple_map()
     map.info.width = width;
     map.info.height = height;
     map.info.resolution = 0.05;
-    map.info.origin.position.x = -50.0;
-    map.info.origin.position.y = -50.0;
+    map.info.origin.position.x = -7.4;
+    map.info.origin.position.y = -4.65;
     map.data.assign(pixels.size(), -1);
     for (int r = 0; r < height; ++r)
     {

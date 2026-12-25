@@ -211,7 +211,7 @@ TEST(FrontierSearch, nearest_first)
 TEST(FrontierSearch, explore_whole_map)
 {
     // 地图名和 yaml 里的原点
-    const std::vector<std::tuple<std::string, double, double>> maps = {{"simple", -50.0, -50.0},
+    const std::vector<std::tuple<std::string, double, double>> maps = {{"simple", -7.4, -4.65},
                                                                        {"apartment", -14.4, -7.45}};
     for (const auto& [name, origin_x, origin_y] : maps)
     {
