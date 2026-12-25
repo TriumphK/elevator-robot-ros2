@@ -19,7 +19,6 @@
 
 #include "rclcpp/rclcpp.hpp"
 
-#include <pcl/kdtree/kdtree_flann.h>
 #include <pcl_conversions/pcl_conversions.h>
 
 namespace amcl3d
@@ -49,18 +48,8 @@ bool Grid3d::open(const std::string& map_path, const double sensor_dev)
     return false;
   }
 
-  /* Try to load the associated grid-map from file */
-  std::string grid_path;
-  if (map_path.compare(map_path.length() - 3, 3, ".bt") == 0)
-    grid_path = map_path.substr(0, map_path.find(".bt")) + ".grid";
-  if (map_path.compare(map_path.length() - 3, 3, ".ot") == 0)
-    grid_path = map_path.substr(0, map_path.find(".ot")) + ".grid";
-
-  if (loadGrid(grid_path, sensor_dev))
-    return true;
-
-  /* Compute the gridMap using kdtree search over the point-cloud */
-  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Computing 3D occupancy grid. This will take some time...");
+  /* Compute the gridMap from the point-cloud */
+  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Computing 3D occupancy grid...");
   try
   {
     grid_info_ = computeGrid(pc_info_, sensor_dev);
@@ -70,11 +59,8 @@ bool Grid3d::open(const std::string& map_path, const double sensor_dev)
     RCLCPP_ERROR(rclcpp::get_logger("amcl3d"), "%s", e.what());
     return false;
   }
-  
-  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Computing 3D occupancy grid done!");
 
-  /* Save grid on file */
-  saveGrid(grid_path);
+  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Computing 3D occupancy grid done!");
 
   return true;
 }
@@ -207,90 +193,6 @@ bool Grid3d::isIntoMap(const float x, const float y, const float z) const
 
   return !pc_info_ || (x >= pc_info_->octo_min_x && x < pc_info_->octo_max_x && y >= pc_info_->octo_min_y &&
                        y < pc_info_->octo_max_y && z >= pc_info_->octo_min_z && z < pc_info_->octo_max_z);
-}
-
-bool Grid3d::saveGrid(const std::string& grid_path)
-{
-  if (!grid_info_)
-    return false;
-
-  auto pf = fopen(grid_path.c_str(), "wb");
-  if (!pf)
-  {
-    RCLCPP_ERROR(rclcpp::get_logger("amcl3d"), "Error opening file %s for writing", grid_path.c_str());
-    return false;
-  }
-
-  /* Write grid general info */
-  fwrite(&grid_info_->size_x, sizeof(uint32_t), 1, pf);
-  fwrite(&grid_info_->size_y, sizeof(uint32_t), 1, pf);
-  fwrite(&grid_info_->size_z, sizeof(uint32_t), 1, pf);
-  fwrite(&grid_info_->sensor_dev, sizeof(double), 1, pf);
-
-  /* Write grid cells */
-  const auto grid_size = grid_info_->size_x * grid_info_->size_y * grid_info_->size_z;
-  fwrite(grid_info_->grid.data(), sizeof(Grid3dCell), grid_size, pf);
-
-  fclose(pf);
-
-  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Grid map successfully saved on %s", grid_path.c_str());
-
-  return true;
-}
-
-bool Grid3d::loadGrid(const std::string& grid_path, const double sensor_dev)
-{
-  auto pf = fopen(grid_path.c_str(), "rb");
-  if (!pf)
-  {
-    RCLCPP_WARN(rclcpp::get_logger("amcl3d"), "Error opening file %s for reading", grid_path.c_str());
-    return false;
-  }
-
-  grid_info_.reset(new Grid3dInfo());
-
-  /* Read grid general info */
-  if (fread(&grid_info_->size_x, sizeof(uint32_t), 1, pf) != 1 || fread(&grid_info_->size_y, sizeof(uint32_t), 1, pf) != 1 ||
-      fread(&grid_info_->size_z, sizeof(uint32_t), 1, pf) != 1 || fread(&grid_info_->sensor_dev, sizeof(double), 1, pf) != 1)
-  {
-    fclose(pf);
-    return false;
-  }
-
-  /* 地图换过之后, 旧的 .grid 文件大小对不上, 要重新计算 */
-  if (grid_info_->size_x != static_cast<uint32_t>(ceil((pc_info_->octo_max_x - pc_info_->octo_min_x) / pc_info_->octo_resol)) ||
-      grid_info_->size_y != static_cast<uint32_t>(ceil((pc_info_->octo_max_y - pc_info_->octo_min_y) / pc_info_->octo_resol)) ||
-      grid_info_->size_z != static_cast<uint32_t>(ceil((pc_info_->octo_max_z - pc_info_->octo_min_z) / pc_info_->octo_resol)))
-  {
-    RCLCPP_WARN(rclcpp::get_logger("amcl3d"), "Loaded grid does not match the map");
-    fclose(pf);
-    return false;
-  }
-
-  if (std::fabs(grid_info_->sensor_dev - sensor_dev) >= std::numeric_limits<double>::epsilon())
-  {
-    RCLCPP_WARN(rclcpp::get_logger("amcl3d"), "Loaded sensorDev is different");
-    fclose(pf);
-    return false;
-  }
-
-  grid_info_->step_y = grid_info_->size_x;
-  grid_info_->step_z = grid_info_->size_x * grid_info_->size_y;
-
-  /* Read grid cells */
-  const auto grid_size = grid_info_->size_x * grid_info_->size_y * grid_info_->size_z;
-  grid_info_->grid.resize(grid_size);
-  const bool complete = fread(grid_info_->grid.data(), sizeof(Grid3dCell), grid_size, pf) == grid_size;
-  fclose(pf);
-  if (!complete)
-  {
-    RCLCPP_WARN(rclcpp::get_logger("amcl3d"), "Grid file %s is broken, compute it again", grid_path.c_str());
-    return false;
-  }
-
-  RCLCPP_INFO(rclcpp::get_logger("amcl3d"), "Grid map successfully loaded from %s", grid_path.c_str());
-
-  return true;
 }
 
 inline uint32_t Grid3d::point2grid(const float x, const float y, const float z) const

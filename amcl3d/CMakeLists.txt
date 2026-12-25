@@ -21,7 +21,6 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(octomap REQUIRED)
-find_package(OpenMP REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common filters kdtree)
 find_package(pcl_conversions REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -49,7 +48,7 @@ ament_target_dependencies(
   "octomap"
   "PCL"
 )
-target_link_libraries(amcl3d_core ${OCTOMAP_LIBRARIES} OpenMP::OpenMP_CXX)
+target_link_libraries(amcl3d_core ${OCTOMAP_LIBRARIES})
 
 # 定位节点
 add_executable(amcl3d_node src/amcl3d_node.cpp)

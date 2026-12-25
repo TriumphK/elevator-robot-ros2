@@ -114,21 +114,56 @@ TEST_F(Amcl3dTest, grid_slice)
     EXPECT_EQ(msg.info.height, 40u);
 }
 
-// 第二次打开读 .grid 缓存；地图换了之后缓存作废
-TEST_F(Amcl3dTest, grid_cache)
+// 每个栅格到最近占据点的距离，和逐点穷举的结果比较。地图里有零散的点，也有合并成大叶子的实心块
+TEST_F(Amcl3dTest, grid_distance)
 {
-    const auto cloud = scan_from(3.0, 2.0, 1.0, 0.3);
-    amcl3d::Grid3d first;
-    ASSERT_TRUE(first.open(map_path, 0.05));
-    const std::string grid_path = (dir / "room.grid").string();
-    ASSERT_TRUE(std::filesystem::exists(grid_path));
+    octomap::OcTree tree(kRes);
+    std::srand(1);
+    for (int i = 0; i < 60; ++i)
+    {
+        tree.updateNode(octomap::point3d(0.05 + kRes * (std::rand() % 25), 0.05 + kRes * (std::rand() % 17),
+                                         0.05 + kRes * (std::rand() % 11)),
+                        true);
+    }
+    for (double x = 0.85; x < 1.6; x += kRes)
+    {
+        for (double y = 0.05; y < 0.8; y += kRes)
+        {
+            for (double z = 0.05; z < 0.8; z += kRes)
+            {
+                tree.updateNode(octomap::point3d(x, y, z), true);
+            }
+        }
+    }
+    ASSERT_TRUE(tree.writeBinary(map_path));
+    auto info = amcl3d::computePointCloud(amcl3d::openOcTree(map_path));
+    const auto grid = amcl3d::computeGrid(info, 0.05);
+    ASSERT_EQ(grid->grid.size(), static_cast<size_t>(grid->size_x) * grid->size_y * grid->size_z);
+    // 实心块确实合并成了大叶子
+    EXPECT_LT(info->cloud->size(), 60u + 512u);
+    double max_error = 0.0;
+    for (uint32_t i = 0; i < grid->grid.size(); ++i)
+    {
+        const double x = info->octo_min_x + kRes * (i % grid->step_y);
+        const double y = info->octo_min_y + kRes * (i % grid->step_z / grid->step_y);
+        const double z = info->octo_min_z + kRes * (i / grid->step_z);
+        double nearest = 1e9;
+        for (const auto& p : info->cloud->points)
+        {
+            nearest = std::min(nearest, std::pow(p.x - x, 2) + std::pow(p.y - y, 2) + std::pow(p.z - z, 2));
+        }
+        max_error = std::max(max_error, std::abs(nearest - grid->grid[i].dist));
+    }
+    EXPECT_LT(max_error, 1e-5);
+}
 
-    amcl3d::Grid3d second;
-    ASSERT_TRUE(second.open(map_path, 0.05));
-    EXPECT_FLOAT_EQ(first.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.3),
-                    second.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.3));
+// 同一个文件换成大一圈的地图，重新打开以后用的是新地图
+TEST_F(Amcl3dTest, change_map)
+{
+    amcl3d::Grid3d grid;
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    EXPECT_FALSE(grid.isIntoMap(7.0, 4.5, 1.0));
 
-    // 换成大一圈的地图，旧缓存的大小对不上，要重新计算并覆盖
     octomap::OcTree tree(kRes);
     for (double x = 0.05; x < 8.0; x += kRes)
     {
@@ -136,10 +171,12 @@ TEST_F(Amcl3dTest, grid_cache)
         tree.updateNode(octomap::point3d(x, 4.95, 1.05), true);
     }
     ASSERT_TRUE(tree.writeBinary(map_path));
-    const auto old_size = std::filesystem::file_size(grid_path);
-    amcl3d::Grid3d third;
-    ASSERT_TRUE(third.open(map_path, 0.05));
-    EXPECT_NE(std::filesystem::file_size(grid_path), old_size);
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    EXPECT_TRUE(grid.isIntoMap(7.0, 4.5, 1.0));
+    nav_msgs::msg::OccupancyGrid msg;
+    ASSERT_TRUE(grid.buildGridSliceMsg(0.5, msg));
+    EXPECT_EQ(msg.info.width, 80u);
+    EXPECT_EQ(msg.info.height, 50u);
 }
 
 // 真实位姿的权重应该比偏开的位姿大

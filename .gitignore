@@ -7,9 +7,6 @@ log/
 __pycache__/
 *.pyc
 
-# amcl3d 由 .bt 地图算出来的概率栅格，很大，用到时自动生成
-*.grid
-
 # 编辑器
 .vscode/
 .idea/
