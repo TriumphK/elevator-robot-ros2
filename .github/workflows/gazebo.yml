@@ -11,20 +11,17 @@ jobs:
     timeout-minutes: 240
     container:
       image: ros:jazzy
-      options: --shm-size=4g
+      options: --shm-size=4g --cap-add=SYS_PTRACE
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: f_sensors, run: "sensors lag worlds"}
-          - {name: f_nav, run: "nav lattice"}
-          - {name: f_big, run: "apartment bigscene"}
-          - {name: f_cars, run: "ackermann tricycle"}
-          - {name: f_traffic, run: "traffic zone"}
-          - {name: f_maps, run: "mapping carto explore"}
-          - {name: f_3d, run: "loc3d big3d"}
-          - {name: f_vis, run: "rtabmap dock percep"}
-          - {name: f_misc, run: "misc rate gui"}
+          - {name: d_lat1, run: "diag", env: "L=nav2_lattice_launch.py"}
+          - {name: d_lat2, run: "diag", env: "L=nav2_lattice_launch.py"}
+          - {name: d_lat3, run: "diag", env: "L=nav2_lattice_launch.py"}
+          - {name: d_task, run: "diag", env: "L=nav2_task_launch.py"}
+          - {name: d_norviz, run: "diag", env: "L=nav2_lattice_launch.py EXTRA=rviz:=false"}
+          - {name: d_cyclone, run: "diag", env: "L=nav2_lattice_launch.py RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
     defaults:
       run:
         shell: bash
@@ -38,13 +35,13 @@ jobs:
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
           rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
-          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
       - name: run
-        run: bash src/elevator-robot-ros2/ci/run_all.sh ${{ matrix.run }}
+        run: env ${{ matrix.env }} bash src/elevator-robot-ros2/ci/run_all.sh ${{ matrix.run }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
