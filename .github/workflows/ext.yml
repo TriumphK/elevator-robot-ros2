@@ -1,0 +1,37 @@
+# 临时分支用：按 doc 里的步骤从源码编译三个第三方包，再运行对应的 launch
+name: ext
+
+on:
+  push:
+    branches: [ci-ext]
+
+jobs:
+  ext:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: ros:jazzy
+      options: --shm-size=4g
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [lio, ndt, orb]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
+        run: |
+          apt-get update
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
+          apt-get install -y git xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+      - name: run
+        run: bash src/elevator-robot-ros2/ci/ext.sh ${{ matrix.run }}
