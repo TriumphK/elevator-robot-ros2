@@ -3,6 +3,14 @@
 
 现在是第一阶段：把 ROS 1 工程 [xju-robot](https://github.com/TriumphK/xju-robot) 的全部功能按 ROS 2 的规范重新写了一遍，代码写法参照 [Learning_ROS2_Foxy_FromZXZ](https://github.com/TriumphK/Learning_ROS2_Foxy_FromZXZ)。每个 launch 和可执行程序都有一份 md 说明，放在各功能包的 `doc/` 目录下。
 
+### 运行效果
+
+| Gazebo 仿真 | 走录好的路径 | 沿车道行驶 |
+| --- | --- | --- |
+| ![Gazebo 仿真](doc/images/gazebo.jpg) | ![走录好的路径](doc/images/follow_path.jpg) | ![沿车道行驶](doc/images/traffic.jpg) |
+| **三维定位** | **动态目标跟踪** | **RTAB-Map 建图** |
+| ![三维定位](doc/images/localization_3d.jpg) | ![动态目标跟踪](doc/images/perception.jpg) | ![RTAB-Map 建图](doc/images/rtabmap.jpg) |
+
 ### 环境
 - Ubuntu 24.04
 - ROS 2 Jazzy

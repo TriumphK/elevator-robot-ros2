@@ -32,6 +32,9 @@ slam_toolbox:
     use_scan_barycenter: true
     minimum_travel_distance: 0.5      # gmapping linearUpdate 是 1.0，slam_toolbox 走密一点回环更稳
     minimum_travel_heading: 0.5       # 同 gmapping angularUpdate
+    # 只转不走也按上面的角度加入新的一帧。默认是 false，只看距离，而激光只能看 222°，
+    # 掉头前后的两帧几乎没有重叠，匹配时会沿着墙滑开 0.2 到 0.3 m
+    check_min_dist_and_heading_precisely: true
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
     link_match_minimum_response_fine: 0.1
