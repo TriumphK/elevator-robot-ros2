@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: points, run: "points"}
+          - {name: mapvar, run: "mapvar"}
     defaults:
       run:
         shell: bash
