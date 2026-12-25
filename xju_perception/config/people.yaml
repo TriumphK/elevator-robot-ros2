@@ -1,0 +1,12 @@
+# 行人跟踪参数，尺寸限制沿用原来 hdl_people_tracking.launch 的 cluster_min_size、cluster_max_size
+perception_node:
+  ros__parameters:
+    tracking_frame: map
+    max_range: 6.0
+    car_size: 0.2
+    sensor_height: 0.68
+    clip_height: 1.5
+    eps: 0.5
+    min_pts: 10
+    min_size: [0.2, 0.2, 0.3]
+    max_size: [2.0, 2.0, 2.0]

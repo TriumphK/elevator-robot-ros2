@@ -1,0 +1,278 @@
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 78
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    - /Status1
+    Splitter Ratio: 0.5
+  Tree Height: 500
+- Class: rviz_common/Selection
+  Name: Selection
+- Class: rviz_common/Tool Properties
+  Expanded:
+  - /2D Goal Pose1
+  - /Publish Point1
+  Name: Tool Properties
+  Splitter Ratio: 0.5886790156364441
+- Class: rviz_common/Views
+  Expanded:
+  - /Current View1
+  Name: Views
+  Splitter Ratio: 0.5
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Alpha: 0.5
+    Color: 160; 160; 164
+    Cell Size: 1
+    Enabled: true
+    Name: Grid
+    Normal Cell Count: 0
+    Plane: XY
+    Plane Cell Count: 10
+    Reference Frame: map
+    Line Style:
+      Line Width: 0.029999999329447746
+      Value: Lines
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Alpha: 1
+    Color: 255; 255; 255
+    Enabled: true
+    Name: PointCloud2
+    Style: Points
+    Size (m): 0.009999999776482582
+    Size (Pixels): 3
+    Color Transformer: RGB8
+    Decay Time: 0
+    Channel Name: rgb
+    Use rainbow: true
+    Invert Rainbow: false
+    Position Transformer: XYZ
+    Axis: Z
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 2.0268399715423584
+      Min Value: -1.1264599561691284
+      Value: true
+    Selectable: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /voxel_cloud
+    Value: true
+  - Class: rviz_default_plugins/LaserScan
+    Alpha: 1
+    Color: 255; 255; 255
+    Enabled: true
+    Name: LaserScan
+    Style: Points
+    Size (m): 0.009999999776482582
+    Size (Pixels): 3
+    Color Transformer: Intensity
+    Decay Time: 0
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Position Transformer: XYZ
+    Axis: X
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 8.349690437316895
+      Min Value: -0.7770289778709412
+      Value: true
+    Selectable: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /scan
+    Value: true
+  - Class: rviz_default_plugins/TF
+    Enabled: true
+    Name: TF
+    Update Interval: 0
+    Frame Timeout: 15
+    Show Arrows: true
+    Show Axes: true
+    Show Names: true
+    Marker Scale: 1
+    Value: true
+  - Class: rviz_default_plugins/Image
+    Enabled: true
+    Name: Image
+    Min Value: 0
+    Max Value: 1
+    Median window: 5
+    Normalize Range: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /camera_front/image
+    Value: true
+  - Class: rtabmap_rviz_plugins/MapCloud
+    Alpha: 1
+    Color: 255; 255; 255
+    Enabled: true
+    Name: MapCloud
+    Style: Points
+    Size (m): 0.009999999776482582
+    Size (Pixels): 3
+    Color Transformer: RGB8
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Position Transformer: XYZ
+    Axis: Z
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 10
+      Min Value: -10
+      Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /rtabmap/mapData
+    Value: true
+  - Class: rtabmap_rviz_plugins/MapGraph
+    Alpha: 1
+    Enabled: true
+    Name: MapGraph
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /rtabmap/mapGraph
+    Value: true
+  - Class: rviz_default_plugins/Map
+    Alpha: 0.699999988079071
+    Enabled: true
+    Name: Map
+    Color Scheme: map
+    Draw Behind: false
+    Topic:
+      Depth: 1
+      Durability Policy: Transient Local
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /rtabmap/map
+    Update Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /rtabmap/map_updates
+    Use Timestamp: false
+    Value: true
+  - Class: rtabmap_rviz_plugins/Info
+    Enabled: true
+    Name: Info
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /rtabmap/info
+    Value: true
+  - Class: rviz_default_plugins/RobotModel
+    Alpha: 1
+    Enabled: true
+    Name: RobotModel
+    Collision Enabled: false
+    Visual Enabled: true
+    TF Prefix: ''
+    Update Interval: 0
+    Description Source: Topic
+    Description File: ''
+    Description Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /robot_description
+    Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/Measure
+    Line color: 128; 128; 0
+  - Class: rviz_default_plugins/SetInitialPose
+    Covariance x: 0.25
+    Covariance y: 0.25
+    Covariance yaw: 0.06853891909122467
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /initialpose
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /goal_pose
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 36.44257354736328
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: -0.9021384119987488
+        Y: -0.2054865062236786
+        Z: 4.170257568359375
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 1.2347952127456665
+      Target Frame: map
+      Value: Orbit (rviz)
+      Yaw: 4.7041850090026855
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1023
+  Hide Left Dock: false
+  Hide Right Dock: true
+  Width: 973
+  X: 60
+  Y: 60

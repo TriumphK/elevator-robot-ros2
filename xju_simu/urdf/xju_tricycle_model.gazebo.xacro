@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!-- 三轮车的 ros2_control 接口和传感器 -->
+<robot name="xju_tricycle_gazebo" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:arg name="imu_visual" default="false"/>
+
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <joint name="front_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="front_steering_hinge_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="left_rear_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_rear_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find xju_simu)/config/tricycle_control.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <gazebo reference="front_wheel">
+    <mu1>2.0</mu1>
+    <mu2>2.0</mu2>
+  </gazebo>
+
+  <xacro:ground_truth_odom/>
+  <xacro:imu_sensor visualize="$(arg imu_visual)"/>
+  <xacro:vlp16_sensor/>
+</robot>

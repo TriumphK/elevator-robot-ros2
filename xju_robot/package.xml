@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>xju_robot</name>
+  <version>0.1.0</version>
+  <description>xju 机器人元功能包，依赖本仓库的所有功能包</description>
+  <maintainer email="1327935436@qq.com">zk</maintainer>
+  <license>GPL-3.0-only</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>amcl3d</exec_depend>
+  <exec_depend>coverage_path_planner</exec_depend>
+  <exec_depend>video_recorder</exec_depend>
+  <exec_depend>xju_costmap_plugins</exec_depend>
+  <exec_depend>xju_explore</exec_depend>
+  <exec_depend>xju_interfaces</exec_depend>
+  <exec_depend>xju_perception</exec_depend>
+  <exec_depend>xju_pnc</exec_depend>
+  <exec_depend>xju_simu</exec_depend>
+  <exec_depend>xju_slam</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

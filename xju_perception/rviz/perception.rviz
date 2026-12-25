@@ -1,0 +1,222 @@
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 78
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    - /Status1
+    Splitter Ratio: 0.5
+  Tree Height: 500
+- Class: rviz_common/Selection
+  Name: Selection
+- Class: rviz_common/Tool Properties
+  Expanded:
+  - /2D Goal Pose1
+  - /Publish Point1
+  Name: Tool Properties
+  Splitter Ratio: 0.5886790156364441
+- Class: rviz_common/Views
+  Expanded:
+  - /Current View1
+  Name: Views
+  Splitter Ratio: 0.5
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Alpha: 0.5
+    Color: 160; 160; 164
+    Cell Size: 1
+    Enabled: true
+    Name: Grid
+    Normal Cell Count: 0
+    Plane: XY
+    Plane Cell Count: 100
+    Reference Frame: <Fixed Frame>
+    Line Style:
+      Line Width: 0.029999999329447746
+      Value: Lines
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Value: true
+  - Class: rviz_default_plugins/RobotModel
+    Name: RobotModel
+    Enabled: true
+    Value: true
+    Description Source: Topic
+    Description Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /robot_description
+    Alpha: 1
+    Visual Enabled: true
+    Collision Enabled: false
+    Update Interval: 0
+    TF Prefix: ''
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Ground
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /ground_cloud
+    Color Transformer: FlatColor
+    Color: 100; 100; 100
+    Style: Points
+    Size (Pixels): 1
+    Size (m): 0.02
+    Alpha: 1
+    Decay Time: 0
+    Position Transformer: XYZ
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Autocompute Intensity Bounds: true
+    Selectable: true
+    Axis: Z
+  - Class: rviz_default_plugins/PointCloud2
+    Name: NonGround
+    Enabled: false
+    Value: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /non_ground_cloud
+    Color Transformer: FlatColor
+    Color: 255; 255; 255
+    Style: Points
+    Size (Pixels): 2
+    Size (m): 0.02
+    Alpha: 1
+    Decay Time: 0
+    Position Transformer: XYZ
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Autocompute Intensity Bounds: true
+    Selectable: true
+    Axis: Z
+  - Class: rviz_default_plugins/PointCloud2
+    Name: Clusters
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /db_scan
+    Color Transformer: Intensity
+    Color: 255; 255; 255
+    Style: Points
+    Size (Pixels): 3
+    Size (m): 0.02
+    Alpha: 1
+    Decay Time: 0
+    Position Transformer: XYZ
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Autocompute Intensity Bounds: true
+    Selectable: true
+    Axis: Z
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Cuboid
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /cuboid_box
+    Namespaces: {}
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Prism
+    Enabled: false
+    Value: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /prism_box
+    Namespaces: {}
+  - Class: rviz_default_plugins/MarkerArray
+    Name: Velocity
+    Enabled: true
+    Value: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /vel_marker
+    Namespaces: {}
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: odom
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/Measure
+    Line color: 128; 128; 0
+  - Class: rviz_default_plugins/PublishPoint
+    Single click: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 14.140935897827148
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0.17378762364387512
+        Y: 0.33135050535202026
+        Z: -0.09538305550813675
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.7597962021827698
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+      Yaw: 4.025440216064453
+    Saved: null
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1025
+  Hide Left Dock: false
+  Hide Right Dock: true
+  Width: 1853
+  X: 60
+  Y: 60

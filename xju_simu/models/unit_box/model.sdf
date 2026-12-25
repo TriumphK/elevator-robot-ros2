@@ -1,0 +1,27 @@
+<?xml version="1.0" ?>
+<!-- 动态障碍物，由 xju_pnc 的 dynamic_objects_control_node 移动，不受重力 -->
+<sdf version="1.9">
+  <model name="unit_box">
+    <link name="link">
+      <gravity>false</gravity>
+      <inertial>
+        <mass>10.0</mass>
+        <inertia>
+          <ixx>1.0</ixx>
+          <iyy>1.0</iyy>
+          <izz>1.0</izz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry><box><size>1 1 1</size></box></geometry>
+      </collision>
+      <visual name="visual">
+        <geometry><box><size>1 1 1</size></box></geometry>
+        <material>
+          <ambient>0.7 0.7 0.7 1</ambient>
+          <diffuse>0.7 0.7 0.7 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>

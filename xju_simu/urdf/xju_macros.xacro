@@ -1,0 +1,232 @@
+<?xml version="1.0"?>
+<!-- 三个车型共用的部件：轮子、固定连接的部件、IMU、16 线激光、里程计插件 -->
+<robot name="xju_macros" xmlns:xacro="http://ros.org/wiki/xacro">
+
+  <!-- 圆柱轮。effort 和 velocity 是关节上限 -->
+  <xacro:macro name="wheel" params="link joint parent xyz mass radius length ixx iyy effort:=10">
+    <link name="${link}">
+      <inertial>
+        <mass value="${mass}"/>
+        <inertia ixx="${ixx}" ixy="0" ixz="0" iyy="${iyy}" iyz="0" izz="${ixx}"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder length="${length}" radius="${radius}"/>
+        </geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder length="${length}" radius="${radius}"/>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="${joint}" type="continuous">
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <parent link="${parent}"/>
+      <child link="${link}"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="${effort}" velocity="1000"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 转向主销 -->
+  <xacro:macro name="steering_hinge" params="name xyz">
+    <link name="${name}">
+      <inertial>
+        <mass value="0.5"/>
+        <inertia ixx="1.35E-05" ixy="0" ixz="0" iyy="2.5E-05" iyz="0" izz="1.35E-05"/>
+      </inertial>
+      <visual>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry>
+          <cylinder length="0.01" radius="0.005"/>
+        </geometry>
+        <material name="black"/>
+      </visual>
+    </link>
+    <joint name="${name}_joint" type="revolute">
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="${name}"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="-0.6" upper="0.6" effort="5.0" velocity="1000"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 只有外形、固定在 parent 上的部件 -->
+  <xacro:macro name="fixed_box" params="link joint parent xyz rpy size color">
+    <link name="${link}">
+      <visual>
+        <geometry>
+          <box size="${size}"/>
+        </geometry>
+        <material name="${color}"/>
+      </visual>
+    </link>
+    <joint name="${joint}" type="fixed">
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <parent link="${parent}"/>
+      <child link="${link}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="fixed_lidar" params="link joint xyz pole_length pole_z">
+    <link name="${link}">
+      <visual>
+        <geometry>
+          <cylinder length="0.02" radius="0.01"/>
+        </geometry>
+        <material name="red"/>
+      </visual>
+      <xacro:if value="${pole_length > 0}">
+        <visual>
+          <origin xyz="0 0 ${pole_z}" rpy="0 0 0"/>
+          <geometry>
+            <cylinder length="${pole_length}" radius="0.0033"/>
+          </geometry>
+          <material name="red"/>
+        </visual>
+      </xacro:if>
+    </link>
+    <joint name="${joint}" type="fixed">
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+      <parent link="base_link"/>
+      <child link="${link}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="fixed_frame" params="link joint parent xyz rpy">
+    <link name="${link}"/>
+    <joint name="${joint}" type="fixed">
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <parent link="${parent}"/>
+      <child link="${link}"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- 2D 激光，话题 scan -->
+  <xacro:macro name="laser_sensor" params="samples half_angle range_min visualize">
+    <gazebo reference="laser_link">
+      <sensor name="laser" type="gpu_lidar">
+        <topic>scan</topic>
+        <gz_frame_id>laser_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>${visualize}</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>${samples}</samples>
+              <resolution>1</resolution>
+              <min_angle>-${half_angle}</min_angle>
+              <max_angle>${half_angle}</max_angle>
+            </horizontal>
+          </scan>
+          <range>
+            <min>${range_min}</min>
+            <max>20</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- 16 线激光，点云话题 vlp_points/points -->
+  <xacro:macro name="vlp16_sensor" params="">
+    <gazebo reference="top_laser_link">
+      <sensor name="vlp16" type="gpu_lidar">
+        <topic>vlp_points</topic>
+        <gz_frame_id>top_laser_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>360</samples>
+              <resolution>1</resolution>
+              <min_angle>-3.141593</min_angle>
+              <max_angle>3.141593</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>16</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.261799</min_angle>
+              <max_angle>0.261799</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.05</min>
+            <max>30</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <!-- IMU，话题 imu。噪声参数与原工程一致 -->
+  <xacro:macro name="imu_sensor" params="visualize">
+    <gazebo reference="imu_link">
+      <sensor name="imu" type="imu">
+        <topic>imu</topic>
+        <gz_frame_id>imu_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>50</update_rate>
+        <visualize>${visualize}</visualize>
+        <imu>
+          <angular_velocity>
+            <xacro:imu_noise tag="x" stddev="2e-4" bias_mean="0.0000075" bias_stddev="0.0000008"/>
+            <xacro:imu_noise tag="y" stddev="2e-4" bias_mean="0.0000075" bias_stddev="0.0000008"/>
+            <xacro:imu_noise tag="z" stddev="2e-4" bias_mean="0.0000075" bias_stddev="0.0000008"/>
+          </angular_velocity>
+          <linear_acceleration>
+            <xacro:imu_noise tag="x" stddev="1.7e-2" bias_mean="0.01" bias_stddev="0.001"/>
+            <xacro:imu_noise tag="y" stddev="1.7e-2" bias_mean="0.01" bias_stddev="0.001"/>
+            <xacro:imu_noise tag="z" stddev="1.7e-2" bias_mean="0.01" bias_stddev="0.001"/>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="imu_noise" params="tag stddev bias_mean bias_stddev">
+    <xacro:element xacro:name="${tag}">
+      <noise type="gaussian">
+        <mean>0.0</mean>
+        <stddev>${stddev}</stddev>
+        <bias_mean>${bias_mean}</bias_mean>
+        <bias_stddev>${bias_stddev}</bias_stddev>
+      </noise>
+    </xacro:element>
+  </xacro:macro>
+
+  <!-- 用仿真真值发布 odom 话题和 odom -> base_link，对应原来的 odometrySource=world 和 gazebo_odometry.py -->
+  <xacro:macro name="ground_truth_odom" params="">
+    <gazebo>
+      <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+        <odom_frame>odom</odom_frame>
+        <robot_base_frame>base_link</robot_base_frame>
+        <odom_topic>odom</odom_topic>
+        <tf_topic>tf</tf_topic>
+        <odom_publish_frequency>50</odom_publish_frequency>
+        <dimensions>2</dimensions>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+
+</robot>

@@ -1,0 +1,20 @@
+# 三轮车的控制器：前轮速度 + 前轮转角
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    wheel_velocity_controller:
+      type: velocity_controllers/JointGroupVelocityController
+    steering_position_controller:
+      type: position_controllers/JointGroupPositionController
+
+wheel_velocity_controller:
+  ros__parameters:
+    joints:
+      - front_wheel_joint
+
+steering_position_controller:
+  ros__parameters:
+    joints:
+      - front_steering_hinge_joint

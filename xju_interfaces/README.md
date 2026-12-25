@@ -1,0 +1,37 @@
+## xju_interfaces
+其他功能包共用的消息和服务。这个包没有可执行程序，也没有 launch，编译好、`source` 之后就能用。
+
+```bash
+colcon build --packages-select xju_interfaces
+source install/setup.bash
+# 查看定义
+ros2 interface show xju_interfaces/srv/XjuTask
+```
+
+### 消息
+
+| 消息 | 用途 | 谁在用 |
+| --- | --- | --- |
+| `msg/FusionAnalysis` | 速度指令和反馈放在一条消息里，画曲线用 | `xju_simu` 的 `xju_bridge_node` 发布 |
+| `msg/XjuPose` | 平面位姿 x、y、yaw | `FusionAnalysis` 的成员 |
+| `msg/RangePose` | 测距锚点的一次测量 | `amcl3d` 订阅，没有测距设备时用不到 |
+
+### 服务
+
+| 服务 | 服务名 | 谁提供 |
+| --- | --- | --- |
+| `srv/XjuTask` | `/xju_task` | `xju_pnc` 的 `state_machine_node` |
+| `srv/KeepOutZone` | `/xju_zone` | `xju_pnc` 的 `nav2_bridge_node`，它再转给两个代价地图里的 `keep_out_layer` |
+| `srv/GetPathInZone` | `/xju_zone_path` | `coverage_path_planner` 的 `path_planning_node` |
+
+具体怎么调用见各功能包的说明：[任务状态机](../xju_pnc/doc/state_machine_node.md)、[禁行区](../xju_costmap_plugins/doc/keep_out_layer.md)、[覆盖路径](../coverage_path_planner/doc/path_planning_launch.md)。
+
+### 和原工程的对应关系
+
+| 原来 | 现在 |
+| --- | --- |
+| `simu/msg/fusion_analysis.msg`、`xjupose.msg` | `msg/FusionAnalysis.msg`、`msg/XjuPose.msg` |
+| `rosinrange_msg/RangePose` | `msg/RangePose.msg` |
+| `pnc/srv/xju_task.srv` | `srv/XjuTask.srv`，常量的数值不变，回复里多了 `success` |
+| 作者修改的 `costmap_2d` 里的 `keepOutZone.srv` | `srv/KeepOutZone.srv`，`command` 的数值不变，多了膨胀方式 `option`、`success` 和 `message` |
+| `coverage_path_planner/srv/GetPathInZone.srv` | `srv/GetPathInZone.srv`，回复里多了 `success` |

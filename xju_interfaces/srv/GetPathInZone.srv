@@ -1,0 +1,8 @@
+uint8 ZIGZAG=0       # 弓字形
+uint8 BACKSHAPED=1   # 回字形
+
+nav_msgs/Path zone   # 区域顶点或沿区域边界录下的路径
+uint8 type
+---
+bool success
+nav_msgs/Path[] coverage_paths

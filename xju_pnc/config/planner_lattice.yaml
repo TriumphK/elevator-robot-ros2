@@ -1,0 +1,33 @@
+# 状态格子规划器，代替原来的 SBPL。叠加在 nav2.yaml 后面用
+# lattice_filepath 在 launch 里给出，文件由 scripts/mprim_to_lattice.py 从原来的 xjureso005.mprim 转换
+planner_server:
+  ros__parameters:
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_smac_planner::SmacPlannerLattice"
+      allow_unknown: true
+      tolerance: 0.25
+      max_iterations: 1000000
+      max_on_approach_iterations: 1000
+      max_planning_time: 5.0
+      analytic_expansion_ratio: 3.5
+      analytic_expansion_max_length: 3.0
+      reverse_penalty: 5.0         # 对应 mprim 里倒车的代价倍数 5
+      non_straight_penalty: 2.0    # 对应 mprim 里转弯的代价倍数 2
+      change_penalty: 0.05
+      cost_penalty: 2.0
+      rotation_penalty: 5.0
+      retrospective_penalty: 0.015
+      lookup_table_size: 20.0
+      allow_reverse_expansion: true
+      cache_obstacle_heuristic: false
+      smooth_path: true
+
+# 膨胀半径要比车体外接圆（最大约 0.46 m）大，规划器才能先用代价排除大部分碰撞检查
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      inflation_layer:
+        inflation_radius: 0.5
+      keep_out_layer:
+        inflation_radius: 0.5

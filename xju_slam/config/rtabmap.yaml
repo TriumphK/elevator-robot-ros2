@@ -1,0 +1,27 @@
+# RTAB-Map 参数，沿用原来的 xju_rtabmap.launch。带斜杠的是 RTAB-Map 自己的参数，都要写成字符串
+/**:
+  ros__parameters:
+    frame_id: base_link
+    subscribe_depth: true
+    subscribe_scan: true
+    approx_sync: true
+    wait_for_transform: 0.2
+    topic_queue_size: 10
+    sync_queue_size: 10
+
+    RGBD/NeighborLinkRefining: "true"       # 用相邻两帧激光修正里程计
+    RGBD/ProximityBySpace: "true"           # 按位置做局部回环
+    RGBD/ProximityByTime: "false"
+    RGBD/ProximityPathMaxNeighbors: "10"
+    Reg/Strategy: "1"                       # 0=视觉, 1=ICP, 2=视觉+ICP
+    Vis/MinInliers: "12"
+    RGBD/OptimizeFromGraphEnd: "false"
+    RGBD/OptimizeMaxError: "4"
+    Reg/Force3DoF: "true"                   # 平面运动
+    Grid/Sensor: "0"                        # 只用激光生成栅格地图，对应原来的 Grid/FromDepth=false
+    Mem/STMSize: "30"
+    RGBD/LocalRadius: "5"
+    Icp/CorrespondenceRatio: "0.2"
+    Icp/PointToPlane: "false"
+    Icp/MaxCorrespondenceDistance: "0.15"
+    Icp/VoxelSize: "0.05"

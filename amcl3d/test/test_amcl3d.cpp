@@ -1,0 +1,206 @@
+#include <gtest/gtest.h>
+#include <unistd.h>
+#include <filesystem>
+#include <fstream>
+
+#include "amcl3d/grid3d.hpp"
+#include "amcl3d/particle_filter.hpp"
+#include "amcl3d/point_cloud_tools.hpp"
+
+/*
+    用一个 6 m x 4 m x 2 m 的带隔墙的房间做八叉树地图，检查地图读取、点云权重和粒子滤波
+    ---原来的测试依赖的 mapfile_complete.bt 没有随源码发布，所以地图在测试里现造
+*/
+namespace
+{
+const double kRes = 0.1;
+
+std::vector<octomap::point3d> room_points()
+{
+    std::vector<octomap::point3d> points;
+    for (double z = 0.05; z < 2.0; z += kRes)
+    {
+        for (double x = 0.05; x < 6.0; x += kRes)
+        {
+            points.emplace_back(x, 0.05, z);
+            points.emplace_back(x, 3.95, z);
+        }
+        for (double y = 0.05; y < 4.0; y += kRes)
+        {
+            points.emplace_back(0.05, y, z);
+            points.emplace_back(5.95, y, z);
+        }
+        // 隔墙，让房间不对称
+        for (double y = 0.05; y < 1.5; y += kRes)
+        {
+            points.emplace_back(2.05, y, z);
+        }
+    }
+    return points;
+}
+
+// 机器人在 (x, y, z, a) 时看到的点云，坐标在 base_link 下
+pcl::PointCloud<pcl::PointXYZ>::Ptr scan_from(double x, double y, double z, double a)
+{
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cloud(new pcl::PointCloud<pcl::PointXYZ>);
+    for (const auto& p : room_points())
+    {
+        const double dx = p.x() - x;
+        const double dy = p.y() - y;
+        cloud->push_back(pcl::PointXYZ(cos(a) * dx + sin(a) * dy, -sin(a) * dx + cos(a) * dy, p.z() - z));
+    }
+    return cloud;
+}
+} // namespace
+
+class Amcl3dTest: public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        dir = std::filesystem::temp_directory_path() / ("amcl3d_test_" + std::to_string(::getpid()));
+        std::filesystem::create_directories(dir);
+        map_path = (dir / "room.bt").string();
+        octomap::OcTree tree(kRes);
+        for (const auto& p : room_points())
+        {
+            tree.updateNode(p, true);
+        }
+        ASSERT_TRUE(tree.writeBinary(map_path));
+    }
+
+    void TearDown() override
+    {
+        std::filesystem::remove_all(dir);
+    }
+
+    std::filesystem::path dir;
+    std::string map_path;
+};
+
+TEST_F(Amcl3dTest, open_map)
+{
+    amcl3d::Grid3d grid;
+    sensor_msgs::msg::PointCloud2 cloud;
+    EXPECT_FALSE(grid.buildMapPointCloudMsg(cloud));
+    EXPECT_FALSE(grid.open((dir / "missing.bt").string(), 0.05));
+
+    // 空文件不能当成地图
+    std::ofstream((dir / "empty.bt").string());
+    EXPECT_FALSE(grid.open((dir / "empty.bt").string(), 0.05));
+
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    EXPECT_TRUE(grid.buildMapPointCloudMsg(cloud));
+    // 墙角的点有重复，去重之后和八叉树的占据栅格数一致
+    auto info = amcl3d::computePointCloud(amcl3d::openOcTree(map_path));
+    EXPECT_EQ(cloud.width * cloud.height, info->cloud->size());
+    EXPECT_NEAR(info->octo_max_x - info->octo_min_x, 6.0, 1e-6);
+    EXPECT_NEAR(info->octo_max_y - info->octo_min_y, 4.0, 1e-6);
+    EXPECT_NEAR(info->octo_max_z - info->octo_min_z, 2.0, 1e-6);
+
+    EXPECT_TRUE(grid.isIntoMap(1.0, 1.0, 1.0));
+    EXPECT_FALSE(grid.isIntoMap(-100.0, -100.0, -100.0));
+}
+
+TEST_F(Amcl3dTest, grid_slice)
+{
+    amcl3d::Grid3d grid;
+    nav_msgs::msg::OccupancyGrid msg;
+    EXPECT_FALSE(grid.buildGridSliceMsg(0.5, msg));
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    EXPECT_FALSE(grid.buildGridSliceMsg(-100.0, msg));
+    ASSERT_TRUE(grid.buildGridSliceMsg(0.5, msg));
+    EXPECT_EQ(msg.info.width, 60u);
+    EXPECT_EQ(msg.info.height, 40u);
+}
+
+// 第二次打开读 .grid 缓存；地图换了之后缓存作废
+TEST_F(Amcl3dTest, grid_cache)
+{
+    const auto cloud = scan_from(3.0, 2.0, 1.0, 0.3);
+    amcl3d::Grid3d first;
+    ASSERT_TRUE(first.open(map_path, 0.05));
+    const std::string grid_path = (dir / "room.grid").string();
+    ASSERT_TRUE(std::filesystem::exists(grid_path));
+
+    amcl3d::Grid3d second;
+    ASSERT_TRUE(second.open(map_path, 0.05));
+    EXPECT_FLOAT_EQ(first.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.3),
+                    second.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.3));
+
+    // 换成大一圈的地图，旧缓存的大小对不上，要重新计算并覆盖
+    octomap::OcTree tree(kRes);
+    for (double x = 0.05; x < 8.0; x += kRes)
+    {
+        tree.updateNode(octomap::point3d(x, 0.05, 0.05), true);
+        tree.updateNode(octomap::point3d(x, 4.95, 1.05), true);
+    }
+    ASSERT_TRUE(tree.writeBinary(map_path));
+    const auto old_size = std::filesystem::file_size(grid_path);
+    amcl3d::Grid3d third;
+    ASSERT_TRUE(third.open(map_path, 0.05));
+    EXPECT_NE(std::filesystem::file_size(grid_path), old_size);
+}
+
+// 真实位姿的权重应该比偏开的位姿大
+TEST_F(Amcl3dTest, cloud_weight)
+{
+    amcl3d::Grid3d grid;
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    const auto cloud = scan_from(3.0, 2.0, 1.0, 0.3);
+    const float truth = grid.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.3);
+    EXPECT_GT(truth, 0.0f);
+    EXPECT_GT(truth, grid.computeCloudWeight(cloud, 3.4, 2.0, 1.0, 0, 0, 0.3));
+    EXPECT_GT(truth, grid.computeCloudWeight(cloud, 3.0, 2.4, 1.0, 0, 0, 0.3));
+    EXPECT_GT(truth, grid.computeCloudWeight(cloud, 3.0, 2.0, 1.0, 0, 0, 0.6));
+}
+
+TEST_F(Amcl3dTest, particle_filter_converge)
+{
+    amcl3d::Grid3d grid;
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    const auto cloud = scan_from(3.0, 2.0, 1.0, 0.3);
+    amcl3d::ParticleFilter filter;
+    EXPECT_FALSE(filter.isInitialized());
+    // 初值偏 0.2 m、0.15 rad
+    filter.init(3000, 3.2, 1.8, 1.0, 0.45, 0.2, 0.2, 0.02, 0.15);
+    EXPECT_TRUE(filter.isInitialized());
+    for (int i = 0; i < 20; ++i)
+    {
+        // 预测里只加噪声
+        filter.predict(1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0);
+        filter.update(grid, cloud, {}, 1.0, 0.5, 0.0, 0.0);
+        filter.resample();
+    }
+    const auto mean = filter.getMean();
+    EXPECT_NEAR(mean.x, 3.0, 0.1);
+    EXPECT_NEAR(mean.y, 2.0, 0.1);
+    EXPECT_NEAR(mean.a, 0.3, 0.05);
+}
+
+// 预测只移动粒子，均值要等更新之后才变
+TEST_F(Amcl3dTest, predict)
+{
+    amcl3d::ParticleFilter filter;
+    filter.init(600, 2.87, 1.64, 0.21, 0.144, 0.05, 0.05, 0.05, 0.1);
+    const auto before = filter.getMean();
+    filter.predict(0.1, 0.1, 0.1, 0.3, -0.067, -0.006, 0.13, 0.052);
+    const auto after = filter.getMean();
+    EXPECT_FLOAT_EQ(before.x, after.x);
+    EXPECT_FLOAT_EQ(before.a, after.a);
+}
+
+// 点云匹配不上、也没有测距数据时，均值退回到里程计的预测值，而不是地图原点
+TEST_F(Amcl3dTest, no_measurement)
+{
+    amcl3d::Grid3d grid;
+    ASSERT_TRUE(grid.open(map_path, 0.05));
+    amcl3d::ParticleFilter filter;
+    filter.init(600, 3.0, 2.0, 1.0, 0.0, 0.05, 0.05, 0.05, 0.05);
+    filter.predict(0.1, 0.1, 0.1, 0.1, 0.5, 0.0, 0.0, 0.0);
+    pcl::PointCloud<pcl::PointXYZ>::Ptr empty(new pcl::PointCloud<pcl::PointXYZ>);
+    filter.update(grid, empty, {}, 0.5, 0.5, 0.0, 0.0);
+    const auto mean = filter.getMean();
+    EXPECT_NEAR(mean.x, 3.5, 0.05);
+    EXPECT_NEAR(mean.y, 2.0, 0.05);
+}

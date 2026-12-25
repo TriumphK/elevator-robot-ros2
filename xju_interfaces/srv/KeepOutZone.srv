@@ -1,0 +1,23 @@
+# command
+uint8 ADD=0             # 添加区域
+uint8 REMOVE=1          # 按 id 删除区域
+uint8 CLEAR=2           # 清空所有区域
+uint8 START_RECORD=3    # 开始用 RViz 的 Publish Point 录制顶点
+uint8 STOP_RECORD=4     # 结束录制并添加区域
+
+# option，区域边缘的膨胀方式
+uint8 OPTION_INIT=0     # 用插件参数 inflation_option 的设置
+uint8 OPTION_NONE=1     # 不膨胀
+uint8 OPTION_LESS=2     # 只膨胀机器人内切半径
+uint8 OPTION_NORM=3     # 正常膨胀
+uint8 OPTION_MORE=4     # 比正常多膨胀一圈
+
+uint8 command
+uint8 cost              # 区域代价，0 表示禁行（254），1-252 表示能走但代价高
+uint8 option
+geometry_msgs/PointStamped[] zone    # 区域顶点（map 坐标系），2 个点是虚拟墙，3 个点以上是多边形
+uint32 id               # REMOVE 时要删除的区域 id
+---
+bool success
+uint32 id               # ADD 或 STOP_RECORD 时新区域的 id
+string message

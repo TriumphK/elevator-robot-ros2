@@ -1,0 +1,224 @@
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 78
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    - /Status1
+    Splitter Ratio: 0.5
+  Tree Height: 500
+- Class: rviz_common/Selection
+  Name: Selection
+- Class: rviz_common/Tool Properties
+  Expanded:
+  - /2D Pose Estimate1
+  - /Publish Point1
+  Name: Tool Properties
+  Splitter Ratio: 0.5886790156364441
+- Class: rviz_common/Views
+  Expanded:
+  - /Current View1
+  Name: Views
+  Splitter Ratio: 0.5
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Alpha: 0.5
+    Color: 160; 160; 164
+    Cell Size: 1
+    Enabled: true
+    Name: Grid
+    Normal Cell Count: 0
+    Plane: XY
+    Plane Cell Count: 100
+    Reference Frame: <Fixed Frame>
+    Line Style:
+      Line Width: 0.029999999329447746
+      Value: Lines
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Value: true
+  - Class: rviz_default_plugins/TF
+    Enabled: true
+    Name: TF
+    Update Interval: 0
+    Frame Timeout: 15
+    Show Arrows: true
+    Show Axes: true
+    Show Names: true
+    Marker Scale: 1
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Alpha: 1
+    Color: 255; 255; 255
+    Enabled: true
+    Name: Map
+    Style: Flat Squares
+    Size (m): 0.009999999776482582
+    Size (Pixels): 3
+    Color Transformer: AxisColor
+    Decay Time: 0
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Position Transformer: XYZ
+    Axis: Z
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 1.875
+      Min Value: -0.7749999761581421
+      Value: true
+    Selectable: true
+    Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /initial_map
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Alpha: 1
+    Color: 255; 255; 255
+    Enabled: true
+    Name: Scan
+    Style: Flat Squares
+    Size (m): 0.05000000074505806
+    Size (Pixels): 3
+    Color Transformer: AxisColor
+    Decay Time: 0
+    Channel Name: intensity
+    Use rainbow: true
+    Invert Rainbow: false
+    Position Transformer: XYZ
+    Axis: Z
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 2.566361904144287
+      Min Value: -0.34319257736206055
+      Value: true
+    Selectable: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /vlp_points
+    Value: true
+  - Class: rviz_default_plugins/Path
+    Alpha: 1
+    Color: 25; 255; 0
+    Enabled: true
+    Name: Path
+    Buffer Length: 1
+    Head Diameter: 0.30000001192092896
+    Head Length: 0.20000000298023224
+    Length: 0.30000001192092896
+    Line Style: Lines
+    Line Width: 0.029999999329447746
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Pose Color: 255; 85; 255
+    Pose Style: None
+    Radius: 0.029999999329447746
+    Shaft Diameter: 0.10000000149011612
+    Shaft Length: 0.10000000149011612
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /path
+    Value: true
+  - Class: rviz_default_plugins/RobotModel
+    Alpha: 1
+    Enabled: true
+    Name: RobotModel
+    Collision Enabled: false
+    Visual Enabled: true
+    TF Prefix: ''
+    Update Interval: 0
+    Description Source: Topic
+    Description File: ''
+    Description Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /robot_description
+    Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: map
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/FocusCamera
+  - Class: rviz_default_plugins/Measure
+    Line color: 128; 128; 0
+  - Class: rviz_default_plugins/SetInitialPose
+    Covariance x: 0.25
+    Covariance y: 0.25
+    Covariance yaw: 0.06853891909122467
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /initialpose
+  - Class: rviz_default_plugins/PublishPoint
+    Single click: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /clicked_point
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 14.140935897827148
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0.17378762364387512
+        Y: 0.33135050535202026
+        Z: -0.09538305550813675
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.7597962021827698
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz)
+      Yaw: 4.025440216064453
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1025
+  Hide Left Dock: false
+  Hide Right Dock: true
+  Width: 1853
+  X: 60
+  Y: 60

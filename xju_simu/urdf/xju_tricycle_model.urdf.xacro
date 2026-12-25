@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!-- 三轮车：前轮既驱动又转向，后面两个从动轮 -->
+<robot name="xju" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:include filename="$(find xju_simu)/urdf/common_properties.xacro"/>
+  <xacro:include filename="$(find xju_simu)/urdf/xju_macros.xacro"/>
+  <xacro:include filename="$(find xju_simu)/urdf/xju_tricycle_model.gazebo.xacro"/>
+
+  <!-- 车身 -->
+  <link name="base_link">
+    <inertial>
+      <mass value="5"/>
+      <inertia ixx="0.041667" ixy="0.0" ixz="0.0" iyy="0.070833" iyz="0.0" izz="0.104167"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.095 0 0.05" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.33 0.3 0.1"/>
+      </geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0.06 0 0.05" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.26 0.2 0.1"/>
+      </geometry>
+    </collision>
+  </link>
+  <xacro:fixed_box link="pic_link" joint="joint_pic" parent="base_link" xyz="0.095 0.0 0.1" rpy="0 0 0"
+                   size="0.33 0.3 0.001" color="brown"/>
+
+  <!-- 前轮：转向 + 驱动 -->
+  <xacro:steering_hinge name="front_steering_hinge" xyz="0.26 0 0"/>
+  <xacro:wheel link="front_wheel" joint="front_wheel_joint" parent="front_steering_hinge" xyz="0 0 0"
+               mass="2" radius="0.07" length="0.05" ixx="0.002867" iyy="0.0049"/>
+
+  <!-- 后轮：从动 -->
+  <xacro:wheel link="left_rear_wheel" joint="left_rear_wheel_joint" parent="base_link" xyz="0 0.175 0"
+               mass="2" radius="0.07" length="0.05" ixx="0.002867" iyy="0.0049"/>
+  <xacro:wheel link="right_rear_wheel" joint="right_rear_wheel_joint" parent="base_link" xyz="0 -0.175 0"
+               mass="2" radius="0.07" length="0.05" ixx="0.002867" iyy="0.0049"/>
+
+  <!-- IMU 和 16 线激光 -->
+  <xacro:fixed_frame link="imu_link" joint="joint_imu" parent="base_link" xyz="0 0 0" rpy="0 0 0"/>
+  <xacro:fixed_lidar link="top_laser_link" joint="joint_top_ladar" xyz="0.13 0 0.61" pole_length="0.6" pole_z="-0.3"/>
+</robot>

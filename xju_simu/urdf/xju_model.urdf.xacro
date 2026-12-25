@@ -1,0 +1,86 @@
+<?xml version="1.0"?>
+<!-- 差速小车：两个驱动轮 + 前万向轮 -->
+<robot name="xju" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:include filename="$(find xju_simu)/urdf/common_properties.xacro"/>
+  <xacro:include filename="$(find xju_simu)/urdf/xju_macros.xacro"/>
+  <xacro:include filename="$(find xju_simu)/urdf/xju_model.gazebo.xacro"/>
+
+  <!-- 车身 -->
+  <link name="base_link">
+    <inertial>
+      <mass value="5"/>
+      <inertia ixx="0.13" ixy="0.0" ixz="0.0" iyy="0.21" iyz="0.0" izz="0.13"/>
+    </inertial>
+    <visual>
+      <origin xyz="0.1 0 0.25" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.4 0.39 0.5"/>
+      </geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="0.1 0 0.25" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.4 0.3 0.5"/>
+      </geometry>
+    </collision>
+  </link>
+  <xacro:fixed_box link="pic_link" joint="joint_pic" parent="base_link" xyz="0.1 0.0 0.5" rpy="0 0 0"
+                   size="0.4 0.39 0.001" color="brown"/>
+
+  <!-- 万向轮：竖直转轴 + 小轮 -->
+  <link name="universal_wheel_link">
+    <inertial>
+      <mass value="0.5"/>
+      <inertia ixx="9.4792E-5" ixy="0" ixz="0" iyy="1.5625E-4" iyz="0" izz="9.4792E-5"/>
+    </inertial>
+    <visual>
+      <geometry>
+        <cylinder length="0.02" radius="0.025"/>
+      </geometry>
+      <material name="black"/>
+    </visual>
+    <collision>
+      <geometry>
+        <cylinder length="0.02" radius="0.025"/>
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint_uw" type="continuous">
+    <origin xyz="0.2 0 -0.01" rpy="0 0 0"/>
+    <parent link="base_link"/>
+    <child link="universal_wheel_link"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+  <xacro:wheel link="front_wheel_link" joint="joint_fw" parent="universal_wheel_link" xyz="0 0 -0.035"
+               mass="0.5" radius="0.025" length="0.02" ixx="9.4792E-5" iyy="1.5625E-4"/>
+
+  <!-- 驱动轮 -->
+  <xacro:wheel link="left_wheel_link" joint="joint_lw" parent="base_link" xyz="0 0.175 0"
+               mass="2" radius="0.07" length="0.05" ixx="0.002867" iyy="0.0049"/>
+  <xacro:wheel link="right_wheel_link" joint="joint_rw" parent="base_link" xyz="0 -0.175 0"
+               mass="2" radius="0.07" length="0.05" ixx="0.002867" iyy="0.0049"/>
+
+  <!-- IMU -->
+  <xacro:fixed_frame link="imu_link" joint="joint_imu" parent="base_link" xyz="0 0 0" rpy="0 0 0"/>
+
+  <!-- 激光 -->
+  <xacro:fixed_lidar link="laser_link" joint="joint_ladar" xyz="0.29 0 -0.01" pole_length="0" pole_z="0"/>
+  <xacro:fixed_lidar link="top_laser_link" joint="joint_top_ladar" xyz="0.1 0 0.61" pole_length="0.1" pole_z="-0.06"/>
+
+  <!-- 前置深度相机。camera_front_base 朝前是 x 轴，camera_front_link 是光学坐标系（朝前是 z 轴） -->
+  <xacro:fixed_frame link="camera_front_base" joint="camera_front_base_joint" parent="base_link"
+                     xyz="0.305 0 0.495" rpy="0 0.174 0"/>
+  <xacro:fixed_frame link="camera_front_link" joint="camera_front_joint" parent="camera_front_base"
+                     xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+
+  <!-- 超声 -->
+  <xacro:fixed_box link="ultra_left_front_link" joint="ultra_left_front_joint" parent="base_link"
+                   xyz="0.3 0.195 0.1" rpy="0 0 ${pi/4}" size="0.01 0.01 0.01" color="red"/>
+  <xacro:fixed_box link="ultra_left_back_link" joint="ultra_left_back_joint" parent="base_link"
+                   xyz="-0.1 0.195 0.1" rpy="0 0 ${3*pi/4}" size="0.01 0.01 0.01" color="red"/>
+  <xacro:fixed_box link="ultra_right_back_link" joint="ultra_right_back_joint" parent="base_link"
+                   xyz="-0.1 -0.195 0.1" rpy="0 0 ${-3*pi/4}" size="0.01 0.01 0.01" color="red"/>
+  <xacro:fixed_box link="ultra_right_front_link" joint="ultra_right_front_joint" parent="base_link"
+                   xyz="0.3 -0.195 0.1" rpy="0 0 ${-pi/4}" size="0.01 0.01 0.01" color="red"/>
+</robot>

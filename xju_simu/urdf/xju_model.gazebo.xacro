@@ -1,0 +1,100 @@
+<?xml version="1.0"?>
+<!-- 差速小车在 Gazebo Harmonic 里的驱动和传感器 -->
+<robot name="xju_gazebo" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:arg name="laser_visual" default="false"/>
+  <xacro:arg name="imu_visual" default="false"/>
+
+  <!-- 差速驱动。里程计话题改名为 wheel_odom，避免和下面的真值里程计冲突 -->
+  <gazebo>
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>joint_lw</left_joint>
+      <right_joint>joint_rw</right_joint>
+      <wheel_separation>0.35</wheel_separation>
+      <wheel_radius>0.07</wheel_radius>
+      <max_linear_acceleration>1.0</max_linear_acceleration>
+      <min_linear_acceleration>-1.0</min_linear_acceleration>
+      <topic>cmd_vel</topic>
+      <odom_topic>wheel_odom</odom_topic>
+      <tf_topic>wheel_odom_tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+  </gazebo>
+  <xacro:ground_truth_odom/>
+  <gazebo>
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>joint_states</topic>
+    </plugin>
+  </gazebo>
+
+  <xacro:imu_sensor visualize="$(arg imu_visual)"/>
+  <xacro:laser_sensor samples="1387" half_angle="1.937315" range_min="0.1" visualize="$(arg laser_visual)"/>
+  <xacro:vlp16_sensor/>
+
+  <!-- 深度相机，话题 camera_front/image、depth_image、points、camera_info -->
+  <gazebo reference="camera_front_base">
+    <sensor name="camera_front" type="rgbd_camera">
+      <topic>camera_front</topic>
+      <gz_frame_id>camera_front_base</gz_frame_id>
+      <always_on>1</always_on>
+      <update_rate>10</update_rate>
+      <camera>
+        <horizontal_fov>1.2386</horizontal_fov>
+        <image>
+          <width>1280</width>
+          <height>720</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.1</near>
+          <far>5</far>
+        </clip>
+        <optical_frame_id>camera_front_link</optical_frame_id>
+      </camera>
+    </sensor>
+  </gazebo>
+
+  <!-- 超声：用一小束激光模拟，桥接时转成 sensor_msgs/Range -->
+  <xacro:macro name="ultrasonic" params="name">
+    <gazebo reference="${name}_link">
+      <sensor name="${name}" type="gpu_lidar">
+        <topic>${name}</topic>
+        <gz_frame_id>${name}_link</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>10</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.1308</min_angle>
+              <max_angle>0.1308</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>10</samples>
+              <resolution>1</resolution>
+              <min_angle>-0.1308</min_angle>
+              <max_angle>0.1308</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.02</min>
+            <max>1.5</max>
+            <resolution>0.02</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.005</stddev>
+          </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <xacro:ultrasonic name="ultra_left_front"/>
+  <xacro:ultrasonic name="ultra_left_back"/>
+  <xacro:ultrasonic name="ultra_right_back"/>
+  <xacro:ultrasonic name="ultra_right_front"/>
+</robot>

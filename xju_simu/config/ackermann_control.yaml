@@ -1,0 +1,23 @@
+# 阿克曼小车的控制器：后轮速度 + 前轮转角
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    wheel_velocity_controller:
+      type: velocity_controllers/JointGroupVelocityController
+    steering_position_controller:
+      type: position_controllers/JointGroupPositionController
+
+# commands 数组的顺序就是 joints 的顺序：左、右
+wheel_velocity_controller:
+  ros__parameters:
+    joints:
+      - left_rear_wheel_joint
+      - right_rear_wheel_joint
+
+steering_position_controller:
+  ros__parameters:
+    joints:
+      - left_steering_hinge_joint
+      - right_steering_hinge_joint

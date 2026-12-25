@@ -1,0 +1,38 @@
+# 三维粒子滤波定位参数，数值沿用原来的 3dlocalization.launch 和 amcl3d.launch
+amcl3d_node:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+    global_frame_id: map
+
+    # 初始位姿。三维地图的原点在顶部激光的高度，所以 base_link 的 z 是 -0.61
+    set_initial_pose: true
+    init_x: 0.0
+    init_y: 0.0
+    init_z: -0.61
+    init_a: 0.0
+    init_x_dev: 0.05
+    init_y_dev: 0.05
+    init_z_dev: 0.05
+    init_a_dev: 0.1
+
+    # 地图和栅格
+    publish_point_cloud_rate: 10.0
+    grid_slice_z: -1.0
+    publish_grid_slice_rate: 10.0
+    sensor_dev: 0.05
+    sensor_range: 0.53
+    voxel_size: 0.1
+
+    # 粒子滤波
+    num_particles: 600
+    odom_x_mod: 0.1
+    odom_y_mod: 0.1
+    odom_z_mod: 0.0
+    odom_a_mod: 0.3
+    resample_interval: 0
+    update_rate: 100.0
+    d_th: 0.05
+    a_th: 0.03
+    take_off_height: -1.0    # 原算法给无人机用，地面车设成负数表示一直有效
+    alpha: 0.5               # 点云权重，1 - alpha 是测距锚点的权重

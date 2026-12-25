@@ -1,0 +1,4 @@
+/ackermann_teleop:
+  ros__parameters:
+    speed: 1.0                # m/s
+    max_steering_angle: 0.34  # rad

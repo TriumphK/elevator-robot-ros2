@@ -1,0 +1,11 @@
+perception_node:
+  ros__parameters:
+    tracking_frame: odom            # 在这个坐标系下跟踪，速度是目标自己的速度
+    max_range: 6.0                  # 只看这么远以内的点
+    car_size: 0.2                   # 激光周围这么大范围内是自己的车身
+    sensor_height: 0.68             # 激光离地高度
+    clip_height: 1.0                # 比激光高出这么多的点不要
+    eps: 0.5                        # 聚类时小于这个距离的点连成一片
+    min_pts: 5
+    min_size: [0.0, 0.0, 0.0]       # 物体的长宽高限制，默认不限制
+    max_size: [100.0, 100.0, 100.0]

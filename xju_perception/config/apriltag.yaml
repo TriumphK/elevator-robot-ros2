@@ -1,0 +1,19 @@
+# AprilTag 识别参数，代替原来的 ar_track_alvar
+# 场景 simple 里的码板上有 8、9、10 三个 36h11 的码，边长 4.4 cm
+/**:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.044
+    max_hamming: 0
+    detector:
+      threads: 2
+      decimate: 1.0        # 码很小，不降采样
+      refine: true
+      sharpening: 0.25
+    pose_estimation_method: "pnp"
+    # 坐标系名字沿用原来的，状态机停靠时用 ar_marker_8
+    tag:
+      ids: [8, 9, 10]
+      frames: ["ar_marker_8", "ar_marker_9", "ar_marker_10"]
+      sizes: [0.044, 0.044, 0.044]

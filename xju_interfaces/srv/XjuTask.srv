@@ -1,0 +1,26 @@
+# type
+uint8 EXECUTE=0               # 执行路径
+uint8 RECORD=1                # 录制路径
+uint8 LOAD_TRAFFIC_ROUTE=2    # 加载车道（半结构化道路）
+uint8 QR_NAV=3                # 二维码停靠
+
+# type = EXECUTE 或 RECORD 时的 command
+uint8 START=0
+uint8 PAUSE=1
+uint8 STOP=2
+
+# type = RECORD 时用来结束录制的 command
+uint8 KEEP_TEACH=1            # 保存示教路径
+uint8 KEEP_COVER_ZZ=2         # 按录下的区域生成弓字形覆盖路径并保存
+uint8 KEEP_COVER_BS=3         # 按录下的区域生成回字形覆盖路径并保存
+uint8 DISCARD=4               # 丢弃
+uint8 KEEP_TRAFFIC_ROUTE=5    # 保存车道，每两个点是一条车道
+
+uint8 type
+uint8 command
+string dir          # 路径文件所在目录，留空用默认目录
+string path_name    # 路径文件名
+string map          # 车道对应的地图名
+---
+bool success
+string message

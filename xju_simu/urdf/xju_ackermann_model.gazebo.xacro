@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<!-- 阿克曼小车的 ros2_control 接口和传感器 -->
+<robot name="xju_ackermann_gazebo" xmlns:xacro="http://ros.org/wiki/xacro">
+  <xacro:arg name="laser_visual" default="false"/>
+  <xacro:arg name="imu_visual" default="false"/>
+
+  <ros2_control name="GazeboSimSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+    <joint name="left_rear_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_rear_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="left_steering_hinge_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="right_steering_hinge_joint">
+      <command_interface name="position"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="left_front_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_front_wheel_joint">
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+  <gazebo>
+    <plugin filename="gz_ros2_control-system" name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+      <parameters>$(find xju_simu)/config/ackermann_control.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <!-- 驱动轮要抓得住地 -->
+  <xacro:macro name="grip" params="link">
+    <gazebo reference="${link}">
+      <mu1>2.0</mu1>
+      <mu2>2.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:grip link="left_rear_wheel"/>
+  <xacro:grip link="right_rear_wheel"/>
+
+  <xacro:ground_truth_odom/>
+  <xacro:imu_sensor visualize="$(arg imu_visual)"/>
+  <xacro:laser_sensor samples="1800" half_angle="3.1415926" range_min="0.5" visualize="$(arg laser_visual)"/>
+</robot>

@@ -1,0 +1,5 @@
+<library path="keep_out_layer">
+  <class type="xju_costmap_plugins::KeepOutLayer" base_class_type="nav2_costmap_2d::Layer">
+    <description>用服务添加、删除虚拟墙和禁行区的代价地图图层</description>
+  </class>
+</library>
