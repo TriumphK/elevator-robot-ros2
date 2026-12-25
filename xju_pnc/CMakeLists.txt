@@ -123,6 +123,9 @@ install(DIRECTORY
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_goal_tracker test/test_goal_tracker.cpp)
+  ament_target_dependencies(test_goal_tracker "rclcpp" "nav2_msgs" "rclcpp_action")
+
   ament_add_gtest(test_half_struct_planner test/test_half_struct_planner.cpp)
   ament_target_dependencies(test_half_struct_planner "geometry_msgs" "visualization_msgs")
   target_link_libraries(test_half_struct_planner xju_pnc_core)

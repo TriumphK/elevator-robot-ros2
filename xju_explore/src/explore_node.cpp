@@ -191,9 +191,10 @@ private:
         goto_ctrl.send_goal(goal);
     }
 
-    bool is_goal_done() const
+    bool is_goal_done()
     {
-        return goto_ctrl.get_status() == GoalStatus::SUCCEEDED || goto_ctrl.get_status() == GoalStatus::FAILED;
+        const GoalStatus status = goto_ctrl.get_status();
+        return status == GoalStatus::SUCCEEDED || status == GoalStatus::FAILED;
     }
 
     std::optional<geometry_msgs::msg::Pose> robot_pose()
