@@ -52,6 +52,8 @@ map ──(launch)──> lio_odom ──(LIO-SAM)──> lio_base ──(launch
 
 仿真里 `odom -> base_link` 已经由 Gazebo 发布，LIO-SAM 用自己的一套名字，两边互不影响。RViz 里看不到小车模型是正常的，看 `lio_base` 的位置就行。
 
+地图的原点是出发时激光所在的位置，比底盘中心靠前 0.1 m。
+
 真车上没有别的里程计、想让 LIO-SAM 来发布 `odom -> base_link` 时：`config/lio_sam.yaml` 里 `odometryFrame` 改成 `odom`，`baselinkFrame` 改成 `base_link`，`lidarFrame` 改成激光自己的坐标系；launch 里 `map_to_odom` 的 `lio_odom` 改成 `odom`，去掉 `base_to_lidar`。
 
 ### 正常现象

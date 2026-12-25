@@ -38,6 +38,8 @@
 | `perception/launch/xju_bundle.launch` | [xju_perception xju_bundle_launch.py](../xju_perception/doc/xju_bundle_launch.md) |
 | `tools/video_recorder/launch/video_recorder.launch` | [video_recorder video_recorder_launch.py](../video_recorder/doc/video_recorder_launch.md) |
 
+`pnc/rviz/pnc.rviz` 原来也没有 launch 用到，没有移植。
+
 新增的 launch：`gz_world`、`map_server`、`navigation` 是几个文件共用的部分；`perception`、`dynamic_objects` 原来只能 `rosrun`。
 
 ### 节点
