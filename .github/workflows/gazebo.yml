@@ -16,12 +16,24 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: a_old1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
-          - {name: a_old2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
-          - {name: a_old3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
-          - {name: a_new1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
-          - {name: a_new2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
-          - {name: a_new3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
+          - {name: r_udp1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
+          - {name: r_udp2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
+          - {name: r_udp3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
+          - {name: r_udp4, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
+          - {name: r_udp5, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
+          - {name: r_cyc1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: r_cyc2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: r_cyc3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: r_cyc4, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: r_cyc5, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: r_def1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
+          - {name: r_def2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
+          - {name: r_def3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
+          - {name: c_rate, run: "rate sensors", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: c_nav, run: "nav zone", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: c_maps, run: "mapping explore", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: c_vis, run: "rtabmap dock percep", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: c_3d, run: "loc3d big3d", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
     defaults:
       run:
         shell: bash

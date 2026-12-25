@@ -56,7 +56,7 @@ for n in ('simple','complex'):
 P
  for i in $(seq ${NLOOP:-12}); do up sim ros2 launch xju_simu simple_world_launch.py gui:=false; for w in $(seq 40); do timeout 3 ros2 topic echo /odom nav_msgs/msg/Odometry --once > /dev/null 2>&1 && break; done; up nav ros2 launch xju_pnc $L $EXTRA; ok=0; for w in $(seq 40); do sleep 1; grep -q "lifecycle_manager_navigation.*Managed nodes are active" $OUT/nav.log && { ok=1; break; }; grep -q "Failed to bring up" $OUT/nav.log && break; done
  echo "第 $i 次 成功=$ok 用时 $w s $(date +%T)"
- [ $ok = 0 ] && BAD=$((BAD+1)); grep -a "Failed to change\|Failed to bring" $OUT/nav.log | cut -c1-200
+ [ $ok = 0 ] && { BAD=$((BAD+1)); grep -a "lifecycle_manager-[0-9]*\]" $OUT/nav.log | tail -3 | cut -c1-180; cp $OUT/nav.log $OUT/nav_bad_$i.log; }; grep -a "Failed to change\|Failed to bring" $OUT/nav.log | cut -c1-200
  if [ $ok = 0 -a "$GDB" = 1 ]; then echo "---- 最后的日志"; grep -a "lifecycle_manager-11\|planner_server-7" $OUT/nav.log | tail -4 | cut -c1-200; P=$(pgrep -f "lib/nav2_planner/planner_server" | head -1); M=$(pgrep -f "__node:=lifecycle_manager_navigation" | head -1); echo "planner $P manager $M"; top -b -n 1 | head -20 | tail -14
   timeout 8 ros2 service call /planner_server/get_state lifecycle_msgs/srv/GetState 2>&1 | tail -2
   for q in $P $M; do echo "==== gdb $q"; timeout 120 gdb -p $q -batch -ex "set pagination off" -ex "thread apply all bt 14" > $OUT/gdb_${i}_$q.txt 2>&1; grep -c "^Thread" $OUT/gdb_${i}_$q.txt; done
