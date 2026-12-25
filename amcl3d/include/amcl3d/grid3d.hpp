@@ -49,13 +49,11 @@ public:
    * \param map_path Route of the map environment.
    * \param sensor_dev Deviation of the point cloud sensor.
    * \return <b>bool=False</b> - If there are problems openning the octotree.
-   * \return <b>bool=True</b> - If the grid map has been loaded and saved.
+   * \return <b>bool=True</b> - If the grid map has been computed.
    *
    * It tries to load the octomap with the input route, showing that the loading was correct and the size that occupies
-   * the octomap. If it can not load the octomap, it shuttles an error to indicate it and the program finish. But it
-   * there is not any problem, the associated grid-map from the input route is looked up by loadGrid method. When it is
-   * found, it is loaded. If there are not any grid-map associated, computeGrid method is called to
-   * create it. Finally, the grid map is saved.
+   * the octomap. If it can not load the octomap, it shows an error and returns false. Otherwise, computeGrid method is
+   * called to create the grid map.
    */
   bool open(const std::string& map_path, const double sensor_dev);
 
@@ -116,29 +114,6 @@ public:
   bool isIntoMap(const float x, const float y, const float z) const;
 
 private:
-  /*! \brief To save the file of map like grid.
-   *
-   * \param grid_path Route where the grid map will be saved.
-   * \return <b>bool=False</b> - If the map has not been save correctly.
-   * \return <b>bool=True</b> - If the map has been save correctly.
-   *
-   * It checks if the grid information has error to return false. If there are not problems, it creates a file checking
-   * the procees of creation. When the file is created, the information is added.
-   */
-  bool saveGrid(const std::string& grid_path);
-
-  /*! \brief To load the grid file.
-   *
-   * \param grid_path Route where the grid map will be saved.
-   * \param sensor_dev Deviation of the point cloud sensor.
-   * \return <b>bool=False</b> - If there are problems with the grid map information or writting the file.
-   * \return <b>bool=True</b> - If the grid map file is saved without problems.
-   *
-   * It checks if there are problems reading the file and if the desviation of the sensor is diferent between the grid
-   * and the variable that user set. Then, the method reads the grid cells and close the file.
-   */
-  bool loadGrid(const std::string& grid_path, const double sensor_dev);
-
   /*! \brief To create a vector that contains the grid data.
    *
    * \param x Point x-axis position.

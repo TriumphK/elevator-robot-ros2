@@ -31,7 +31,8 @@
 | `config/ackermann.yaml` | 阿克曼、三轮车不一样的地方，叠加在 `nav2.yaml` 后面 |
 | `config/planner_lattice.yaml` | 状态格子规划器，叠加在 `nav2.yaml` 后面 |
 | `config/xjureso005.mprim`、`.json` | 运动基元，后者由前者转换得到 |
-| `behavior_trees/navigate_to_pose.xml` | 点到点导航的行为树 |
+| `behavior_trees/navigate_to_pose.xml` | 点到点导航的行为树，每秒重新规划一次 |
+| `behavior_trees/navigate_to_pose_car.xml` | 阿克曼、三轮车用的行为树，目标变了或者路径被挡住时才重新规划 |
 
 ### 编译
 
@@ -47,8 +48,8 @@ source install/setup.bash
 | --- | --- |
 | move_base、move_base_flex | Nav2 的 bt_navigator、controller_server、planner_server |
 | global_planner | NavFn |
-| TEB 局部规划器 | 点到点导航用 MPPI，跟线用 Regulated Pure Pursuit |
+| TEB 局部规划器 | 差速小车点到点用 MPPI；跟线、阿克曼和三轮车点到点用 Regulated Pure Pursuit |
 | SBPL lattice planner | Smac 状态格子规划器 |
 | 作者修改的 costmap_2d（KeepOutLayer） | [xju_costmap_plugins](../xju_costmap_plugins/README.md) |
 
-TEB 没有 Jazzy 的版本。跟线单独用一个控制器，是因为覆盖路径相邻两行只隔 0.35 m，MPPI 会提前拐到下一行。
+TEB 没有 Jazzy 的版本。跟线单独用一个控制器，是因为覆盖路径相邻两行只隔 0.35 m，MPPI 会提前拐到下一行。阿克曼和三轮车到终点附近要前后倒几把才能摆正，MPPI 处理不好，照着状态格子规划器给出的路径走更快。

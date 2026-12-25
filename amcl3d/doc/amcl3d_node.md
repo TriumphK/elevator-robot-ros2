@@ -50,7 +50,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 | `update_rate` | `100.0` | 最高更新频率，Hz |
 | `resample_interval` | `0` | 隔几次更新重采样一次，0 表示每次都做 |
 | `voxel_size` | `0.1` | 点云降采样的格子大小，m |
-| `sensor_dev` | `0.05` | 点云测距误差，m。改了以后会重新计算概率栅格 |
+| `sensor_dev` | `0.05` | 点云测距误差，m |
 | `sensor_range` | `0.5` | 测距锚点的误差，m |
 | `alpha` | `0.5` | 点云的权重，`1 - alpha` 是测距锚点的权重 |
 | `take_off_height` | `0.5` | 原来给无人机用：没有飞到这个高度之前只用里程计。地面车设成负数 |
@@ -60,12 +60,13 @@ ros2 run amcl3d amcl3d_node --ros-args \
 `xju_slam/config/amcl3d.yaml` 里是调好的数值。
 
 ### 正常现象
-第一次用一张新地图时要先计算概率栅格，终端提示 `Computing 3D occupancy grid`，算完提示 `done!`，存成同名的 `.grid` 文件。`simple.bt` 大概 40 s，文件 120 MB。初始化以后就开始发 `map -> odom`，小车动起来粒子才更新。
+启动时先由地图计算概率栅格，终端提示 `Computing 3D occupancy grid done!`，`simple.bt` 不到 1 s，`complex.bt` 2 到 3 s、占 400 MB 内存。初始化以后就开始发 `map -> odom`，小车动起来粒子才更新。
 
 ### 常见问题
 - **提示 `Odometry transform not received`**：没有 `odometry` 输入。仿真里检查 `xju_bridge_node` 有没有启动
 - **提示 `AMCL jump detected`**：粒子跑飞了，发一次 `/initialpose` 重新开始
-- **启动后很久没有反应**：正在计算概率栅格，大地图要几分钟
 
 ### 对应原工程
-`thirdparty/amcl3d`。改掉的问题：重采样时下标越界，粒子权重全为 0 时位置跳到地图原点，换了地图以后还在用旧的 `.grid`，给初始位姿时没有考虑里程计已经走过的距离。
+`thirdparty/amcl3d`。改掉的问题：重采样时下标越界，粒子权重全为 0 时位置跳到地图原点，给初始位姿时没有考虑里程计已经走过的距离。
+
+概率栅格改成用距离变换计算，数值和原来一样，`simple.bt` 从 37 s 缩短到 0.5 s，所以不再存 `.grid` 缓存文件。

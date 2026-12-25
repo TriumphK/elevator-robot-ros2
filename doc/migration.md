@@ -64,7 +64,7 @@
 | Gazebo Classic | Gazebo Harmonic | Classic 在 2025 年 1 月停止维护，Jazzy 也不支持 |
 | gmapping | slam_toolbox | 没有 ROS 2 版本 |
 | move_base、move_base_flex | Nav2 | 同上 |
-| teb_local_planner、costmap_converter | Nav2 MPPI（点到点）、Regulated Pure Pursuit（跟线） | 没有 Jazzy 版本 |
+| teb_local_planner、costmap_converter | Nav2 MPPI（差速小车点到点）、Regulated Pure Pursuit（跟线，阿克曼和三轮车点到点） | 没有 Jazzy 版本 |
 | sbpl_lattice_planner | Nav2 Smac 状态格子规划器 | 没有 ROS 2 版本，运动基元转换后沿用 |
 | hdl_localization、hdl_global_localization | lidar_localization_ros2 | 同上 |
 | hdl_people_tracking | `perception_node` 加尺寸限制 | 同上 |
@@ -94,7 +94,8 @@
 - `xju_relocation` 把激光安装位置写死成 0.29 m；没有匹配上时会发出没有赋值的位姿
 - `rotate_map` 输出的地图上下颠倒；遇到两面差不多长的墙时，方向来回跳
 - AMCL 的里程计噪声设得太大，在长走廊里沿走廊方向的误差会到 1.5 m
-- `amcl3d` 重采样时下标越界；权重全为 0 时位置跳到地图原点；换了地图还在用旧的 `.grid`；给初始位姿时没有考虑里程计已经走过的距离
+- `amcl3d` 启动时要花几十秒到十几分钟计算概率栅格，再存成几百 MB 的 `.grid` 文件，换了地图还会用到旧的。现在 0.5 到 2 s 算完，不存文件
+- `amcl3d` 重采样时下标越界；权重全为 0 时位置跳到地图原点；给初始位姿时没有考虑里程计已经走过的距离
 
 **导航和任务**
 - 沿车道规划时，角度算式里两项写成了同一个点；代价相同的节点会互相覆盖，可能漏掉最短的路

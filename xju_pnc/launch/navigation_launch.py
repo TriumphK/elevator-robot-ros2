@@ -26,6 +26,7 @@ def generate_launch_description():
     map_yaml = DeclareLaunchArgument(name="map", default_value="simple.yaml", description="xju_slam/map 目录下的文件名, 或者完整路径")
     vehicle_params = DeclareLaunchArgument(name="vehicle_params", default_value="nav2.yaml", description="config 目录下的车型参数")
     planner_params = DeclareLaunchArgument(name="planner_params", default_value="nav2.yaml", description="config 目录下的规划器参数")
+    behavior_tree = DeclareLaunchArgument(name="behavior_tree", default_value="navigate_to_pose.xml", description="behavior_trees 目录下的文件名")
     tasks = DeclareLaunchArgument(name="tasks", default_value="true", description="是否启动状态机、禁行区桥接、覆盖规划")
     cmd_vel_topic = DeclareLaunchArgument(name="cmd_vel_topic", default_value="cmd_vel")
     odom_topic = DeclareLaunchArgument(name="odom_topic", default_value="odom")
@@ -100,7 +101,7 @@ def generate_launch_description():
         package="nav2_bt_navigator",
         executable="bt_navigator",
         name="bt_navigator",
-        parameters=nav2_params + [{"default_nav_to_pose_bt_xml": os.path.join(pnc_dir, "behavior_trees", "navigate_to_pose.xml")}],
+        parameters=nav2_params + [{"default_nav_to_pose_bt_xml": PathJoinSubstitution([pnc_dir, "behavior_trees", LaunchConfiguration("behavior_tree")])}],
         remappings=[odom_remap],
         output="screen"
     )
@@ -149,7 +150,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("rviz"))
     )
 
-    ld = LaunchDescription([use_sim_time, localization, map_yaml, vehicle_params, planner_params, tasks, cmd_vel_topic, odom_topic, rviz, rviz_config,
+    ld = LaunchDescription([use_sim_time, localization, map_yaml, vehicle_params, planner_params, behavior_tree, tasks, cmd_vel_topic, odom_topic, rviz, rviz_config,
                             localization_2d, localization_3d,
                             controller_server, planner_server, behavior_server, velocity_smoother, bt_navigator, manager,
                             nav2_bridge, state_machine, coverage, rviz_node])
