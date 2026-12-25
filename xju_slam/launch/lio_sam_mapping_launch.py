@@ -32,6 +32,21 @@ def generate_launch_description():
         for executable in ["lio_sam_imuPreintegration", "lio_sam_imageProjection", "lio_sam_featureExtraction", "lio_sam_mapOptimization"]
     ]
 
+    # LIO-SAM 自己发布 lio_odom -> lio_base, 和 Gazebo 的 odom -> base_link 分开
+    map_to_odom = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="map_to_lio_odom",
+        arguments=["--frame-id", "map", "--child-frame-id", "lio_odom"]
+    )
+    # 顶部激光在车上的安装位置
+    base_to_lidar = Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name="lio_base_to_lidar",
+        arguments=["--x", "0.1", "--z", "0.61", "--frame-id", "lio_base", "--child-frame-id", "lio_lidar"]
+    )
+
     navsat_nodes = IncludeLaunchDescription(
         launch_description_source=PythonLaunchDescriptionSource(
             launch_file_path=os.path.join(slam_dir, "launch", "module_navsat_launch.py")
@@ -47,6 +62,6 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("rviz"))
     )
 
-    ld = LaunchDescription([use_sim_time, params_file, navsat, rviz, *lio_nodes, navsat_nodes, rviz_node])
+    ld = LaunchDescription([use_sim_time, params_file, navsat, rviz, map_to_odom, base_to_lidar, *lio_nodes, navsat_nodes, rviz_node])
 
     return ld
