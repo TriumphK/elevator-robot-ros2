@@ -8,7 +8,7 @@ T = {'/scan': LaserScan, '/vlp_points': PointCloud2, '/imu': Imu, '/camera_front
 if len(sys.argv) > 2:
     T = {k: v for k, v in T.items() if k in sys.argv[2].split(',')}
 for k, t in T.items():
-    c.sub(t, k)
+    c.sub(t, k, QoSProfile(depth=2) if k.endswith('depth/points') and os.environ.get('RELIABLE', '1') == '1' else qos_profile_sensor_data)
 w0 = time.time()
 while any(k not in c.last for k in T) and time.time() - w0 < 120: time.sleep(0.2)
 print('全部话题都来数据用了 %.0f s' % (time.time() - w0), [k for k in T if k not in c.last] or '')
