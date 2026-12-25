@@ -389,7 +389,7 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/TopDownOrtho
-      Angle: -1.5658009052276611
+      Angle: 1.9185245037078857e-07
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
@@ -397,17 +397,18 @@ Visualization Manager:
         Value: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Scale: 16.899749755859375
+      Scale: 40
       Target Frame: <Fixed Frame>
-      X: 9.435396194458008
-      Y: -3.1844470500946045
+      Value: TopDownOrtho (rviz)
+      X: 2
+      Y: 3
     Saved: ~
 Window Geometry:
   Displays:
     collapsed: false
-  Height: 1016
+  Height: 900
   Hide Left Dock: false
   Hide Right Dock: true
-  Width: 1279
+  Width: 1400
   X: 60
   Y: 60
