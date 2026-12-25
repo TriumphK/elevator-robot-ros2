@@ -7,7 +7,8 @@ export DISPLAY=:99; Xvfb :99 -screen 0 1500x950x24 +extension GLX > /dev/null 2>
 MAP=$(ros2 pkg prefix --share xju_slam)/map; PTH=$(ros2 pkg prefix --share xju_slam)/path
 PIDS=/tmp/pids; : > $PIDS
 up(){ local n=$1; shift; setsid "$@" > $OUT/$n.log 2>&1 & echo $! >> $PIDS; }
-down(){ for p in $(cat $PIDS); do kill -INT -- -$p 2>/dev/null; done; sleep 10; for p in $(cat $PIDS); do kill -9 -- -$p 2>/dev/null; done; pkill -9 -f "gz sim" ; pkill -9 -f "[r]viz2"; : > $PIDS; sleep 3; }
+tree(){ local c; for c in $(ps -o pid= --ppid $1); do tree $c; done; echo $1; }
+down(){ local A="" p; for p in $(cat $PIDS); do A="$A $(tree $p)"; done; for p in $(cat $PIDS); do kill -INT -- -$p 2>/dev/null; done; sleep 10; for p in $A; do [ -d /proc/$p ] && kill -9 $p 2>/dev/null; done; : > $PIDS; sleep 3; }
 shot(){ timeout 30 import -window root $OUT/$1.png || true; }
 errs(){ for f in "$@"; do grep -E "ERROR|\[Err\]|\[FATAL\]|process has died|Traceback" $OUT/$f.log | cut -c1-260 | sed 's/\[[0-9.]*\]//' | sort | uniq -c | sort -rn | head -${N:-8} | sed "s/^/   $f: /"; done; }
 sec(){ echo; echo "=================== $* ($(date +%T))"; }
@@ -28,6 +29,23 @@ s_traffic(){ sec 沿车道行驶; up sim ros2 launch xju_simu traffic_world_laun
 s_lattice(){ sec 状态栅格规划; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up nav ros2 launch xju_pnc nav2_lattice_launch.py; py 1500 nav.py 4,6,90 8,6,0 0,0,0; shot nav2_lattice; errs sim nav; down; }
 s_zone(){ sec 禁行区 + 覆盖; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up nav ros2 launch xju_pnc nav2_task_launch.py; py 1800 zone.py; shot nav2_zone; errs sim nav; down; }
 s_mapping(){ sec slam_toolbox 建图; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up map ros2 launch xju_slam mapping_launch.py; py 900 mapping.py $MAP/simple.yaml /map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_slam_toolbox --ros-args -p save_map_timeout:=10.0 2>&1 | tail -12; shot mapping; errs map; down; }
+s_rate(){ sec 相机话题的帧率; up sim ros2 launch xju_simu bigscene_launch.py gui:=false; py 900 rate.py /camera_front/image:I /camera_front/depth/image:I /camera_front/depth/points:P /camera_front/depth/points_sparse:P; sec 录像; up vid ros2 launch video_recorder video_recorder_launch.py video_duration:=20 save_dir:=$OUT/video; python3 - <<'P'
+import sys; sys.path.insert(0,'ci')
+from common import *
+c=start(); c.drive(0,0.5,15); c.stop(); os._exit(0)
+P
+down; for f in $OUT/video/*.mp4; do python3 - $f <<'P'
+import cv2,sys
+v=cv2.VideoCapture(sys.argv[1]); n=u=0; last=None
+while True:
+    ok,f=v.read()
+    if not ok: break
+    g=f[200:,:,:].astype('int16'); n+=1
+    if last is None or abs(g-last).mean()>0.5: u+=1
+    last=g
+print(sys.argv[1].split('/')[-1],'共',n,'帧，和上一帧不同的',u)
+P
+done; }
 s_mapvar(){ C=$(ros2 pkg prefix --share xju_slam)/config/mapping.yaml; sed 's/check_min_dist_and_heading_precisely: true/check_min_dist_and_heading_precisely: false/' $C > /tmp/m_old.yaml; cp $C /tmp/m_new.yaml; sed 's/distance_variance_penalty: 0.5/distance_variance_penalty: 0.3/' $C > /tmp/m_pen.yaml; for v in old new pen; do sec slam_toolbox $v; up sim_$v ros2 launch xju_simu simple_world_launch.py gui:=false; up map_$v ros2 launch xju_slam mapping_launch.py params_file:=/tmp/m_$v.yaml rviz:=false; py 900 mapping.py $MAP/simple.yaml /map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_$v --ros-args -p save_map_timeout:=10.0 2>&1 | tail -1; ros2 param get /slam_toolbox check_min_dist_and_heading_precisely; errs map_$v; down; done; }
 s_carto(){ sec Cartographer 建图 + 摆正; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up carto ros2 launch xju_slam carto_launch.py; py 900 mapping.py $MAP/simple.yaml /carto_map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_carto --ros-args -p save_map_timeout:=10.0 2>&1 | tail -4; shot carto; errs carto; down; }
 s_explore(){ sec 自主探索; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up explore ros2 launch xju_explore explore_launch.py; py 2400 explore.py 600; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_explore --ros-args -p save_map_timeout:=10.0 2>&1 | tail -4; shot explore; errs explore; down; }

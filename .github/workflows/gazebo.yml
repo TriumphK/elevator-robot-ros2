@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: mapvar, run: "mapvar"}
+          - {name: rate, run: "rate gui"}
+          - {name: explore2, run: "explore"}
     defaults:
       run:
         shell: bash
