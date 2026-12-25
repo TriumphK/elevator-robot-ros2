@@ -46,13 +46,22 @@ while True:
 print(sys.argv[1].split('/')[-1],'共',n,'帧，和上一帧不同的',u)
 P
 done; }
-s_diag(){ sec 反复启动 $L $EXTRA; for i in $(seq ${NLOOP:-12}); do up sim ros2 launch xju_simu simple_world_launch.py gui:=false; for w in $(seq 40); do timeout 3 ros2 topic echo /odom nav_msgs/msg/Odometry --once > /dev/null 2>&1 && break; done; up nav ros2 launch xju_pnc $L $EXTRA; ok=0; for w in $(seq 40); do sleep 1; grep -q "lifecycle_manager_navigation.*Managed nodes are active" $OUT/nav.log && { ok=1; break; }; grep -q "Failed to bring up" $OUT/nav.log && break; done
+s_diag(){ sec 反复启动 $L $EXTRA 补回空白=$PAD 额外负载=$STRESS; for q in $(seq ${STRESS:-0}); do (while :; do :; done) & echo $! >> /tmp/busy; done
+ [ "$PAD" = 1 ] && python3 - $MAP <<'P'
+import sys,re,numpy as np
+for n in ('simple','complex'):
+    f=sys.argv[1]+'/'+n; b=open(f+'.pgm','rb').read().split(b'\n',4); w,h=map(int,b[2].split()); c=np.frombuffer(b[4],np.uint8).reshape(h,w)
+    y=open(f+'.yaml').read(); ox,oy=map(float,re.search(r'origin: \[([-0-9.]+), ([-0-9.]+)',y).groups()); X,Y=round((ox+50)/.05),round((oy+50)/.05); H=1984
+    g=np.full((H,H),205,np.uint8); g[H-Y-h:H-Y,X:X+w]=c; open(f+'.pgm','wb').write(b'P5\n%d %d\n255\n'%(H,H)+g.tobytes()); open(f+'.yaml','w').write(re.sub(r'origin: .*','origin: [-50.0, -50.0, 0.0]',y)); print(n,(h,w),'->',g.shape)
+P
+ for i in $(seq ${NLOOP:-12}); do up sim ros2 launch xju_simu simple_world_launch.py gui:=false; for w in $(seq 40); do timeout 3 ros2 topic echo /odom nav_msgs/msg/Odometry --once > /dev/null 2>&1 && break; done; up nav ros2 launch xju_pnc $L $EXTRA; ok=0; for w in $(seq 40); do sleep 1; grep -q "lifecycle_manager_navigation.*Managed nodes are active" $OUT/nav.log && { ok=1; break; }; grep -q "Failed to bring up" $OUT/nav.log && break; done
  echo "第 $i 次 成功=$ok 用时 $w s $(date +%T)"
- if [ $ok = 0 ]; then echo "---- 最后的日志"; grep -a "lifecycle_manager-11\|planner_server-7" $OUT/nav.log | tail -4 | cut -c1-200; P=$(pgrep -f "lib/nav2_planner/planner_server" | head -1); M=$(pgrep -f "__node:=lifecycle_manager_navigation" | head -1); echo "planner $P manager $M"; top -b -n 1 | head -20 | tail -14
+ [ $ok = 0 ] && BAD=$((BAD+1)); grep -a "Failed to change\|Failed to bring" $OUT/nav.log | cut -c1-200
+ if [ $ok = 0 -a "$GDB" = 1 ]; then echo "---- 最后的日志"; grep -a "lifecycle_manager-11\|planner_server-7" $OUT/nav.log | tail -4 | cut -c1-200; P=$(pgrep -f "lib/nav2_planner/planner_server" | head -1); M=$(pgrep -f "__node:=lifecycle_manager_navigation" | head -1); echo "planner $P manager $M"; top -b -n 1 | head -20 | tail -14
   timeout 8 ros2 service call /planner_server/get_state lifecycle_msgs/srv/GetState 2>&1 | tail -2
   for q in $P $M; do echo "==== gdb $q"; timeout 120 gdb -p $q -batch -ex "set pagination off" -ex "thread apply all bt 14" > $OUT/gdb_${i}_$q.txt 2>&1; grep -c "^Thread" $OUT/gdb_${i}_$q.txt; done
   echo "---- 主线程"; for q in $P $M; do awk '/^Thread 1 /{f=1} f' $OUT/gdb_${i}_$q.txt | head -34 | cut -c1-230; done; cp $OUT/nav.log $OUT/nav_bad_$i.log; ls -la /dev/shm | wc -l; fi
- down; done; }
+ down; done; echo "合计 ${NLOOP:-12} 次，启动失败 ${BAD:-0} 次"; for q in $(cat /tmp/busy); do kill $q; done; }
 s_mapvar(){ C=$(ros2 pkg prefix --share xju_slam)/config/mapping.yaml; sed 's/check_min_dist_and_heading_precisely: true/check_min_dist_and_heading_precisely: false/' $C > /tmp/m_old.yaml; cp $C /tmp/m_new.yaml; sed 's/distance_variance_penalty: 0.5/distance_variance_penalty: 0.3/' $C > /tmp/m_pen.yaml; for v in old new pen; do sec slam_toolbox $v; up sim_$v ros2 launch xju_simu simple_world_launch.py gui:=false; up map_$v ros2 launch xju_slam mapping_launch.py params_file:=/tmp/m_$v.yaml rviz:=false; py 900 mapping.py $MAP/simple.yaml /map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_$v --ros-args -p save_map_timeout:=10.0 2>&1 | tail -1; ros2 param get /slam_toolbox check_min_dist_and_heading_precisely; errs map_$v; down; done; }
 s_carto(){ sec Cartographer 建图 + 摆正; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up carto ros2 launch xju_slam carto_launch.py; py 900 mapping.py $MAP/simple.yaml /carto_map 60 simple; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_carto --ros-args -p save_map_timeout:=10.0 2>&1 | tail -4; shot carto; errs carto; down; }
 s_explore(){ sec 自主探索; up sim ros2 launch xju_simu simple_world_launch.py gui:=false; up explore ros2 launch xju_explore explore_launch.py; py 2400 explore.py 600; timeout 60 ros2 run nav2_map_server map_saver_cli -f $OUT/map_explore --ros-args -p save_map_timeout:=10.0 2>&1 | tail -4; shot explore; errs explore; down; }

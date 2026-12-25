@@ -16,12 +16,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: d_lat1, run: "diag", env: "L=nav2_lattice_launch.py"}
-          - {name: d_lat2, run: "diag", env: "L=nav2_lattice_launch.py"}
-          - {name: d_lat3, run: "diag", env: "L=nav2_lattice_launch.py"}
-          - {name: d_task, run: "diag", env: "L=nav2_task_launch.py"}
-          - {name: d_norviz, run: "diag", env: "L=nav2_lattice_launch.py EXTRA=rviz:=false"}
-          - {name: d_cyclone, run: "diag", env: "L=nav2_lattice_launch.py RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: a_old1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
+          - {name: a_old2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
+          - {name: a_old3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2 PAD=1"}
+          - {name: a_new1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
+          - {name: a_new2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
+          - {name: a_new3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=15 STRESS=2"}
     defaults:
       run:
         shell: bash
