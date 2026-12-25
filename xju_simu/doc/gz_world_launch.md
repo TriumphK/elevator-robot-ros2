@@ -73,6 +73,6 @@ rviz2 -d $(ros2 pkg prefix --share xju_simu)/rviz/xju.rviz
 ### 常见问题
 - **Gazebo 黑屏或者一启动就退出**：多半是显卡驱动不支持 OGRE 2，先单独运行 `gz sim shapes.sdf` 确认 Gazebo 自己能不能用。虚拟机里可以试 `export LIBGL_ALWAYS_SOFTWARE=1`，会很慢。
 - **没有 `/scan`、点云、图像，`/odom` 正常**：这三种传感器靠显卡渲染，原因同上。
-- **相机图像、点云一秒只有两三帧，或者一直收不到**：一帧图像 2.8 MB，一帧点云 29 MB，按 best effort（`SensorDataQoS`）订阅时大部分会丢。自己写的节点改成 reliable 订阅；RViz 里把这个显示的 Reliability Policy 选成 Reliable；只用来避障的话订阅 `/camera_front/depth/points_sparse`。
+- **相机图像、点云一秒只有一帧，或者一直收不到**：一帧图像 2.8 MB，一帧点云 29 MB，按 best effort（`SensorDataQoS`）订阅时绝大部分会丢，改成 reliable 就是完整的 10 Hz。RViz 里是显示项的 Reliability Policy。只用来避障的话，订阅 `/camera_front/depth/points_sparse`，两种方式都不丢。
 - **小车没出现**：看终端里 `create` 的输出。场景的名字固定是 `default`，自己做的场景也要叫这个名字。
 - **按了运行但是 TF 时间对不上**：所有节点都要用仿真时间，自己另外启动的节点加上 `--ros-args -p use_sim_time:=true`。
