@@ -146,7 +146,7 @@ Visualization Manager:
       Durability Policy: Volatile
       Filter size: 10
       History Policy: Keep Last
-      Reliability Policy: Best Effort
+      Reliability Policy: Reliable
       Value: /camera_front/depth/points
     Value: false
   - Class: rviz_default_plugins/Image
@@ -161,7 +161,7 @@ Visualization Manager:
       Durability Policy: Volatile
       Filter size: 10
       History Policy: Keep Last
-      Reliability Policy: Best Effort
+      Reliability Policy: Reliable
       Value: /camera_front/image
     Value: false
   - Class: rviz_default_plugins/PoseWithCovariance

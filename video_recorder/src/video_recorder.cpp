@@ -34,9 +34,14 @@ public:
             RCLCPP_ERROR(this->get_logger(), "Create %s failed: %s", save_dir.c_str(), error.message().c_str());
         }
 
+        // 一帧图像 2.8 MB，用 best effort 订阅会丢掉一大半。相机驱动本身按 best effort 发布时，要把 reliable 设成 false
+        rclcpp::QoS image_qos(1);
+        if (!this->declare_parameter("reliable", true))
+        {
+            image_qos.best_effort();
+        }
         image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-            "camera_front/image", rclcpp::SensorDataQoS().keep_last(1),
-            std::bind(&VideoRecorder::image_cb, this, std::placeholders::_1));
+            "camera_front/image", image_qos, std::bind(&VideoRecorder::image_cb, this, std::placeholders::_1));
         odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
             "odom", 10, std::bind(&VideoRecorder::odom_cb, this, std::placeholders::_1));
         // 录像按真实时间走，所以用 wall_timer
