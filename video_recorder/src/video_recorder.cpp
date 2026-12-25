@@ -34,7 +34,7 @@ public:
             RCLCPP_ERROR(this->get_logger(), "Create %s failed: %s", save_dir.c_str(), error.message().c_str());
         }
 
-        // 一帧图像 2.8 MB，用 best effort 订阅会丢掉一大半。相机驱动本身按 best effort 发布时，要把 reliable 设成 false
+        // 一帧图像 2.8 MB，用 best effort 订阅会丢掉九成。相机驱动本身按 best effort 发布时，要把 reliable 设成 false
         rclcpp::QoS image_qos(1);
         if (!this->declare_parameter("reliable", true))
         {
