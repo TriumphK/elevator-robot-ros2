@@ -12,16 +12,17 @@ def generate_launch_description():
     vocabulary = DeclareLaunchArgument(name="vocabulary", description="ORBvoc.txt 的完整路径, 在 ORB_SLAM3 源码的 Vocabulary 目录下")
     settings = DeclareLaunchArgument(name="settings",
                                      default_value=os.path.join(get_package_share_directory("xju_slam"), "config", "orb_mono.yaml"))
+    image_topic = DeclareLaunchArgument(name="image_topic", default_value="/camera_front/image")
 
     # 单目 ORB-SLAM3, 用 ORB_SLAM3_ROS2 包
     orb_slam = Node(
         package="orbslam3",
         executable="mono",
         arguments=[LaunchConfiguration("vocabulary"), LaunchConfiguration("settings")],
-        remappings=[("camera", "/camera_front/image")],
+        remappings=[("camera", LaunchConfiguration("image_topic"))],
         output="screen"
     )
 
-    ld = LaunchDescription([vocabulary, settings, orb_slam])
+    ld = LaunchDescription([vocabulary, settings, image_topic, orb_slam])
 
     return ld
