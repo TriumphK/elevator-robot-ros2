@@ -86,6 +86,7 @@ private:
         global_frame_id = this->declare_parameter("global_frame_id", "map");
         map_path = this->declare_parameter("map_path", "");
         publish_odom_tf = this->declare_parameter("publish_odom_tf", false);
+        transform_tolerance = this->declare_parameter("transform_tolerance", 0.1);
 
         set_initial_pose = this->declare_parameter("set_initial_pose", true);
         init_x = this->declare_parameter("init_x", 0.0);
@@ -257,7 +258,9 @@ private:
         base_transform.transform = tf2::toMsg(last_base_2_world);
         base_transform_pub_->publish(base_transform);
 
-        send_tf(msg->header.stamp, global_frame_id, odom_frame_id, last_odom_2_world);
+        // 时间往后推一点，别的节点按当前时间查变换时才查得到，和 nav2_amcl 的做法一样
+        send_tf(rclcpp::Time(msg->header.stamp) + rclcpp::Duration::from_seconds(transform_tolerance), global_frame_id,
+                odom_frame_id, last_odom_2_world);
         if (publish_odom_tf)
         {
             send_tf(msg->header.stamp, odom_frame_id, base_frame_id, base_2_odom);
@@ -354,7 +357,8 @@ private:
     std::string base_frame_id, odom_frame_id, global_frame_id, map_path;
     bool set_initial_pose, publish_odom_tf;
     double init_x, init_y, init_z, init_a, init_x_dev, init_y_dev, init_z_dev, init_a_dev;
-    double publish_point_cloud_rate, grid_slice_z, publish_grid_slice_rate, sensor_dev, sensor_range, voxel_size;
+    double publish_point_cloud_rate, grid_slice_z, publish_grid_slice_rate, sensor_dev, sensor_range, voxel_size,
+        transform_tolerance;
     double odom_x_mod, odom_y_mod, odom_z_mod, odom_a_mod, update_rate, d_th, a_th, take_off_height, alpha;
     int num_particles, resample_interval;
 

@@ -27,7 +27,7 @@ ros2 launch xju_slam amcl3d_launch.py
 | `radiorange_sensor` | `/nanotron_node/range`，没有测距设备时不用管 |
 
 ### 正常现象
-第一次用一张新地图时要先计算概率栅格，时间从几秒到几分钟，和地图大小有关。结果存在地图旁边（同名的 `.grid` 文件），下次直接读取。
+第一次用一张新地图时要先计算概率栅格，`simple.bt` 大概 40 s，大地图要几分钟，这期间没有 `map -> odom`。结果存在地图旁边（同名的 `.grid` 文件，`simple` 是 120 MB），下次直接读取。
 
 ### 对应原工程
 `slam/launch/amcl3d.launch`

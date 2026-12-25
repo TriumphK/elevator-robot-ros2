@@ -60,8 +60,8 @@ private:
         }
         const double laser_yaw = tf2::getYaw(ts.transform.rotation);
 
-        front = std::numeric_limits<double>::max();
-        wall = std::numeric_limits<double>::max();
+        front = std::numeric_limits<double>::infinity();
+        wall = std::numeric_limits<double>::infinity();
         geometry_msgs::msg::Point front_point, wall_point;
         for (size_t i = 0; i < msg->ranges.size(); ++i)
         {
@@ -148,8 +148,8 @@ private:
     std::string base_frame;
     double front_length, half_width, margin, side_target, max_vel_x, max_vel_theta;
     double side; // 墙在左边是 1，在右边是 -1
-    double front = std::numeric_limits<double>::max();
-    double wall = std::numeric_limits<double>::max();
+    double front = std::numeric_limits<double>::infinity();
+    double wall = std::numeric_limits<double>::infinity();
     rclcpp::Time scan_time{0, 0, RCL_ROS_TIME};
 
     std::unique_ptr<tf2_ros::Buffer> buffer_;

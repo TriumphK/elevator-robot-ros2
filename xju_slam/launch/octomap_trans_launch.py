@@ -18,7 +18,7 @@ def generate_launch_description():
             "use_sim_time": LaunchConfiguration("use_sim_time"),
             "resolution": 0.05,
             "frame_id": "map",
-            "sensor_model.max_range": 1000.0,
+            "sensor_model.max_range": -1.0,    # 负数表示不限制
             "latch": True,
             "point_cloud_min_z": 0.1,
             "point_cloud_max_z": 0.7

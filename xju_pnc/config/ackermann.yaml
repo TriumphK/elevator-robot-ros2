@@ -2,6 +2,12 @@
 # 阿克曼小车只有二维激光，三轮车只有三维激光。代价地图两个都订阅，没有数据的那个不起作用
 controller_server:
   ros__parameters:
+    # 到点以后要前后倒几把才能摆正，位置基本不变，所以把转过的角度也算作有进展
+    progress_checker:
+      plugin: "nav2_controller::PoseProgressChecker"
+      required_movement_radius: 0.2
+      required_movement_angle: 0.3
+      movement_time_allowance: 10.0
     goal_checker:
       plugin: "nav2_controller::SimpleGoalChecker"
       stateful: true
