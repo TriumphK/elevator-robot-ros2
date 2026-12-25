@@ -64,7 +64,7 @@
 | Gazebo Classic | Gazebo Harmonic | Classic 在 2025 年 1 月停止维护，Jazzy 也不支持 |
 | gmapping | slam_toolbox | 没有 ROS 2 版本 |
 | move_base、move_base_flex | Nav2 | 同上 |
-| teb_local_planner、costmap_converter | Nav2 MPPI（点到点）、Regulated Pure Pursuit（跟线） | 没有 Jazzy 版本 |
+| teb_local_planner、costmap_converter | Nav2 MPPI（差速小车点到点）、Regulated Pure Pursuit（跟线，阿克曼和三轮车点到点） | 没有 Jazzy 版本 |
 | sbpl_lattice_planner | Nav2 Smac 状态格子规划器 | 没有 ROS 2 版本，运动基元转换后沿用 |
 | hdl_localization、hdl_global_localization | lidar_localization_ros2 | 同上 |
 | hdl_people_tracking | `perception_node` 加尺寸限制 | 同上 |

@@ -1,0 +1,48 @@
+<!--
+    阿克曼、三轮车点到点导航的行为树：出发前规划一次，路上只在目标变了或者路径被挡住时才重新规划
+    每秒都重新规划的话，倒车、掉头的动作做到一半又换了方案，车会在原地来回挪
+    跟踪失败时清空代价地图，后退（后面有障碍就前进）0.4 m，再重新规划。车停在终点上、只有朝向不对时，
+    规划器会认为已经到了，只给出一个点，所以一定要先挪开
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <RecoveryNode number_of_retries="5" name="NavigateRecovery">
+      <Sequence name="PlanThenFollow">
+        <RecoveryNode number_of_retries="1" name="FirstPath">
+          <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+          <ClearEntireCostmap name="ClearGlobalCostmap-First" service_name="global_costmap/clear_entirely_global_costmap"/>
+        </RecoveryNode>
+        <PipelineSequence name="FollowAndCheck">
+          <RateController hz="1.0">
+            <RecoveryNode number_of_retries="1" name="NewPathWhenNeeded">
+              <Fallback name="KeepOrReplan">
+                <ReactiveSequence name="PathStillGood">
+                  <Inverter>
+                    <GlobalUpdatedGoal/>
+                  </Inverter>
+                  <IsPathValid path="{path}"/>
+                </ReactiveSequence>
+                <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+              </Fallback>
+              <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+            </RecoveryNode>
+          </RateController>
+          <FollowPath path="{path}" controller_id="FollowPath" error_code_id="{follow_path_error_code}"/>
+        </PipelineSequence>
+      </Sequence>
+      <ReactiveFallback name="RecoveryFallback">
+        <GoalUpdated/>
+        <Sequence name="ClearAndMakeRoom">
+          <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+          <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+          <Wait wait_duration="1.0"/>
+          <Fallback name="MakeRoom">
+            <BackUp backup_dist="0.4" backup_speed="0.15"/>
+            <DriveOnHeading dist_to_travel="0.4" speed="0.15"/>
+            <AlwaysSuccess/>
+          </Fallback>
+        </Sequence>
+      </ReactiveFallback>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

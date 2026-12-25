@@ -20,7 +20,7 @@ ros2 launch xju_slam octomap_trans_launch.py cloud_topic:=/lio_sam/mapping/map_g
 
 ```bash
 # 二维地图
-ros2 run nav2_map_server map_saver_cli -f ~/3dmap -t /projected_map
+ros2 run nav2_map_server map_saver_cli -f ~/3dmap -t /projected_map --ros-args -p save_map_timeout:=10.0
 # 八叉树
 ros2 run octomap_server octomap_saver_node --ros-args -p octomap_path:=$HOME/map.bt
 ```

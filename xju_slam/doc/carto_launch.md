@@ -15,7 +15,7 @@ ros2 run xju_simu teleop_key
 保存摆正后的地图：
 
 ```bash
-ros2 run nav2_map_server map_saver_cli -f ~/carto_map
+ros2 run nav2_map_server map_saver_cli -f ~/carto_map --ros-args -p save_map_timeout:=10.0
 ```
 
 ### 参数
@@ -43,7 +43,6 @@ RViz 里同时显示两张地图，走出一段较长的墙以后，`/map` 里�
 
 ### 常见问题
 - **`/map` 一直没有**：要等收到第一张 `/carto_map` 以后最多 5 s
-- **保存地图时提示 `Failed to spin map subscription`**：默认只等 2 s，电脑慢的时候不够，命令最后加上 `--ros-args -p save_map_timeout:=10.0`
 - **换成自己的车**：`lua` 里的 `tracking_frame`、`published_frame` 要改成自己的坐标系；没有里程计时把 `use_odometry` 改成 `false`
 
 ### 对应原工程

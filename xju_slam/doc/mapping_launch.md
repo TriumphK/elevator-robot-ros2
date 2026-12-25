@@ -18,10 +18,10 @@ ros2 run xju_simu teleop_key
 走完以后保存地图：
 
 ```bash
-ros2 run nav2_map_server map_saver_cli -f ~/my_map
+ros2 run nav2_map_server map_saver_cli -f ~/my_map --ros-args -p save_map_timeout:=10.0
 ```
 
-会得到 `my_map.pgm` 和 `my_map.yaml`。定位、导航时用 `map:=$HOME/my_map.yaml` 指定，或者放进 `xju_slam/map` 后重新编译，直接写文件名。
+会得到 `my_map.pgm` 和 `my_map.yaml`。`save_map_timeout` 是等地图的时间，默认只有 2 s，电脑慢的时候不够，会提示 `Failed to spin map subscription`。定位、导航时用 `map:=$HOME/my_map.yaml` 指定，或者放进 `xju_slam/map` 后重新编译，直接写文件名。
 
 ### 参数
 
@@ -47,7 +47,6 @@ ros2 run nav2_map_server map_saver_cli -f ~/my_map
 ### 常见问题
 - **RViz 里没有地图**：小车还没动，走几步就有了
 - **提示 `Message Filter dropping message`**：时间不一致，检查所有节点的 `use_sim_time` 是不是相同
-- **保存地图时提示 `Failed to spin map subscription`**：默认只等 2 s，电脑慢的时候不够，命令最后加上 `--ros-args -p save_map_timeout:=10.0`
 - 想边走边自动探索，用 [explore_launch.py](../../xju_explore/doc/explore_launch.md)
 
 ### 对应原工程

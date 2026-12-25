@@ -1,4 +1,5 @@
 # 差速小车的 Gazebo 与 ROS 2 话题对应关系
+# lazy: true 的话题没有人订阅时不转发，Gazebo 也就不渲染对应的传感器，仿真能快很多
 - ros_topic_name: "clock"
   gz_topic_name: "clock"
   ros_type_name: "rosgraph_msgs/msg/Clock"
@@ -46,30 +47,35 @@
   ros_type_name: "sensor_msgs/msg/PointCloud2"
   gz_type_name: "gz.msgs.PointCloudPacked"
   direction: GZ_TO_ROS
+  lazy: true
 
 - ros_topic_name: "camera_front/image"
   gz_topic_name: "camera_front/image"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
+  lazy: true
 
 - ros_topic_name: "camera_front/camera_info"
   gz_topic_name: "camera_front/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
 
 - ros_topic_name: "camera_front/depth/image"
   gz_topic_name: "camera_front/depth_image"
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
+  lazy: true
 
 - ros_topic_name: "camera_front/depth/camera_info"
   gz_topic_name: "camera_front/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
   gz_type_name: "gz.msgs.CameraInfo"
   direction: GZ_TO_ROS
+  lazy: true
 
 # Gazebo 的深度点云按 x 朝前给出，坐标系要写成 camera_front_base，不是光学坐标系
 - ros_topic_name: "camera_front/depth/points"
@@ -78,6 +84,7 @@
   gz_type_name: "gz.msgs.PointCloudPacked"
   direction: GZ_TO_ROS
   frame_id: "camera_front_base"
+  lazy: true
 
 - ros_topic_name: "ultra_left_front"
   gz_topic_name: "ultra_left_front"

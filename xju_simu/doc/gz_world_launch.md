@@ -57,6 +57,8 @@ ros2 launch xju_simu gz_world_launch.py gui:=false
 | `/ultra_left_front` 等 4 个 | `sensor_msgs/Range` | ✓ | 无 | 无 |
 | `/cmd_vel`（订阅） | `geometry_msgs/Twist` | Gazebo 直接用 | 经过 `twist_to_ackermann` | 经过 `twist_to_ackermann` |
 
+差速小车的相机和 `/vlp_points` 没有人订阅时不渲染，仿真能快很多。有节点订阅，或者在 RViz 里打开显示以后，1 s 左右开始有数据。不想这样就把 `bridge_diff.yaml` 里的 `lazy: true` 去掉。
+
 `/odom` 是仿真真值，没有打滑和累计误差，和原工程一样。想看由轮速推算的里程计，差速小车在 Gazebo 一侧有 `wheel_odom`，需要的话在 `bridge_diff.yaml` 里加一条。
 
 ### 正常现象

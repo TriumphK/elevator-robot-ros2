@@ -24,5 +24,8 @@ ros2 launch xju_perception perception_launch.py
 ### 正常现象
 RViz 里地面和障碍物是两种颜色，每个障碍物外面有一个框。红色箭头是运动方向，固定 2 m 长，旁边的文字是编号和速度（m/s）。
 
+### 注意
+墙被经过的物体挡住一部分时，它的外框中心会移动，所以静止的墙有时也显示 0.2 到 0.3 m/s 的速度。只关心人的话用 [people_tracking_launch.py](people_tracking_launch.md)，它按尺寸去掉了墙和大物体。
+
 ### 对应原工程
 原来没有 launch，直接 `rosrun xju_perception xju_perception`
