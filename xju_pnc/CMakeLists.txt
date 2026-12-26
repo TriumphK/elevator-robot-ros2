@@ -16,8 +16,11 @@ find_package(rclcpp REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(map_msgs REQUIRED)
+find_package(nav2_core REQUIRED)
 find_package(nav2_msgs REQUIRED)
+find_package(nav2_smac_planner REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(pluginlib REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(ros_gz_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
@@ -42,6 +45,20 @@ ament_target_dependencies(
   "tf2"
   "tf2_geometry_msgs"
   "visualization_msgs"
+)
+
+# 状态格子规划器插件
+add_library(lattice_planner SHARED
+  src/lattice_planner.cpp)
+ament_target_dependencies(
+  lattice_planner
+  "geometry_msgs"
+  "nav2_core"
+  "nav2_smac_planner"
+  "nav_msgs"
+  "pluginlib"
+  "tf2"
+  "tf2_geometry_msgs"
 )
 
 # 任务状态机
@@ -71,6 +88,7 @@ ament_target_dependencies(
   nav2_bridge_node
   "rclcpp"
   "geometry_msgs"
+  "nav2_msgs"
   "xju_interfaces"
 )
 
@@ -97,7 +115,10 @@ ament_target_dependencies(
 
 install(TARGETS
   xju_pnc_core
+  lattice_planner
   DESTINATION lib)
+
+pluginlib_export_plugin_description_file(nav2_core lattice_planner_plugin.xml)
 
 install(DIRECTORY
   include/
@@ -123,6 +144,9 @@ install(DIRECTORY
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_densify_path test/test_densify_path.cpp)
+  ament_target_dependencies(test_densify_path "geometry_msgs" "nav_msgs" "tf2" "tf2_geometry_msgs")
+
   ament_add_gtest(test_goal_tracker test/test_goal_tracker.cpp)
   ament_target_dependencies(test_goal_tracker "rclcpp" "nav2_msgs" "rclcpp_action")
 

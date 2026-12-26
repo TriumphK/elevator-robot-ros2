@@ -20,7 +20,7 @@ ros2 launch xju_pnc nav2_ackermann_launch.py
 | `map` | `simple.yaml` | 二维地图 |
 | `rviz` | `true` | 是否打开 RViz |
 
-车型参数在 `config/ackermann.yaml`：可以倒车（最快 0.3 m/s），车体轮廓是以后轴为原点的矩形。规划用的转弯半径由运动基元决定，最小 0.79 m，比车能做到的 0.45 m 大一些，留出跟踪的余量。
+车体轮廓（以后轴为原点的矩形）和跟线参数在 `config/ackermann.yaml`，规划器和控制器的参数在 `config/planner_lattice.yaml`。可以倒车，最快 0.3 m/s。规划用的转弯半径由运动基元决定，最小 0.79 m，比车能做到的 0.45 m 大一些，留出跟踪的余量。
 
 ### 正常现象
 - 需要掉头时会前后倒几把，像停车一样，每把 0.4 到 0.9 m

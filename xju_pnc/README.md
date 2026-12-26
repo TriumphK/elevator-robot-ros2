@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | `nav2_launch.py` | 差速小车点到点导航 | [说明](doc/nav2_launch.md) |
 | `nav2_task_launch.py` | 点到点导航 + 任务状态机 + 禁行区 + 覆盖规划 | [说明](doc/nav2_task_launch.md) |
-| `nav2_lattice_launch.py` | 同上，全局规划换成状态格子规划器 | [说明](doc/nav2_lattice_launch.md) |
+| `nav2_lattice_launch.py` | 同上，点到点导航换成状态格子规划器 | [说明](doc/nav2_lattice_launch.md) |
 | `nav2_ackermann_launch.py` | 阿克曼小车 | [说明](doc/nav2_ackermann_launch.md) |
 | `nav2_tricycle_launch.py` | 三轮车，用三维定位 | [说明](doc/nav2_tricycle_launch.md) |
 | `navigation_launch.py` | 上面几个共用的部分 | [说明](doc/navigation_launch.md) |
@@ -29,10 +29,10 @@
 | --- | --- |
 | `config/nav2.yaml` | 差速小车的全部 Nav2 参数，车体轮廓、膨胀半径、速度上限沿用原工程 |
 | `config/ackermann.yaml` | 阿克曼、三轮车不一样的地方，叠加在 `nav2.yaml` 后面 |
-| `config/planner_lattice.yaml` | 状态格子规划器，叠加在 `nav2.yaml` 后面 |
+| `config/planner_lattice.yaml` | 状态格子规划器和配套的控制器，叠加在最后面，三种车共用 |
 | `config/xjureso005.mprim`、`.json` | 运动基元，后者由前者转换得到 |
 | `behavior_trees/navigate_to_pose.xml` | 点到点导航的行为树，每秒重新规划一次 |
-| `behavior_trees/navigate_to_pose_car.xml` | 阿克曼、三轮车用的行为树，目标变了或者路径被挡住时才重新规划 |
+| `behavior_trees/navigate_to_pose_lattice.xml` | 配合状态格子规划器的行为树，目标变了或者路径被挡住时才重新规划 |
 
 ### 编译
 
@@ -48,8 +48,8 @@ source install/setup.bash
 | --- | --- |
 | move_base、move_base_flex | Nav2 的 bt_navigator、controller_server、planner_server |
 | global_planner | NavFn |
-| TEB 局部规划器 | 差速小车点到点用 MPPI；跟线、阿克曼和三轮车点到点用 Regulated Pure Pursuit |
-| SBPL lattice planner | Smac 状态格子规划器 |
+| TEB 局部规划器 | 差速小车点到点用 MPPI；录好的路径、状态格子规划出来的路径用 Regulated Pure Pursuit |
+| SBPL lattice planner | Smac 状态格子规划器，外面包了一层 `xju_pnc::LatticePlanner`，补上路径里缺的点 |
 | 作者修改的 costmap_2d（KeepOutLayer） | [xju_costmap_plugins](../xju_costmap_plugins/README.md) |
 
-TEB 没有 Jazzy 的版本。跟线单独用一个控制器，是因为覆盖路径相邻两行只隔 0.35 m，MPPI 会提前拐到下一行。阿克曼和三轮车到终点附近要前后倒几把才能摆正，MPPI 处理不好，照着状态格子规划器给出的路径走更快。
+TEB 没有 Jazzy 的版本。跟线单独用一个控制器，是因为覆盖路径相邻两行只隔 0.35 m，MPPI 会提前拐到下一行。状态格子规划器给出的路径在终点附近常常要前后倒几把，MPPI 处理不好，用纯跟踪照着走更稳。

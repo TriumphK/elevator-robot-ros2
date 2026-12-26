@@ -545,7 +545,7 @@ private:
             start, *msg, [this](double x, double y) { return costmap.empty() || costmap.cost(x, y) < free_cost; });
         if (points.empty())
         {
-            RCLCPP_ERROR(this->get_logger(), "Traffic path not found!");
+            RCLCPP_ERROR(this->get_logger(), "Traffic path not found! The lanes are blocked or not connected.");
             return;
         }
 
