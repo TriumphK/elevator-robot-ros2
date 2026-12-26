@@ -1,27 +1,15 @@
 ## xju_orb_rgbd_launch.py
-用 ORB-SLAM3 做RGB-D 视觉 SLAM，代替原来的 `orb_slam2_ros`。
+用 ORB-SLAM3 做 RGB-D 视觉 SLAM，代替原来的 `orb_slam2_ros`。
 
 ### 先安装
-ORB-SLAM3 没有安装包，要先编译 ORB-SLAM3 本身，再编译它的 ROS 2 封装 [ORB_SLAM3_ROS2](https://github.com/zang09/ORB_SLAM3_ROS2)：
-
-1. 按 [ORB-SLAM3-STEREO-FIXED](https://github.com/zang09/ORB-SLAM3-STEREO-FIXED) 的说明编译 ORB-SLAM3，需要 Pangolin
-2. 编译封装，编译前按它的 README 改两处路径（Python 的 `site-packages` 和 ORB_SLAM3 的位置）
-
-```bash
-cd ~/ros2_ws/src
-git clone https://github.com/zang09/ORB_SLAM3_ROS2.git orbslam3_ros2
-cd .. && colcon build --packages-select orbslam3
-source install/setup.bash
-```
-
-封装的作者只在 Humble 上测试过，在 Jazzy 上可能要改 OpenCV 版本相关的几行。
+和单目用的是同一套程序，按 [xju_orb_mono_launch.py](xju_orb_mono_launch.md#先安装) 里的步骤编译一次，两个都能用。
 
 ### 运行
 
 ```bash
 # 终端 1
 ros2 launch xju_simu vslam_world_launch.py
-# 终端 2，词典在 ORB-SLAM3 源码的 Vocabulary 目录下，压缩包要先解压
+# 终端 2，词典在 ORB-SLAM3 源码的 Vocabulary 目录下
 ros2 launch xju_slam xju_orb_rgbd_launch.py vocabulary:=$HOME/ORB_SLAM3/Vocabulary/ORBvoc.txt
 # 终端 3
 ros2 run xju_simu teleop_key
@@ -33,6 +21,8 @@ ros2 run xju_simu teleop_key
 | --- | --- | --- |
 | `vocabulary` | 无，必须给 | `ORBvoc.txt` 的完整路径 |
 | `settings` | `config/orb_rgbd.yaml` | 相机参数和特征点参数 |
+| `image_topic` | `/camera_front/image` | 图像话题 |
+| `depth_topic` | `/camera_front/depth/image` | 深度图话题 |
 
 ### 话题
 
@@ -41,7 +31,7 @@ ros2 run xju_simu teleop_key
 | `/camera_front/image` | `sensor_msgs/Image` | 订阅，彩色图 |
 | `/camera_front/depth/image` | `sensor_msgs/Image` | 订阅，深度图，单位 m |
 
-结果显示在 ORB-SLAM3 自己的窗口里，这个封装不发布位姿话题和 TF。
+结果显示在 ORB-SLAM3 自己的窗口里，这个封装不发布位姿话题和 TF。按 Ctrl-C 结束后，关键帧的轨迹存在当前目录的 `KeyFrameTrajectory.txt` 里（TUM 格式：时间、位置、四元数），等几秒让它写完。
 
 ### 正常现象
 加载词典要十几秒，然后弹出两个窗口：一个是图像和特征点，一个是地图点和相机轨迹。有深度，第一帧就能初始化。
