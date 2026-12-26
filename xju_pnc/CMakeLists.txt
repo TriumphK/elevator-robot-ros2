@@ -18,6 +18,7 @@ find_package(geometry_msgs REQUIRED)
 find_package(map_msgs REQUIRED)
 find_package(nav2_core REQUIRED)
 find_package(nav2_msgs REQUIRED)
+find_package(nav2_regulated_pure_pursuit_controller REQUIRED)
 find_package(nav2_smac_planner REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -47,13 +48,15 @@ ament_target_dependencies(
   "visualization_msgs"
 )
 
-# 状态格子规划器插件
-add_library(lattice_planner SHARED
-  src/lattice_planner.cpp)
+# 状态格子规划器和配套控制器的插件
+add_library(lattice_plugins SHARED
+  src/lattice_planner.cpp
+  src/lattice_controller.cpp)
 ament_target_dependencies(
-  lattice_planner
+  lattice_plugins
   "geometry_msgs"
   "nav2_core"
+  "nav2_regulated_pure_pursuit_controller"
   "nav2_smac_planner"
   "nav_msgs"
   "pluginlib"
@@ -115,10 +118,10 @@ ament_target_dependencies(
 
 install(TARGETS
   xju_pnc_core
-  lattice_planner
+  lattice_plugins
   DESTINATION lib)
 
-pluginlib_export_plugin_description_file(nav2_core lattice_planner_plugin.xml)
+pluginlib_export_plugin_description_file(nav2_core lattice_plugins.xml)
 
 install(DIRECTORY
   include/

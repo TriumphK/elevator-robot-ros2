@@ -6,7 +6,7 @@
 ```bash
 # 差速小车 + 状态格子规划器 + 不要任务节点
 ros2 launch xju_pnc navigation_launch.py planner_params:=planner_lattice.yaml \
-    behavior_tree:=navigate_to_pose_lattice.xml tasks:=false
+    behavior_tree:=navigate_to_pose_lattice.xml tasks:=false rviz_config:=nav2.rviz
 
 # 定位已经在别处启动
 ros2 launch xju_pnc navigation_launch.py localization:=none
@@ -20,15 +20,15 @@ ros2 launch xju_pnc navigation_launch.py localization:=none
 | `localization` | `2d` | `2d` / `3d` / `none` |
 | `map` | `simple.yaml` | 二维地图，`localization:=2d` 时有效 |
 | `vehicle_params` | `nav2.yaml` | `config` 目录下的车型参数，阿克曼和三轮车用 `ackermann.yaml` |
-| `planner_params` | `nav2.yaml` | `config` 目录下的规划器参数，状态格子用 `planner_lattice.yaml` |
+| `planner_params` | 和 `vehicle_params` 相同 | `config` 目录下的规划器参数，状态格子用 `planner_lattice.yaml` |
 | `behavior_tree` | `navigate_to_pose.xml` | `behavior_trees` 目录下的行为树，状态格子规划器要配 `navigate_to_pose_lattice.xml` |
 | `tasks` | `true` | 是否启动状态机、禁行区桥接、覆盖规划 |
 | `cmd_vel_topic` | `cmd_vel` | 最终输出的速度话题 |
 | `odom_topic` | `odom` | 里程计话题 |
 | `rviz` | `true` | 是否打开 RViz |
-| `rviz_config` | `nav2_task.rviz` | `rviz` 目录下的配置文件 |
+| `rviz_config` | `nav2_task.rviz` | `rviz` 目录下的配置文件。`tasks:=false` 时要用 `nav2.rviz`：`nav2_task.rviz` 里点的目标点发给状态机，没有状态机时小车不会动 |
 
-`config/nav2.yaml` 总是先加载，`vehicle_params`、`planner_params` 里只写不一样的部分，后加载的覆盖先加载的。
+`config/nav2.yaml` 总是先加载，然后是 `vehicle_params`、`planner_params`，后加载的覆盖先加载的，所以这两个文件里只写不一样的部分。也可以写完整路径，用自己的参数文件。
 
 ### 启动的节点
 
@@ -36,7 +36,7 @@ ros2 launch xju_pnc navigation_launch.py localization:=none
 | --- | --- |
 | 定位 | 见 [localization_launch.py](../../xju_slam/doc/localization_launch.md) 或 [localization_3d_launch.py](../../xju_slam/doc/localization_3d_launch.md) |
 | `planner_server` | 全局规划，含全局代价地图 |
-| `controller_server` | 路径跟踪，含局部代价地图。`FollowPath` 走点到点的路径，平时用 MPPI，配状态格子规划器时用纯跟踪；`TrackPath` 走录好的路径，用纯跟踪 |
+| `controller_server` | 路径跟踪，含局部代价地图。`FollowPath` 走点到点的路径，平时用 MPPI（目标在侧面、后面时先原地转过去），配状态格子规划器时用纯跟踪；`TrackPath` 走录好的路径，用纯跟踪 |
 | `behavior_server` | 等待、后退、直行 |
 | `velocity_smoother` | 限制加速度 |
 | `bt_navigator` | 点到点导航的行为树 |
@@ -61,7 +61,7 @@ state_machine ─────┘
 | `inflation_radius` | `0.36` | 膨胀半径，m |
 | `FollowPath.vx_max`、`wz_max` | `1.0`、`0.5` | 点到点导航的最大速度。`velocity_smoother` 里的上限要一起改 |
 | `TrackPath.desired_linear_vel` | `0.6` | 跟线速度 |
-| `goal_checker.xy_goal_tolerance`、`yaw_goal_tolerance` | `0.2`、`0.1` | 到达判定，m、rad |
+| `goal_checker.xy_goal_tolerance`、`yaw_goal_tolerance` | `0.2`、`0.1` | 到达判定，m、rad。改小 `xy_goal_tolerance` 时，`GoalAngleCritic.threshold_to_consider` 要一起改小，否则小车会停在终点旁边不动 |
 
 ### 用在自己的车上
 要准备好：`base_link` 下的激光 TF、`odom -> base_link` 的 TF、`/odom`、`/scan`。没有 16 线激光时，把两个代价地图的 `observation_sources` 改成只留 `laser_2d`。启动时加 `use_sim_time:=false`。

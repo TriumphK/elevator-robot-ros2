@@ -25,7 +25,8 @@ def generate_launch_description():
     localization = DeclareLaunchArgument(name="localization", default_value="2d", description="2d / 3d / none, none 表示定位已经在别处启动")
     map_yaml = DeclareLaunchArgument(name="map", default_value="simple.yaml", description="xju_slam/map 目录下的文件名, 或者完整路径")
     vehicle_params = DeclareLaunchArgument(name="vehicle_params", default_value="nav2.yaml", description="config 目录下的车型参数")
-    planner_params = DeclareLaunchArgument(name="planner_params", default_value="nav2.yaml", description="config 目录下的规划器参数")
+    # 默认和 vehicle_params 相同, 等于不叠加。写成 nav2.yaml 的话, 它最后加载, 会把 vehicle_params 里的改动又盖掉
+    planner_params = DeclareLaunchArgument(name="planner_params", default_value=LaunchConfiguration("vehicle_params"), description="config 目录下的规划器参数")
     behavior_tree = DeclareLaunchArgument(name="behavior_tree", default_value="navigate_to_pose.xml", description="behavior_trees 目录下的文件名")
     tasks = DeclareLaunchArgument(name="tasks", default_value="true", description="是否启动状态机、禁行区桥接、覆盖规划")
     cmd_vel_topic = DeclareLaunchArgument(name="cmd_vel_topic", default_value="cmd_vel")

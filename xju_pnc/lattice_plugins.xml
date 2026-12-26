@@ -1,0 +1,8 @@
+<library path="lattice_plugins">
+  <class type="xju_pnc::LatticePlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>Nav2 的状态格子规划器，补上路径里缺的点</description>
+  </class>
+  <class type="xju_pnc::LatticeController" base_class_type="nav2_core::Controller">
+    <description>Nav2 的纯跟踪，算转弯用的前视距离随速度变化</description>
+  </class>
+</library>

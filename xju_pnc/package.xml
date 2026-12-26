@@ -16,6 +16,7 @@
   <depend>map_msgs</depend>
   <depend>nav2_core</depend>
   <depend>nav2_msgs</depend>
+  <depend>nav2_regulated_pure_pursuit_controller</depend>
   <depend>nav2_smac_planner</depend>
   <depend>nav_msgs</depend>
   <depend>pluginlib</depend>
@@ -37,7 +38,7 @@
   <exec_depend>nav2_mppi_controller</exec_depend>
   <exec_depend>nav2_navfn_planner</exec_depend>
   <exec_depend>nav2_planner</exec_depend>
-  <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
+  <exec_depend>nav2_rotation_shim_controller</exec_depend>
   <exec_depend>nav2_rviz_plugins</exec_depend>
   <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>ros2launch</exec_depend>
