@@ -41,17 +41,18 @@ public:
         double press_gap = 2.0;        // 没按到的话隔多久再按 s
         double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
         double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
-        double panel_time = 4.0;     // 按完先在面板前面等多久 s。电梯就在这一层的话门马上会开
-        double recall_time = 60.0;   // 用机械臂按过以后，多久没有动静就再按 s
-        double hurry_ratio = 0.3;    // 没有人按住门时，让人的时间缩短到几成
-        double prompt_period = 8.0;  // 同一句提示隔多久重复 s
-        double prompt_gap = 2.5;     // 不同的提示之间至少隔多久 s
-        double call_timeout = 900.0; // 一直等不到电梯，多久以后放弃 s
-        double ride_timeout = 300.0; // 在轿厢里一直不走，也出不去，多久以后放弃 s
-        double help_timeout = 600.0; // 求助以后多久没有恢复就放弃 s
-        int max_retries = 3;         // 进梯、出梯、去候梯点、按按钮，各允许失败几次
-        int max_exits = 5;           // 到站以后被挡住出不去，最多来回几趟
-        int max_pauses = 5;          // 求助几次以后放弃
+        double panel_time = 4.0;       // 按完先在面板前面等多久 s，电梯可能就在这一层
+        double recall_time = 60.0;     // 用机械臂按过以后，多久没有动静就再按 s
+        double hurry_ratio = 0.3;      // 没有人按住门时，让人的时间缩短到几成
+        double prompt_period = 8.0;    // 同一句提示隔多久重复 s
+        double prompt_gap = 2.5;       // 不同的提示之间至少隔多久 s
+        double call_timeout = 900.0;   // 一直等不到电梯，多久以后放弃 s
+        double ride_timeout = 300.0;   // 在轿厢里一直不走，也出不去，多久以后放弃 s
+        double help_timeout = 600.0;   // 求助以后多久没有恢复就放弃 s
+        int max_retries = 3;           // 进梯、出梯、去候梯点、去面板，各允许失败几次
+        int max_presses = 2;           // 每次走到面板前面，最多按几下
+        int max_exits = 5;             // 到站以后被挡住出不去，最多来回几趟
+        int max_pauses = 5;            // 求助几次以后放弃
     };
 
     enum class State
@@ -644,7 +645,7 @@ private:
         {
             pressing = false;
             state_time = 0.0;
-            if (++press_retries > params.max_retries)
+            if (++press_retries >= params.max_presses)
             {
                 give_up_panel(in, out, "cannot press the button");
             }
@@ -658,7 +659,7 @@ private:
         }
     }
 
-    // 面板前面去不了，或者按不到。在厅外就退开重新走过来，在轿厢里先等着，过一会儿再来
+    // 面板前面去不了，或者按了灯不亮。在厅外就退开重新走过来，在轿厢里先等着，过一会儿再来
     void give_up_panel(const Input& in, Output& out, const std::string& why)
     {
         press_retries = 0;

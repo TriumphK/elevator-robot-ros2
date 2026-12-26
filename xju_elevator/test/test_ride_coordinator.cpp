@@ -300,17 +300,15 @@ TEST_F(CoordinatorTest, CarIsHere)
     EXPECT_EQ(presses.size(), 2U);
 }
 
-// 按空了隔 2 s 再按；一直按不到就退开，重新走过来
+// 按空了隔 2 s 再按一次；还是按不到就退开，重新走过来
 TEST_F(CoordinatorTest, ArmMisses)
 {
     in.control = Control::ARM;
     arm_ok = false;
     coordinator.start(2, false);
-    run(12.0);
-    EXPECT_GE(presses.size(), 2U);
-    EXPECT_LE(presses.size(), 3U);
+    run_until(State::PRESS);
     run_until(State::GO_WAITING);
-    EXPECT_EQ(presses.size(), 4U);
+    EXPECT_EQ(presses.size(), 2U);
     arm_ok = true;
     run_until(State::PRESS);
     run_until(State::WAIT_CALL);

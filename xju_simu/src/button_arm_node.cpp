@@ -46,7 +46,7 @@ public:
         // 面板的位置，电梯坐标系：原点是轿厢中心，x 朝门外，y 朝左。厅外的在门那面墙上，轿厢里的在侧壁上
         hall_panel = this->declare_parameter("hall_panel", std::vector<double>{1.10, 0.75});
         cabin_panel = this->declare_parameter("cabin_panel", std::vector<double>{0.35, -0.80});
-        reach = this->declare_parameter("reach", std::vector<double>{0.25, 0.80});
+        reach = this->declare_parameter("reach", std::vector<double>{0.25, 0.90});
         max_offset = this->declare_parameter("max_offset", 0.5);
         max_angle = this->declare_parameter("max_angle", 0.4);
         person_distance = this->declare_parameter("person_distance", 0.35);

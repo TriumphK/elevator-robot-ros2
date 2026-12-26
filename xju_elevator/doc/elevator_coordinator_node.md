@@ -90,7 +90,7 @@ ros2 topic echo /elevator/prompt --field text
 | `call_timeout` | 900.0 | 一直等不到电梯，多久以后放弃 s |
 | `ride_timeout` | 300.0 | 在轿厢里电梯一直不动，也出不去，多久以后放弃 s |
 | `help_timeout` | 600.0 | 求助以后多久没有恢复就放弃 s |
-| `max_retries` | 3 | 去候梯点、进电梯、出电梯、按按钮，各允许失败几次 |
+| `max_retries` | 3 | 去候梯点、去面板、进电梯、出电梯，各允许失败几次 |
 | `move_timeout` | 90.0 | 进出电梯、去候梯点，每次最多走多久 s |
 | `goal_timeout` | 300.0 | 去目标位置最多走多久 s |
 | `goal_retries` | 3 | 去目标位置允许失败几次 |

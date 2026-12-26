@@ -10,6 +10,8 @@ controller_server:
       vx_max: 0.6                  # 要过 0.9 m 的门，走慢一些
       wz_max: 0.8                  # 进出电梯前后要转身，转快一些，少占用电梯。底盘转不了这么快就改小
       rotate_to_heading_angular_vel: 0.8
+      angular_dist_threshold: 0.35    # 门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
+      angular_disengage_threshold: 0.15
 
 velocity_smoother:
   ros__parameters:
