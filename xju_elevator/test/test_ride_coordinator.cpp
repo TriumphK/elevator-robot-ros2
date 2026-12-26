@@ -411,6 +411,53 @@ TEST_F(CoordinatorTest, TurnDuringRide)
     run_until(State::DONE);
 }
 
+// 通信断了，没有人按住门：电梯走稳以后往门口挪一点，门一开就能出去。里面有人就不挪，能按住门也不用挪
+TEST_F(CoordinatorTest, MoveUpToDoor)
+{
+    enter_cabin();
+    in.front_spot = 3;
+    in.door = DoorState::CLOSED;
+    run(2.0);
+    in.riding = true;
+    run(8.0);
+    EXPECT_EQ(options.back(), 0); // 还能按住门
+    in.control = Control::NONE;
+    in.people_present = true;
+    run(2.0);
+    EXPECT_EQ(options.back(), 0);
+    in.people_present = false;
+    run(1.0);
+    EXPECT_EQ(moves.back(), Move::TO_DOOR_SIDE);
+    EXPECT_EQ(options.back(), 3);
+    in.front_spot = -1;
+    run(4.0);
+    in.riding = false;
+    in.floor = 2;
+    in.door = DoorState::OPEN;
+    run_until(State::DONE);
+    EXPECT_EQ(count(Move::CANCEL), 0);
+}
+
+// 没有办法操作电梯，又没赶上出去，被关在里面：30 s 以后求助，门再开时照样出去
+TEST_F(CoordinatorTest, Stranded)
+{
+    enter_cabin();
+    in.accepted = true;
+    run(1.0);
+    in.accepted = false;
+    in.control = Control::NONE;
+    ride_to(2);
+    run_until(State::EXITING);
+    in.door = DoorState::CLOSED;
+    run_until(State::WAIT_DOOR);
+    run(25.0);
+    EXPECT_FALSE(said(Prompt::HELP));
+    run(10.0);
+    EXPECT_TRUE(said(Prompt::HELP));
+    in.door = DoorState::OPEN;
+    run_until(State::DONE);
+}
+
 // 到站以后让别人先走，自己没来得及出去门就关了：马上再按，然后等门开，不会没等就又去按
 TEST_F(CoordinatorTest, ArmMissesDoor)
 {

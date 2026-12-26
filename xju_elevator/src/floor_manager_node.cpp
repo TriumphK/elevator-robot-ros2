@@ -444,8 +444,9 @@ private:
                 decide();
             }
         }
-        if (checking && use_laser && !estimator.is_match_enough() && time - match_time > 0.5 &&
-            time - scan_time < 0.5 && time - check_time > 0.5)
+        // 没有人按住门时，门开几秒就关，判断得越快越好
+        if (checking && use_laser && !estimator.is_match_enough() && time - match_time > 0.3 &&
+            time - scan_time < 0.5 && time - check_time > 0.2)
         {
             match_time = time;
             match_floors();
@@ -645,7 +646,7 @@ private:
             switch_step = 2;
             step_time = time;
         }
-        else if (switch_step == 2 && time - step_time > 0.5)
+        else if (switch_step == 2 && time - step_time > 0.2)
         {
             if (pose_pending && time - step_time < 5.0)
             {

@@ -31,6 +31,7 @@ jobs:
           - {name: t_imu, run: "trip", env: "CASES='imu_lost imu_lost_riding imu_frozen imu_bias'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_baro, run: "trip", env: "CASES='barometer_lost barometer_lost_riding barometer_drift imu_barometer_lost' DDS=cyclone", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_multi, run: "trip", env: "CASES='imu_barometer_link_lost only_laser camera_frozen drift_link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_nohold, run: "trip", env: "CASES='only_laser link_lost_riding camera_frozen only_laser link_lost_riding'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_ranging, run: "trip", env: "CASES='ranging_lost ranging_lost_cabin odom_lost odom_frozen'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_person, run: "person", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:

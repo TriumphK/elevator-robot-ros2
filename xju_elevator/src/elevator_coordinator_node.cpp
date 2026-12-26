@@ -304,7 +304,8 @@ private:
         in.car_ready = car_here && car.door == ElevatorCar::DOOR_OPEN;
         in.in_cabin = floor.in_cabin;
         in.out_of_door = robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
-        in.facing_door = std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - get_door_angle())) < 0.6;
+        in.facing_door =
+            std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;
         in.near_door = robot.x > -0.1;
         in.in_the_way = in.near_door && std::fabs(robot.y) < 0.25;
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
@@ -323,6 +324,7 @@ private:
         in.spot = seeing ? doorway.get_free_spot() : -1;
         in.possible_spot = seeing ? doorway.get_possible_spot() : 0;
         in.spot_taken = seeing && doorway.get_spot(coordinator.get_spot()) == SpotState::TAKEN;
+        in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
         in.waiting_taken = waiting_taken;
         in.waiting_taken.resize(floors[floor.index].waiting.size());
@@ -348,6 +350,9 @@ private:
                 break;
             case RideCoordinator::Move::TO_CABIN:
                 send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option)), move_timeout);
+                break;
+            case RideCoordinator::Move::TO_DOOR_SIDE:
+                send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
                 break;
             case RideCoordinator::Move::TO_EXIT:
                 send_goal(floors[floor.index].exit, move_timeout);
@@ -432,10 +437,10 @@ private:
         }
     }
 
-    // 从现在的位置看，门在哪个方向，电梯坐标系
-    double get_door_angle() const
+    // 在轿厢里的某个位置，车头朝着门的中间，电梯坐标系
+    Pose2D face_door(const Pose2D& pose) const
     {
-        return std::atan2(-robot.y, std::max(size.get_door_x() - robot.x, 0.3));
+        return {pose.x, pose.y, std::atan2(-pose.y, std::max(size.get_door_x() - pose.x, 0.3))};
     }
 
     // 第几个停车位，-1 是就在原地，车头转到朝着门
@@ -448,7 +453,7 @@ private:
         // 离壁太近转不开，往里收一点
         const double x = size.cabin_length / 2.0 - size.spot_radius;
         const double y = size.cabin_width / 2.0 - size.spot_radius;
-        return {std::clamp(robot.x, -x, x), std::clamp(robot.y, -y, y), get_door_angle()};
+        return face_door({std::clamp(robot.x, -x, x), std::clamp(robot.y, -y, y), 0.0});
     }
 
     void press(RideCoordinator::Press what)
@@ -714,6 +719,10 @@ private:
         if (!sensors.empty())
         {
             text += "出问题的传感器：" + sensors + "。";
+        }
+        if (last_control == Control::NONE)
+        {
+            text += "和电梯的通信断了。";
         }
         const double door_x = size.get_door_x();
         if (!floor.in_cabin && std::fabs(robot.x - door_x) < 0.8 && std::fabs(robot.y) < 0.6)

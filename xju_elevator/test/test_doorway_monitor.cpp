@@ -334,6 +334,19 @@ TEST_F(DoorwayTest, ChooseSpot)
     EXPECT_EQ(monitor.get_possible_spot(), -1);
 }
 
+// 停在里面的角上时，往门口挪到正前面那个空位置；那里有人就不挪过去；已经在门口就不用挪
+TEST_F(DoorwayTest, FrontSpot)
+{
+    look(PARK, 1.0);
+    EXPECT_EQ(monitor.get_front_spot(PARK), 2);
+    scene.people = {{0.2, -0.4}};
+    look(PARK, 1.0);
+    EXPECT_NE(monitor.get_front_spot(PARK), 2);
+    scene.people.clear();
+    look(SPOTS[2], 1.0);
+    EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
+}
+
 // 从候梯点看，第一个位置有人，第二个看不到：值得走近看一眼
 TEST_F(DoorwayTest, BetterSpotUnseen)
 {

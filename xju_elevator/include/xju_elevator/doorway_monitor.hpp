@@ -265,6 +265,23 @@ public:
         return it == spot_states.end() ? -1 : static_cast<int>(it - spot_states.begin());
     }
 
+    // 离 robot 最近的，而且比它靠近门的空位置，没有返回 -1
+    int get_front_spot(const Pose2D& robot) const
+    {
+        int best = -1;
+        double shortest = 1e9;
+        for (size_t i = 0; i < spots.size(); ++i)
+        {
+            const double distance = std::hypot(spots[i].x - robot.x, spots[i].y - robot.y);
+            if (spot_states[i] == SpotState::FREE && spots[i].x > robot.x + 0.15 && distance < shortest)
+            {
+                best = static_cast<int>(i);
+                shortest = distance;
+            }
+        }
+        return best;
+    }
+
     SpotState get_spot(int index) const
     {
         return index >= 0 && index < static_cast<int>(spot_states.size()) ? spot_states[index] : SpotState::UNSEEN;

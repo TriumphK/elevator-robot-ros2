@@ -38,6 +38,7 @@ public:
         double hold_timeout = 30.0;    // 一次最多按住门多久 s
         double let_go_time = 6.0;      // 放电梯走以后，门关上多久才再叫 s。每多一次就多等一些
         double lost_time = 3.0;        // 在轿厢里没法选楼层，多久以后出去等 s
+        double stranded_time = 30.0;   // 没有办法操作电梯，被关在轿厢里多久以后求助 s
         double press_gap = 2.0;        // 没按到的话隔多久再按 s
         double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
         double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
@@ -112,7 +113,8 @@ public:
         NONE,
         TO_WAITING, // option 是第几个候梯点
         TO_LOOK,
-        TO_CABIN, // option 是第几个停车位
+        TO_CABIN,     // option 是第几个停车位，-1 是就在原地朝着门
+        TO_DOOR_SIDE, // 去第 option 个停车位，但是朝着门的方向停，准备出去
         TO_EXIT,
         TO_HALL_PANEL,
         TO_CABIN_PANEL,
@@ -175,6 +177,7 @@ public:
         int spot = 0;                // 第一个空的停车位，-1 是没有
         int possible_spot = 0;       // 第一个空的，或者看不到的停车位，-1 是没有
         bool spot_taken = false;     // 正在去的停车位被人占了
+        int front_spot = -1;         // 在轿厢里时，比现在离门更近的空位置，-1 是没有
         bool exit_clear = false;
         std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
         bool goal_taken = false;                       // 正在去的位置上站着人
@@ -730,6 +733,16 @@ private:
         {
             say(out, Prompt::SELECT_FLOOR);
         }
+        check_stranded(in, out);
+    }
+
+    // 没有办法操作电梯，门又关着：走不了也出不去，叫工作人员来看看。这期间门开了还是照常走
+    void check_stranded(const Input& in, Output& out)
+    {
+        if (in.control == Control::NONE && door != DoorState::OPEN && state_time > params.stranded_time)
+        {
+            say(out, Prompt::HELP);
+        }
     }
 
     void update_riding(const Input& in, Output& out)
@@ -743,6 +756,7 @@ private:
             }
             else if (door == DoorState::OPEN)
             {
+                stop_turning(out);
                 // 楼层管理也看着门，给它一点时间重新判断楼层
                 settle_time += in.dt;
                 if (settle_time >= params.settle_time && !in.floor_busy)
@@ -758,24 +772,19 @@ private:
             {
                 say(out, Prompt::OPEN_DOOR);
             }
+            else
+            {
+                get_ready(in, out);
+            }
             return;
         }
         if (in.riding)
         {
             settle_time = 0.0;
-            // 按完按钮电梯就走了，还没有朝着门：走稳以后转过来，停下来时就能看到门和人
-            if (!in.facing_door && !in.people_moving && state_time > ride_turn_time)
-            {
-                ride_turn_time = state_time + 20.0;
-                turn_to_door(out);
-            }
+            get_ready(in, out);
             return;
         }
-        if (turning)
-        {
-            turning = false;
-            out.move = Move::CANCEL; // 停了要换地图，还没有转完也先停下
-        }
+        stop_turning(out);
         if (!in.can_feel && settle_time == 0.0 && door != DoorState::OPEN)
         {
             blind = true; // 坐到一半升降传感器坏了，改成看门
@@ -794,6 +803,41 @@ private:
         else
         {
             enter(State::IDENTIFY);
+        }
+    }
+
+    // 电梯走稳以后，做好出去的准备
+    void get_ready(const Input& in, Output& out)
+    {
+        if (in.people_moving || state_time < ride_turn_time)
+        {
+            return;
+        }
+        if (!can_hold(in) && !in.people_present && in.front_spot >= 0)
+        {
+            // 没有人按住门，门开几秒就关，先往门口挪一点。里面有人就不挪，给他留着路
+            out.move = Move::TO_DOOR_SIDE;
+            out.option = in.front_spot;
+            turning = true;
+        }
+        else if (!in.facing_door)
+        {
+            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人
+        }
+        else
+        {
+            return;
+        }
+        ride_turn_time = state_time + 20.0;
+    }
+
+    // 停了要换地图，还没有走到位也先停下
+    void stop_turning(Output& out)
+    {
+        if (turning)
+        {
+            turning = false;
+            out.move = Move::CANCEL;
         }
     }
 
@@ -874,6 +918,7 @@ private:
                 go_panel(out, true); // 再按一次这一层，门就会开
             }
         }
+        check_stranded(in, out);
     }
 
     void update_yield_exit(const Input& in, Output& out)
@@ -1296,7 +1341,7 @@ private:
     bool door_missed = false;  // 这次停靠时，没来得及出去，门又关了
     bool asked_way = false;
     bool was_leaving = false;
-    bool turning = false; // 正在原地掉头
+    bool turning = false; // 正在轿厢里掉头，或者往门口挪
     bool blind = false;   // 没有办法知道电梯动没动，靠门判断
 
     int waiting_retries = 0;
