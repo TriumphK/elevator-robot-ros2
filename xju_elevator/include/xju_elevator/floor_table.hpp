@@ -81,7 +81,7 @@ inline std::vector<Floor> load_floors(rclcpp::Node& node)
     }
     const auto waiting = get_poses_parameter(node, "waiting_offsets", {{2.2, 0.9, -2.57}, {2.2, -0.9, 2.57}});
     const Pose2D look = get_pose_parameter(node, "look_offset", {2.0, 0.0, 3.1416});
-    const Pose2D panel = get_pose_parameter(node, "panel_offset", {1.6, 0.45, 3.1416});
+    const Pose2D panel = get_pose_parameter(node, "panel_offset", {1.6, 0.35, 3.1416});
     const Pose2D exit = get_pose_parameter(node, "exit_offset", {2.4, 0.0, 0.0});
     std::vector<Floor> floors;
     for (const auto& name : names)

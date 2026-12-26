@@ -20,7 +20,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | --- | --- | --- |
 | `elevator_launch.py` | 定位 + 导航 + 标签识别 + 乘电梯，一般用它 | [说明](doc/elevator_launch.md) |
 | `elevator_nodes_launch.py` | 只有乘电梯的五个节点，定位和导航已经在运行时用 | [说明](doc/elevator_nodes_launch.md) |
-| `sensor_guard_node` | 监视每个传感器，坏了换备用的，走不了就停车 | [说明](doc/sensor_guard_node.md) |
+| `sensor_guard_node` | 监视每个传感器，坏了换备用的，走不了就停车；身边有人时减速 | [说明](doc/sensor_guard_node.md) |
 | `ride_detector_node` | 用 IMU 和气压计判断电梯在不在动、升降了多少 | [说明](doc/ride_detector_node.md) |
 | `elevator_link_node` | 和电梯通信：呼梯、选层、按住门，读电梯报告的楼层和门 | [说明](doc/elevator_link_node.md) |
 | `floor_manager_node` | 判断在哪一层，换地图，对准位姿 | [说明](doc/floor_manager_node.md) |
@@ -47,7 +47,7 @@ flowchart LR
 | 办法 | 需要什么 | 说明 |
 | --- | --- | --- |
 | `link` 通信 | 电梯有接口，或者装了梯控 | 最可靠：能按住门，还能知道电梯在几楼。[做法](doc/elevator_link_node.md) |
-| `arm` 机械臂按按钮 | 机器人有机械臂，提供动作 `/press_button` | 没有人按住门，门开几秒就关，机器人会离门近一些、动作快一些。[做法](../xju_simu/doc/button_arm_node.md) |
+| `arm` 机械臂按按钮 | 机器人有机械臂，提供动作 `/press_button` | 没有人按住门，门开几秒就关，机器人会离门近一些、动作快一些，没赶上就再按。[做法](../xju_simu/doc/button_arm_node.md) |
 | `person` 请人代按 | 有人在旁边 | 默认不用，要用就在配置里加上 |
 
 ### 电梯里有人时
@@ -58,6 +58,7 @@ flowchart LR
 - **出去时有人挡着**：提示一声，等他让开；等 30 s 还不行就放电梯走，跟着坐一程再回来，不耽误别人
 - **候梯点站着人**：换到另一边，或者排在他后面
 - **不硬挤**：走到一半位置被别人占了，就换一个或者退回来
+- **旁边有人走动**：最快 0.25 m/s；有人突然走到面前就停下，等他走开
 
 ### 传感器怎么配合
 
@@ -115,6 +116,7 @@ flowchart LR
 | `doorway_monitor.hpp` | 用激光看门、看人、找位置、看路 |
 | `sensor_monitor.hpp` | 判断一个传感器是不是正常 |
 | `scan_slice.hpp` | 把三维激光、深度图切成一层二维激光 |
+| `collision_brake.hpp` | 身边有人走动、快碰上时减速 |
 
 ### 编译和测试
 

@@ -1,5 +1,5 @@
 ## sensor_guard_node
-监视每个传感器，坏了就换备用的，走不了就停车。定位、导航、看门都只用它发布的 `/scan`，所以换传感器时它们不用改。
+监视每个传感器，坏了就换备用的，走不了就停车；身边有人走动时放慢，快碰到人就停下。定位、导航、看门都只用它发布的 `/scan`，所以换传感器时它们不用改。
 
 ### 运行
 [elevator_launch.py](elevator_launch.md) 已经启动它。单独运行：
@@ -33,6 +33,18 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 - 三维激光坏了，给代价地图发一帧空的点云，免得它一直拿最后一帧当真
 - 里程计坏了马上停车。断一小会儿只是停一下，超过 `pause_delay` 才在 `sensor_health` 里报告不能走，由乘梯流程去求助
 
+### 身边有人时减速
+看得到的障碍，导航会绕开。有人突然走过来时，导航来不及重新规划，由这里减速：
+
+| 情况 | 怎么判断 | 怎么做 |
+| --- | --- | --- |
+| 有人在旁边走动 | 0.3 s 前还是空的地方，现在有了东西，而且离车体不到 `person_distance` | 最高 `person_speed`，1 s 没有再看到人动才恢复 |
+| 快碰上了 | 按现在的速度往前推 `brake_time` 秒，车体会碰到 `/scan` 里的点 | 越近越慢，离他 `brake_margin` 停下。后退、转开不受影响 |
+
+- 线速度和角速度一起降，走的路线不变
+- 贴着墙走、从 0.9 m 宽的门中间过去、在轿厢里掉头，都不会因此减速
+- 车体按 40 cm 见方算，换了别的底盘要改 `include/xju_elevator/collision_brake.hpp` 里的尺寸
+
 ### 参数
 
 | 参数 | 默认值 | 说明 |
@@ -44,6 +56,10 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `pause_delay` | 3.0 | 不能走多久以后才报告 s |
 | `max_age` | 1.0 | 数据最多晚到多久 s，0 表示不检查。传感器的时钟和电脑没有对准时要设成 0 |
 | `ultrasonic_stop` | 0.1 | 超声波小于它就不再往前走 m |
+| `brake_margin` | 0.05 | 快碰上时，离障碍多远停下 m |
+| `brake_time` | 0.8 | 至少留出多久才碰上 s，越大减速越早 |
+| `person_distance` | 0.6 | 有人在离车体这么近的地方走动就放慢 m |
+| `person_speed` | 0.25 | 这时最快多少 m/s |
 | `min_height` | 0.1 | 切哪一层：离地最低 m |
 | `max_height` | 1.2 | 离地最高 m |
 | `base_height` | 0.07 | `base_link` 离地多高 m |

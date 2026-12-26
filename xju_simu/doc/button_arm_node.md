@@ -27,6 +27,10 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: d
 ros2 action send_goal /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3}"
 ```
 
+![用机械臂叫电梯](../../doc/images/elevator_arm.jpg)
+
+仿真的模型上没有画出机械臂，只检查按不按得到。
+
 ### 动作 `/press_button`
 
 | 字段 | 说明 |

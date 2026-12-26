@@ -28,6 +28,7 @@ public:
         double door_open_time = 0.5;   // 门开了多久才算开 s
         double door_closed_time = 1.0; // 门关了多久才算关 s
         double ask_open_time = 6.0;    // 到站后门多久没开，就要按开门 s
+        double door_missed_time = 1.0; // 没来得及出去，门又关了，多久就再按 s
         double look_time = 2.0;        // 到了候梯点，停多久以后开始看门 s
         double clear_time = 1.0;       // 站在门前面时，里面的人动了多久就退开 s
         double settle_time = 1.0;      // 停稳以后等楼层判断的时间 s
@@ -39,6 +40,7 @@ public:
         double lost_time = 3.0;        // 在轿厢里没法选楼层，多久以后出去等 s
         double press_gap = 2.0;        // 没按到的话隔多久再按 s
         double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
+        double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
         double panel_time = 4.0;     // 按完先在面板前面等多久 s。电梯就在这一层的话门马上会开
         double recall_time = 60.0;   // 用机械臂按过以后，多久没有动静就再按 s
         double hurry_ratio = 0.3;    // 没有人按住门时，让人的时间缩短到几成
@@ -254,6 +256,7 @@ public:
         prompt_time += in.dt;
         out.move = next_move;
         next_move = Move::NONE;
+        turning = turning && in.move_result == MoveResult::NONE;
         update_door(in);
         if (!is_active())
         {
@@ -575,6 +578,7 @@ private:
         panel_inside = inside;
         hold_time = 0.0;
         turn_time = 0.0; // 按完要转回来朝着门，不用等
+        door_missed = false;
         enter(State::GO_PANEL);
         out.move = inside ? Move::TO_CABIN_PANEL : Move::TO_HALL_PANEL;
     }
@@ -749,7 +753,18 @@ private:
         if (in.riding)
         {
             settle_time = 0.0;
+            // 按完按钮电梯就走了，还没有朝着门：走稳以后转过来，停下来时就能看到门和人
+            if (!in.facing_door && !in.people_moving && state_time > ride_turn_time)
+            {
+                ride_turn_time = state_time + 20.0;
+                turn_to_door(out);
+            }
             return;
+        }
+        if (turning)
+        {
+            turning = false;
+            out.move = Move::CANCEL; // 停了要换地图，还没有转完也先停下
         }
         if (!in.can_feel && settle_time == 0.0 && door != DoorState::OPEN)
         {
@@ -838,7 +853,7 @@ private:
             hold_time = 0.0;
             enter(State::YIELD_EXIT);
         }
-        else if (state_time > params.ask_open_time)
+        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time))
         {
             if (in.control == Control::PERSON)
             {
@@ -861,6 +876,7 @@ private:
         else if (door == DoorState::CLOSED)
         {
             // 门关了，电梯可能去别的楼层
+            door_missed = true;
             enter(in.can_feel ? State::WAIT_DOOR : State::WAIT_FLOOR);
         }
         else if (!in.floor_known || in.floor != target)
@@ -917,6 +933,7 @@ private:
         }
         else if (in.in_cabin && door == DoorState::CLOSED)
         {
+            door_missed = true;
             enter(State::WAIT_DOOR); // 门先关上了，不算失败，等它再开
             out.move = Move::CANCEL;
         }
@@ -1040,6 +1057,7 @@ private:
         if (!in.in_cabin || !is_active() || state == State::RIDING || state == State::PAUSED)
         {
             idle_time = turn_time = 0.0;
+            door_missed = false;
         }
         else if ((idle_time += in.dt) > params.ride_timeout)
         {
@@ -1111,9 +1129,16 @@ private:
             state_time > delay)
         {
             turn_time = idle_time + 20.0;
-            out.move = Move::TO_CABIN;
-            out.option = -1; // 就在原地掉头
+            turn_to_door(out);
         }
+    }
+
+    // 就在原地掉头
+    void turn_to_door(Output& out)
+    {
+        turning = true;
+        out.move = Move::TO_CABIN;
+        out.option = -1;
     }
 
     void enter(State value)
@@ -1126,6 +1151,7 @@ private:
         taken_time = 0.0;
         free_time = 0.0;
         pressing = at_panel = leaving_seen = false;
+        ride_turn_time = params.ride_turn_delay;
         if (state != State::RIDING)
         {
             blind = false;
@@ -1234,7 +1260,8 @@ private:
     bool just_started = false;
 
     double state_time = 0.0;
-    double turn_time = 0.0; // 停下来多久以后可以再掉头
+    double turn_time = 0.0;      // 停下来多久以后可以再掉头
+    double ride_turn_time = 0.0; // 电梯走了多久以后可以再掉头
     double calm_time = 0.0;
     double settle_time = 0.0;
     double full_time = 0.0;
@@ -1256,9 +1283,11 @@ private:
     bool panel_inside = false;
     bool at_panel = false;     // 刚按完呼梯键，还在面板前面
     bool leaving_seen = false; // 这次停靠时，里面有人想出去
+    bool door_missed = false;  // 这次停靠时，没来得及出去，门又关了
     bool asked_way = false;
     bool was_leaving = false;
-    bool blind = false; // 没有办法知道电梯动没动，靠门判断
+    bool turning = false; // 正在原地掉头
+    bool blind = false;   // 没有办法知道电梯动没动，靠门判断
 
     int waiting_retries = 0;
     int enter_retries = 0;

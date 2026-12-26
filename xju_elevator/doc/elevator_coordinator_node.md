@@ -34,7 +34,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `LOOK` | 从候梯点看不全，到门前面看一眼 | 看过了 |
 | `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门 | 到了。位置被占了就换一个，被挡住就退回去重来 |
 | `WAIT_FLOOR` | 选目标楼层，放开门 | 电梯动了 |
-| `RIDING` | 电梯在动 | 停稳了。不是目标楼层就回到 `WAIT_FLOOR`，留在里面 |
+| `RIDING` | 电梯在动。还没有朝着门的话，走稳以后转过来 | 停稳了。不是目标楼层就回到 `WAIT_FLOOR`，留在里面 |
 | `IDENTIFY` | 停了，但是不确定是几楼，按住门看标签和激光 | 楼层管理判断出来了 |
 | `WAIT_DOOR` | 到了，等门开 | 门开了 |
 | `YIELD_EXIT` | 按住门，让人先走 | 没有人在动，路也通 |
@@ -54,7 +54,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 按 `controls` 的顺序，用第一个现在能用的办法，中途随时会换：
 
 - **`link` 通信**：把要求发到 `/elevator/command`，由 [elevator_link_node](elevator_link_node.md) 转给电梯。在厅外要电梯来这一层并按住门；进了轿厢改成目标楼层，放开门；到了再按住门，出去以后就不用了。一次最多按住 `hold_timeout` 秒
-- **`arm` 机械臂**：走到面板前面，发动作 [/press_button](../../xju_simu/doc/button_arm_node.md)。没有人按住门，所以在门的正前方等，门一开就进去；有人要出来就马上退开。没赶上就再按一次。面板前面有人就等他走开
+- **`arm` 机械臂**：走到面板前面，发动作 [/press_button](../../xju_simu/doc/button_arm_node.md)。没有人按住门，所以在门的正前方等，门一开就进去；有人要出来就马上退开；到站之前就转到朝着门，门一开就出来。没赶上就再按一次。面板前面有人就等他走开
 - **`person` 请人代按**：用语音请人叫电梯、按楼层、按开门键
 - **都用不了**：还没进去就在外面等；已经选好楼层就接着坐；进去了还没选上，趁门开着出来
 

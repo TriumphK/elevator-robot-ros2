@@ -135,7 +135,7 @@ TEST_F(DoorwayTest, DoorFromWaitingPose)
 // 门开到一半，两边的门扇不是人。以前会当成有人在动，白白多等几秒
 TEST_F(DoorwayTest, DoorLeavesAreNotPeople)
 {
-    for (const Pose2D& robot : {PARK, WAITING, FRONT, Pose2D{1.6, 0.45, 3.1416}})
+    for (const Pose2D& robot : {PARK, WAITING, FRONT, Pose2D{1.6, 0.35, 3.1416}})
     {
         scene.door = 0.0;
         look(robot, 1.0);
@@ -328,9 +328,9 @@ TEST_F(DoorwayTest, PlaceTaken)
     EXPECT_FALSE(is_taken(robot));
     // 按钮面板前面离墙近，墙不能当成人
     scene.people.clear();
-    EXPECT_FALSE(is_taken({1.6, 0.45, 3.1416}, 0.6));
+    EXPECT_FALSE(is_taken({1.6, 0.35, 3.1416}, 0.6));
     scene.people = {{1.6, 0.65}};
-    EXPECT_TRUE(is_taken({1.6, 0.45, 3.1416}, 0.4));
+    EXPECT_TRUE(is_taken({1.6, 0.35, 3.1416}, 0.4));
 }
 
 // 出电梯时门口站着人

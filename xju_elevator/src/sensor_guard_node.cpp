@@ -16,9 +16,11 @@
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sensor_msgs/msg/range.hpp"
+#include "tf2/utils.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
+#include "xju_elevator/collision_brake.hpp"
 #include "xju_elevator/scan_slice.hpp"
 #include "xju_elevator/sensor_monitor.hpp"
 #include "xju_interfaces/msg/sensor_health.hpp"
@@ -33,6 +35,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---scan 平时来自二维激光；坏了换三维激光切出来的一层，再坏换深度相机，定位、导航、看门都不用改
     ---用备用传感器时降低速度，并且用超声波防止撞到低处的东西
     ---速度指令经过这里再给底盘：一个测距传感器都没有，或者里程计坏了，立刻停车
+    ---身边有人走动时放慢，快碰上了就停下。突然走过来的人，导航来不及绕
 */
 class SensorGuard: public rclcpp::Node
 {
@@ -55,6 +58,12 @@ public:
         pause_delay = this->declare_parameter("pause_delay", 3.0);
         max_age = this->declare_parameter("max_age", 1.0);
         ultrasonic_stop = this->declare_parameter("ultrasonic_stop", 0.1);
+        CollisionBrake::Params brake_params;
+        brake_params.margin = this->declare_parameter("brake_margin", brake_params.margin);
+        brake_params.horizon = this->declare_parameter("brake_time", brake_params.horizon);
+        brake_params.person_distance = this->declare_parameter("person_distance", brake_params.person_distance);
+        brake_params.person_speed = this->declare_parameter("person_speed", brake_params.person_speed);
+        brake = CollisionBrake(brake_params);
         slice.min_height = this->declare_parameter("min_height", 0.1);
         slice.max_height = this->declare_parameter("max_height", 1.2);
         slice.base_height = this->declare_parameter("base_height", 0.07);
@@ -137,8 +146,21 @@ private:
                     valid < 0.05 * static_cast<double>(msg->ranges.size()) ? "no valid range, covered?" : "");
         if (source == LASER && fresh)
         {
-            scan_pub_->publish(*msg);
+            publish_scan(*msg);
         }
+    }
+
+    // 定位、导航、看门用，同时告诉刹车哪里有东西
+    void publish_scan(const sensor_msgs::msg::LaserScan& scan)
+    {
+        scan_pub_->publish(scan);
+        tf2::Transform to_base;
+        if (!get_transform(base_frame, scan.header.frame_id, to_base))
+        {
+            return;
+        }
+        const Pose2D laser{to_base.getOrigin().x(), to_base.getOrigin().y(), tf2::getYaw(to_base.getRotation())};
+        brake.set_scan(scan, laser, robot, get_time());
     }
 
     void lidar3d_cb(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
@@ -162,7 +184,7 @@ private:
             // 雷达是水平装的，直接用它自己的坐标系
             auto scan = slice_cloud(*msg, to_base, to_base.inverse(), slice);
             scan.header.frame_id = msg->header.frame_id;
-            scan_pub_->publish(scan);
+            publish_scan(scan);
         }
     }
 
@@ -183,7 +205,7 @@ private:
                                    valid < 5 ? "too few points" : "");
         if (source == DEPTH && fresh)
         {
-            scan_pub_->publish(scan);
+            publish_scan(scan);
         }
     }
 
@@ -224,6 +246,7 @@ private:
         const double time = get_time();
         const double dt = std::clamp(time - odom_time, 0.0, 0.5);
         odom_time = time;
+        robot = {msg->pose.pose.position.x, msg->pose.pose.position.y, tf2::getYaw(msg->pose.pose.orientation)};
         const double v = msg->twist.twist.linear.x;
         const double w = msg->twist.twist.angular.z;
         const double values[4] = {msg->pose.pose.position.x, msg->pose.pose.position.y, msg->pose.pose.orientation.z,
@@ -391,6 +414,16 @@ private:
             vel.linear.x *= scale;
             vel.angular.z *= scale;
         }
+        // 快碰上了，或者身边有人在走动，线速度和角速度一起减
+        const double time = get_time();
+        const double scale = brake.update(vel.linear.x, vel.angular.z, std::clamp(time - vel_time, 0.0, 0.2));
+        vel_time = time;
+        vel.linear.x *= scale;
+        vel.angular.z *= scale;
+        if (scale < 0.3)
+        {
+            RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Something is close, slow down.");
+        }
         for (size_t i = 0; i < ultrasonic_subs_.size(); ++i)
         {
             if (vel.linear.x > 0.0 && get_time() - ultrasonic_times[i] < 0.5 && ultrasonic_ranges[i] < ultrasonic_stop)
@@ -481,6 +514,9 @@ private:
     uint64_t image_count = 0;
     uint64_t odom_count = 0;
     geometry_msgs::msg::Twist sent_vel;
+    CollisionBrake brake;
+    double vel_time = 0.0;
+    Pose2D robot; // 里程计坐标系
     std::vector<double> ultrasonic_ranges;
     std::vector<double> ultrasonic_times;
     sensor_msgs::msg::CameraInfo::ConstSharedPtr camera_info;

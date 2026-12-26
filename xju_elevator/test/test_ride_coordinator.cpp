@@ -388,6 +388,53 @@ TEST_F(CoordinatorTest, ArmOpensDoor)
     run_until(State::DONE);
 }
 
+// 按完按钮电梯马上走了：走稳以后转过来朝着门。还没有转完电梯就停了，先停下，换好地图再转
+TEST_F(CoordinatorTest, TurnDuringRide)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.riding = true;
+    run(2.5);
+    EXPECT_EQ(moves.back(), Move::TO_CABIN_PANEL);
+    run(1.5);
+    EXPECT_EQ(moves.back(), Move::TO_CABIN);
+    EXPECT_EQ(options.back(), -1);
+    in.riding = false;
+    in.floor = 2;
+    run(0.2);
+    EXPECT_EQ(moves.back(), Move::CANCEL);
+    run_until(State::WAIT_DOOR);
+    run(0.5);
+    EXPECT_EQ(moves.back(), Move::TO_CABIN);
+    in.door = DoorState::OPEN;
+    run_until(State::DONE);
+}
+
+// 到站以后让别人先走，自己没来得及出去门就关了：马上再按，然后等门开，不会没等就又去按
+TEST_F(CoordinatorTest, ArmMissesDoor)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    ride_to(2);
+    in.people_present = in.people_moving = true;
+    run(5.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
+    in.people_present = in.people_moving = false;
+    in.door = DoorState::CLOSED;
+    run(2.5);
+    EXPECT_EQ(coordinator.get_state(), State::GO_PANEL);
+    run_until(State::WAIT_DOOR);
+    const size_t count = presses.size();
+    run(4.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_DOOR);
+    in.door = DoorState::OPEN;
+    run_until(State::DONE);
+    EXPECT_EQ(presses.size(), count);
+}
+
 // ---------- 轿厢里有人 ----------
 // 门口有人在走，一直让；站着不动的多等 4 s
 TEST_F(CoordinatorTest, Yield)

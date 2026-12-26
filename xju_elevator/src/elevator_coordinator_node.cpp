@@ -295,7 +295,7 @@ private:
         in.car_ready = car_here && car.door == ElevatorCar::DOOR_OPEN;
         in.in_cabin = floor.in_cabin;
         in.out_of_door = robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
-        in.facing_door = std::fabs(robot.yaw) < 0.6;
+        in.facing_door = std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - get_door_angle())) < 0.6;
         in.near_door = robot.x > -0.1;
         in.in_the_way = in.near_door && std::fabs(robot.y) < 0.25;
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
@@ -423,6 +423,12 @@ private:
         }
     }
 
+    // 从现在的位置看，门在哪个方向，电梯坐标系
+    double get_door_angle() const
+    {
+        return std::atan2(-robot.y, std::max(size.get_door_x() - robot.x, 0.3));
+    }
+
     // 第几个停车位，-1 是就在原地，车头转到朝着门
     Pose2D get_park_pose(int index) const
     {
@@ -433,7 +439,7 @@ private:
         // 离壁太近转不开，往里收一点
         const double x = size.cabin_length / 2.0 - size.spot_radius;
         const double y = size.cabin_width / 2.0 - size.spot_radius;
-        return {std::clamp(robot.x, -x, x), std::clamp(robot.y, -y, y), 0.0};
+        return {std::clamp(robot.x, -x, x), std::clamp(robot.y, -y, y), get_door_angle()};
     }
 
     void press(RideCoordinator::Press what)
@@ -516,12 +522,25 @@ private:
     }
 
     // ---------- 导航 ----------
+    // 上一个目标还没走完，就先取消，过一会儿再发新的。直接换的话，Nav2 要等下一次规划才换路，最多晚 1 s，
+    // 还可能把上一个目标的“到了”当成新目标的
     void send_goal(const Pose2D& pose, double timeout)
     {
+        const double time = this->now().seconds();
         move_goal = pose;
-        move_deadline = this->now().seconds() + timeout;
+        move_deadline = time + timeout;
         resends = 0;
-        start_navigation();
+        navigating = true;
+        canceling = navigator.get_status() == xju_pnc::GoalStatus::ACTIVE;
+        if (canceling)
+        {
+            navigator.cancel_goal();
+            cancel_time = time;
+        }
+        else
+        {
+            start_navigation();
+        }
     }
 
     void start_navigation()
@@ -535,7 +554,6 @@ private:
         goal.pose.pose.orientation.z = std::sin(pose.yaw / 2.0);
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
         navigator.send_goal(goal);
-        navigating = true;
         RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f.", pose.x, pose.y, pose.yaw);
     }
 
@@ -550,6 +568,15 @@ private:
     {
         if (!navigating)
         {
+            return RideCoordinator::MoveResult::NONE;
+        }
+        if (canceling)
+        {
+            if (time - cancel_time >= 0.2)
+            {
+                canceling = false;
+                start_navigation();
+            }
             return RideCoordinator::MoveResult::NONE;
         }
         const auto status = navigator.get_status();
@@ -583,6 +610,7 @@ private:
             {
                 return RideCoordinator::MoveResult::FAILED;
             }
+            navigating = true;
             start_navigation();
             return RideCoordinator::MoveResult::NONE;
         }
@@ -834,6 +862,8 @@ private:
     Control last_control = Control::NONE;
     ElevatorCommand command; // 最近一次发给电梯的
     bool navigating = false;
+    bool canceling = false; // 上一个目标刚取消，新的还没有发
+    double cancel_time = 0.0;
     double move_deadline = 0.0;
     Pose2D move_goal;
     int resends = 0;                 // 同一个目标重发了几次

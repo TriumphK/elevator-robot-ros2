@@ -139,6 +139,9 @@ if(BUILD_TESTING)
   ament_add_gtest(test_ride_coordinator test/test_ride_coordinator.cpp)
   ament_target_dependencies(test_ride_coordinator "sensor_msgs")
 
+  ament_add_gtest(test_collision_brake test/test_collision_brake.cpp)
+  ament_target_dependencies(test_collision_brake "sensor_msgs")
+
   ament_add_gtest(test_scan_slice test/test_scan_slice.cpp)
   ament_target_dependencies(test_scan_slice "sensor_msgs" "tf2")
 
