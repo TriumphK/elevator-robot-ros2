@@ -307,7 +307,7 @@
       <pose>8.0 0.0 0.0 0 0 3.141593</pose>
       <link name="cabin">
         <gravity>false</gravity>
-        <inertial><mass>800</mass><inertia><ixx>520</ixx><iyy>520</iyy><izz>340</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>800</mass><inertia><ixx>523.3333</ixx><iyy>523.3333</iyy><izz>341.3333</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="floor">
           <pose>0.0275 0.0000 -0.0400 0 0.00000 0.00000</pose><geometry><box><size>1.7550 1.7000 0.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -366,10 +366,10 @@
         <parent>world</parent><child>cabin</child>
         <axis><xyz>0 0 1</xyz><limit><lower>-0.1</lower><upper>8.20</upper></limit></axis>
       </joint>
-      <link name="cabin_door_left">
+      <link name="cabin_door_left_panel">
         <pose>0.8700 0.2250 0.0000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -378,13 +378,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="cabin_door_left" type="prismatic">
-        <parent>cabin</parent><child>cabin_door_left</child>
+        <parent>cabin</parent><child>cabin_door_left_panel</child>
         <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="cabin_door_right">
+      <link name="cabin_door_right_panel">
         <pose>0.8700 -0.2250 0.0000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -393,13 +393,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="cabin_door_right" type="prismatic">
-        <parent>cabin</parent><child>cabin_door_right</child>
+        <parent>cabin</parent><child>cabin_door_right_panel</child>
         <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_0_left">
+      <link name="landing_door_0_left_panel">
         <pose>0.9400 0.2250 0.0000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -408,13 +408,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_0_left" type="prismatic">
-        <parent>world</parent><child>landing_door_0_left</child>
+        <parent>world</parent><child>landing_door_0_left_panel</child>
         <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_0_right">
+      <link name="landing_door_0_right_panel">
         <pose>0.9400 -0.2250 0.0000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -423,13 +423,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_0_right" type="prismatic">
-        <parent>world</parent><child>landing_door_0_right</child>
+        <parent>world</parent><child>landing_door_0_right_panel</child>
         <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_1_left">
+      <link name="landing_door_1_left_panel">
         <pose>0.9400 0.2250 4.5000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -438,13 +438,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_1_left" type="prismatic">
-        <parent>world</parent><child>landing_door_1_left</child>
+        <parent>world</parent><child>landing_door_1_left_panel</child>
         <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_1_right">
+      <link name="landing_door_1_right_panel">
         <pose>0.9400 -0.2250 4.5000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -453,13 +453,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_1_right" type="prismatic">
-        <parent>world</parent><child>landing_door_1_right</child>
+        <parent>world</parent><child>landing_door_1_right_panel</child>
         <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_2_left">
+      <link name="landing_door_2_left_panel">
         <pose>0.9400 0.2250 8.1000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -468,13 +468,13 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_2_left" type="prismatic">
-        <parent>world</parent><child>landing_door_2_left</child>
+        <parent>world</parent><child>landing_door_2_left_panel</child>
         <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
-      <link name="landing_door_2_right">
+      <link name="landing_door_2_right_panel">
         <pose>0.9400 -0.2250 8.1000 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>30</mass><inertia><ixx>11.3450</ixx><iyy>10.8183</iyy><izz>0.5312</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="panel">
           <pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry>
           <transparency>0.00</transparency>
@@ -483,7 +483,7 @@
         <collision name="panel"><pose>0.0000 0.0000 1.0500 0 0.00000 0.00000</pose><geometry><box><size>0.0300 0.4600 2.0800</size></box></geometry></collision>
       </link>
       <joint name="landing_door_2_right" type="prismatic">
-        <parent>world</parent><child>landing_door_2_right</child>
+        <parent>world</parent><child>landing_door_2_right_panel</child>
         <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
       </joint>
       <plugin filename="xju_elevator_system" name="xju_gz_plugins::ElevatorSystem">
@@ -504,7 +504,7 @@
       <pose>7.7 0.3 8.1 0 0 0</pose>
       <link name="link">
         <gravity>false</gravity>
-        <inertial><mass>60</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>2</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>60</mass><inertia><ixx>15.2500</ixx><iyy>14.9000</iyy><izz>1.2500</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="leg_left">
           <pose>0 0.1 0.4 0 0 0</pose>
           <geometry><cylinder><radius>0.07</radius><length>0.8</length></cylinder></geometry>
@@ -531,7 +531,7 @@
       <pose>5.6 2.6 4.5 0 0 0</pose>
       <link name="link">
         <gravity>false</gravity>
-        <inertial><mass>60</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>2</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+        <inertial><mass>60</mass><inertia><ixx>15.2500</ixx><iyy>14.9000</iyy><izz>1.2500</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
         <visual name="leg_left">
           <pose>0 0.1 0.4 0 0 0</pose>
           <geometry><cylinder><radius>0.07</radius><length>0.8</length></cylinder></geometry>

@@ -1,0 +1,481 @@
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "rclcpp/rclcpp.hpp"
+#include "geometry_msgs/msg/twist.hpp"
+#include "nav2_msgs/msg/speed_limit.hpp"
+#include "nav_msgs/msg/odometry.hpp"
+#include "sensor_msgs/msg/camera_info.hpp"
+#include "sensor_msgs/msg/fluid_pressure.hpp"
+#include "sensor_msgs/msg/image.hpp"
+#include "sensor_msgs/msg/imu.hpp"
+#include "sensor_msgs/msg/laser_scan.hpp"
+#include "sensor_msgs/msg/point_cloud2.hpp"
+#include "sensor_msgs/msg/range.hpp"
+#include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
+#include "tf2_ros/buffer.h"
+#include "tf2_ros/transform_listener.h"
+#include "xju_elevator/scan_slice.hpp"
+#include "xju_elevator/sensor_monitor.hpp"
+#include "xju_interfaces/msg/sensor_health.hpp"
+
+using namespace std::chrono_literals;
+using namespace xju_elevator;
+using SensorHealth = xju_interfaces::msg::SensorHealth;
+
+/*
+    传感器健康监视和切换
+    ---看每个传感器有没有断流、卡死、数值不合理，结果发到 sensor_health
+    ---scan 平时来自二维激光；坏了换三维激光切出来的一层，再坏换深度相机，定位、导航、看门都不用改
+    ---用备用传感器时降低速度，并且用超声波防止撞到低处的东西
+    ---速度指令经过这里再给底盘：一个测距传感器都没有，或者里程计坏了，立刻停车
+*/
+class SensorGuard: public rclcpp::Node
+{
+    enum Source
+    {
+        LASER,
+        LIDAR3D,
+        DEPTH,
+        NO_SOURCE
+    };
+
+public:
+    SensorGuard(const std::string& name): Node(name)
+    {
+        RCLCPP_INFO(this->get_logger(), "This is a SensorGuard.");
+        base_frame = this->declare_parameter("base_frame", "base_link");
+        depth_scan_frame = this->declare_parameter("depth_scan_frame", "laser_link");
+        lidar3d_speed = this->declare_parameter("lidar3d_speed", 0.4);
+        depth_speed = this->declare_parameter("depth_speed", 0.25);
+        pause_delay = this->declare_parameter("pause_delay", 3.0);
+        ultrasonic_stop = this->declare_parameter("ultrasonic_stop", 0.1);
+        slice.min_height = this->declare_parameter("min_height", 0.1);
+        slice.max_height = this->declare_parameter("max_height", 1.2);
+        slice.base_height = this->declare_parameter("base_height", 0.07);
+        depth_slice = slice;
+        depth_slice.range_max = this->declare_parameter("depth_range", 4.5);
+
+        // 超时按正常周期的几倍取
+        add_monitor("laser", 0.5, 1.0);
+        add_monitor("lidar3d", 0.6, 1.0);
+        add_monitor("depth", 1.5, 3.0);
+        add_monitor("camera", 2.0, 2.0);
+        add_monitor("imu", 0.3, 0.5);
+        add_monitor("barometer", 1.0, 3.0);
+        add_monitor("odom", 0.4, 0.5);
+
+        tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
+        tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
+        const auto qos = rclcpp::SensorDataQoS();
+        scan_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan", 5);
+        points_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("obstacle_points", 5);
+        vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 5);
+        limit_pub_ = this->create_publisher<nav2_msgs::msg::SpeedLimit>("speed_limit", 1);
+        health_pub_ = this->create_publisher<SensorHealth>("sensor_health", rclcpp::QoS(1).transient_local());
+
+        laser_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
+            "scan_front", qos, std::bind(&SensorGuard::laser_cb, this, std::placeholders::_1));
+        lidar3d_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
+            "vlp_points", qos, std::bind(&SensorGuard::lidar3d_cb, this, std::placeholders::_1));
+        image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
+            "camera_front/image", qos, std::bind(&SensorGuard::image_cb, this, std::placeholders::_1));
+        imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>(
+            "imu", qos, std::bind(&SensorGuard::imu_cb, this, std::placeholders::_1));
+        baro_sub_ = this->create_subscription<sensor_msgs::msg::FluidPressure>(
+            "air_pressure", qos, std::bind(&SensorGuard::baro_cb, this, std::placeholders::_1));
+        odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
+            "odom", qos, std::bind(&SensorGuard::odom_cb, this, std::placeholders::_1));
+        vel_sub_ = this->create_subscription<geometry_msgs::msg::Twist>(
+            "cmd_vel_smoothed", 5, std::bind(&SensorGuard::vel_cb, this, std::placeholders::_1));
+        timer_ = rclcpp::create_timer(this, this->get_clock(), 100ms, std::bind(&SensorGuard::on_timer, this));
+    }
+
+private:
+    void add_monitor(const std::string& name, double timeout, double frozen_time)
+    {
+        SensorMonitor::Params params;
+        params.timeout = this->declare_parameter(name + "_timeout", timeout);
+        params.frozen_time = frozen_time;
+        params.recover_time = 2.0;
+        monitors[name] = SensorMonitor(params);
+    }
+
+    double get_time() const
+    {
+        return this->now().seconds();
+    }
+
+    // ---------- 各个传感器 ----------
+    void laser_cb(const sensor_msgs::msg::LaserScan::ConstSharedPtr msg)
+    {
+        const auto valid = std::count_if(msg->ranges.begin(), msg->ranges.end(), [&msg](float r)
+                                         { return std::isfinite(r) && r >= msg->range_min && r <= msg->range_max; });
+        monitors["laser"].add(get_time(), get_digest(msg->ranges.data(), msg->ranges.size() * sizeof(float)),
+                              valid >= 0.05 * static_cast<double>(msg->ranges.size()), "no valid range, covered?");
+        if (source == LASER)
+        {
+            scan_pub_->publish(*msg);
+        }
+    }
+
+    void lidar3d_cb(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
+    {
+        monitors["lidar3d"].add(get_time(), get_digest(msg->data.data(), msg->data.size(), 7),
+                                msg->width * msg->height >= 100, "too few points, covered?");
+        if (monitors["lidar3d"].is_ok())
+        {
+            points_pub_->publish(*msg);    // 代价地图用，坏掉的点云不给它
+        }
+        if (source != LIDAR3D)
+        {
+            return;
+        }
+        tf2::Transform to_base;
+        if (get_transform(base_frame, msg->header.frame_id, to_base))
+        {
+            // 雷达是水平装的，直接用它自己的坐标系
+            auto scan = slice_cloud(*msg, to_base, to_base.inverse(), slice);
+            scan.header.frame_id = msg->header.frame_id;
+            scan_pub_->publish(scan);
+        }
+    }
+
+    void depth_cb(const sensor_msgs::msg::Image::ConstSharedPtr msg)
+    {
+        tf2::Transform to_base;
+        tf2::Transform to_scan;
+        if (!camera_info || !get_transform(base_frame, camera_info->header.frame_id, to_base) ||
+            !get_transform(depth_scan_frame, base_frame, to_scan))
+        {
+            return;
+        }
+        auto scan = slice_depth(*msg, *camera_info, to_base, to_scan, depth_slice);
+        scan.header.frame_id = depth_scan_frame;
+        const auto valid =
+            std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return std::isfinite(r); });
+        monitors["depth"].add(get_time(), get_digest(msg->data.data(), msg->data.size(), 61), valid >= 5,
+                              "too few points");
+        if (source == DEPTH)
+        {
+            scan_pub_->publish(scan);
+        }
+    }
+
+    void image_cb(const sensor_msgs::msg::Image::ConstSharedPtr msg)
+    {
+        // 车不动时画面本来就可能一样，只在车动的时候看有没有卡死
+        const uint64_t digest = get_digest(msg->data.data(), msg->data.size(), 61);
+        monitors["camera"].add(get_time(), moving ? digest : ++image_count);
+    }
+
+    void imu_cb(const sensor_msgs::msg::Imu::ConstSharedPtr msg)
+    {
+        const auto& a = msg->linear_acceleration;
+        const double values[6] = {a.x, a.y, a.z, msg->angular_velocity.x, msg->angular_velocity.y,
+                                  msg->angular_velocity.z};
+        const double norm = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
+        const bool finite = std::isfinite(norm);
+        if (finite)
+        {
+            mean_acc += 0.02 * (norm - mean_acc);
+        }
+        const bool valid = finite && norm > 3.0 && norm < 30.0 && std::fabs(mean_acc - 9.81) < 1.5;
+        monitors["imu"].add(get_time(), get_digest(values, sizeof(values)), valid, "acceleration is not about 1 g");
+    }
+
+    void baro_cb(const sensor_msgs::msg::FluidPressure::ConstSharedPtr msg)
+    {
+        const double pressure = msg->fluid_pressure;
+        const bool valid = pressure > 50000.0 && pressure < 110000.0 &&
+                           (last_pressure == 0.0 || std::fabs(pressure - last_pressure) < 100.0);
+        last_pressure = std::isfinite(pressure) ? pressure : 0.0;
+        monitors["barometer"].add(get_time(), get_digest(&pressure, sizeof(pressure)), valid,
+                                  "pressure is out of range or jumps");
+    }
+
+    void odom_cb(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
+    {
+        const double time = get_time();
+        const double dt = std::clamp(time - odom_time, 0.0, 0.5);
+        odom_time = time;
+        const double v = msg->twist.twist.linear.x;
+        const double w = msg->twist.twist.angular.z;
+        const double values[4] = {msg->pose.pose.position.x, msg->pose.pose.position.y, msg->pose.pose.orientation.z,
+                                  msg->pose.pose.orientation.w};
+        moving = std::fabs(v) > 0.05 || std::fabs(w) > 0.1;
+
+        // 让它走，它却说没有动：编码器坏了，或者车被卡住了，都不能再走
+        const bool commanded = std::fabs(sent_vel.linear.x) > 0.1 || std::fabs(sent_vel.angular.z) > 0.3;
+        const bool responding = std::fabs(v) > 0.01 || std::fabs(w) > 0.02;
+        no_response_time = commanded && !responding ? no_response_time + dt : 0.0;
+        if (no_response_time > 2.0)
+        {
+            distrust_until = time + 8.0;
+        }
+        std::string reason;
+        if (time < distrust_until)
+        {
+            reason = "wheels do not respond";
+        }
+        else if (!std::isfinite(v + w + values[0] + values[1]))
+        {
+            reason = "not a number";
+        }
+        else if (has_odom && std::hypot(values[0] - last_x, values[1] - last_y) > 0.5)
+        {
+            reason = "position jumps";
+        }
+        last_x = values[0];
+        last_y = values[1];
+        has_odom = true;
+        // 停着的时候里程计本来就不变，只有说自己在动、位置却不变才是卡死
+        const uint64_t digest = get_digest(values, sizeof(values));
+        monitors["odom"].add(time, moving ? digest : ++odom_count, reason.empty(), reason);
+    }
+
+    void ultrasonic_cb(size_t index, const sensor_msgs::msg::Range::ConstSharedPtr msg)
+    {
+        ultrasonic_ranges[index] = msg->range;
+        ultrasonic_times[index] = get_time();
+    }
+
+    bool get_transform(const std::string& target, const std::string& frame, tf2::Transform& transform)
+    {
+        try
+        {
+            tf2::fromMsg(tf_buffer_->lookupTransform(target, frame, tf2::TimePointZero).transform, transform);
+            return true;
+        }
+        catch (const tf2::TransformException& e)
+        {
+            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 5000, "%s", e.what());
+            return false;
+        }
+    }
+
+    // ---------- 决定用哪个 ----------
+    void on_timer()
+    {
+        const double time = get_time();
+        for (auto& [name, monitor] : monitors)
+        {
+            const SensorState old_state = monitor.get_state();
+            const std::string old_detail = monitor.get_detail();
+            const SensorState state = monitor.update(time);
+            if (state == old_state || (name == "depth" && !depth_sub_))
+            {
+                continue;
+            }
+            if (state == SensorState::OK)
+            {
+                RCLCPP_INFO(this->get_logger(), "Sensor %s is ok.", name.c_str());
+            }
+            else
+            {
+                RCLCPP_WARN(this->get_logger(), "Sensor %s fails, %s.", name.c_str(), monitor.get_detail().c_str());
+            }
+        }
+
+        const bool laser_ok = monitors["laser"].is_ok();
+        const bool lidar3d_ok = monitors["lidar3d"].is_ok();
+        update_backup(laser_ok, lidar3d_ok);
+        const Source old_source = source;
+        source = laser_ok                                      ? LASER
+                 : lidar3d_ok                                  ? LIDAR3D
+                 : depth_sub_ && monitors["depth"].is_ok() ? DEPTH
+                                                               : NO_SOURCE;
+        if (source != old_source)
+        {
+            RCLCPP_WARN(this->get_logger(), "Scan source is %s now.", get_source_name().c_str());
+        }
+
+        // 短时间没有数据只是停一下，时间长了才报告不能走
+        const bool drivable = source != NO_SOURCE && monitors["odom"].is_ok();
+        if (drivable)
+        {
+            drivable_time = time;
+        }
+        stopped = !drivable;
+        if (stopped)
+        {
+            send_velocity(geometry_msgs::msg::Twist());
+        }
+        speed_limit = source == LIDAR3D ? lidar3d_speed : source == DEPTH ? depth_speed : 0.0;
+        publish(time);
+    }
+
+    // 只有用得到的时候才订阅深度图和超声波，平时不占带宽
+    void update_backup(bool laser_ok, bool lidar3d_ok)
+    {
+        const auto qos = rclcpp::SensorDataQoS();
+        const bool need_depth = !laser_ok && !lidar3d_ok;
+        if (need_depth && !depth_sub_)
+        {
+            info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
+                "camera_front/camera_info", qos,
+                [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { camera_info = msg; });
+            depth_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
+                "camera_front/depth/image", qos, std::bind(&SensorGuard::depth_cb, this, std::placeholders::_1));
+        }
+        else if (!need_depth && depth_sub_)
+        {
+            depth_sub_.reset();
+            info_sub_.reset();
+        }
+        if (!laser_ok && ultrasonic_subs_.empty())
+        {
+            const std::vector<std::string> topics{"ultra_left_front", "ultra_right_front"};
+            ultrasonic_ranges.assign(topics.size(), 1e9);
+            ultrasonic_times.assign(topics.size(), 0.0);
+            for (size_t i = 0; i < topics.size(); ++i)
+            {
+                ultrasonic_subs_.push_back(this->create_subscription<sensor_msgs::msg::Range>(
+                    topics[i], qos,
+                    [this, i](const sensor_msgs::msg::Range::ConstSharedPtr msg) { ultrasonic_cb(i, msg); }));
+            }
+        }
+        else if (laser_ok && !ultrasonic_subs_.empty())
+        {
+            ultrasonic_subs_.clear();
+        }
+    }
+
+    // ---------- 速度 ----------
+    void vel_cb(const geometry_msgs::msg::Twist::ConstSharedPtr msg)
+    {
+        if (stopped)
+        {
+            return;    // on_timer 会一直发停车指令
+        }
+        geometry_msgs::msg::Twist vel = *msg;
+        if (speed_limit > 0.0 && std::fabs(vel.linear.x) > speed_limit)
+        {
+            // 线速度和角速度一起减，走的路线不变
+            const double scale = speed_limit / std::fabs(vel.linear.x);
+            vel.linear.x *= scale;
+            vel.angular.z *= scale;
+        }
+        for (size_t i = 0; i < ultrasonic_subs_.size(); ++i)
+        {
+            if (vel.linear.x > 0.0 && get_time() - ultrasonic_times[i] < 0.5 && ultrasonic_ranges[i] < ultrasonic_stop)
+            {
+                vel.linear.x = 0.0;
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Ultrasonic stops the robot, %.2f m.",
+                                     ultrasonic_ranges[i]);
+            }
+        }
+        send_velocity(vel);
+    }
+
+    void send_velocity(const geometry_msgs::msg::Twist& vel)
+    {
+        sent_vel = vel;
+        vel_pub_->publish(vel);
+    }
+
+    // ---------- 发布 ----------
+    std::string get_source_name() const
+    {
+        static const char* names[] = {"laser", "lidar3d", "depth", "none"};
+        return names[source];
+    }
+
+    void publish(double time)
+    {
+        SensorHealth health;
+        health.header.stamp = this->now();
+        for (const auto& [name, monitor] : monitors)
+        {
+            // 深度图平时没有订阅，不知道好坏
+            if (name == "depth" && !depth_sub_)
+            {
+                continue;
+            }
+            health.names.push_back(name);
+            health.states.push_back(static_cast<uint8_t>(monitor.get_state()));
+            health.details.push_back(monitor.get_detail());
+        }
+        health.scan_source = get_source_name();
+        health.speed_limit = speed_limit;
+        health.can_move = time - drivable_time < pause_delay;
+        health_pub_->publish(health);
+
+        // Nav2 收到限速以后按新的速度规划，每 2 s 重发一次，防止 Nav2 后启动
+        if (speed_limit != sent_limit || time - limit_time > 2.0)
+        {
+            nav2_msgs::msg::SpeedLimit limit;
+            limit.header.stamp = this->now();
+            limit.percentage = false;
+            limit.speed_limit = speed_limit;
+            limit_pub_->publish(limit);
+            sent_limit = speed_limit;
+            limit_time = time;
+        }
+    }
+
+    // 参数
+    std::string base_frame;
+    std::string depth_scan_frame;
+    double lidar3d_speed;
+    double depth_speed;
+    double pause_delay;
+    double ultrasonic_stop;
+    SliceParams slice;
+    SliceParams depth_slice;
+
+    // 状态
+    std::map<std::string, SensorMonitor> monitors;
+    Source source = NO_SOURCE;
+    bool stopped = true;
+    double speed_limit = 0.0;
+    double sent_limit = -1.0;
+    double limit_time = 0.0;
+    double drivable_time = -1e9;
+    double mean_acc = 9.81;
+    double last_pressure = 0.0;
+    double odom_time = 0.0;
+    double no_response_time = 0.0;
+    double distrust_until = 0.0;
+    double last_x = 0.0;
+    double last_y = 0.0;
+    bool has_odom = false;
+    bool moving = false;
+    uint64_t image_count = 0;
+    uint64_t odom_count = 0;
+    geometry_msgs::msg::Twist sent_vel;
+    std::vector<double> ultrasonic_ranges;
+    std::vector<double> ultrasonic_times;
+    sensor_msgs::msg::CameraInfo::ConstSharedPtr camera_info;
+
+    std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
+    std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
+    rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr vel_pub_;
+    rclcpp::Publisher<nav2_msgs::msg::SpeedLimit>::SharedPtr limit_pub_;
+    rclcpp::Publisher<SensorHealth>::SharedPtr health_pub_;
+    rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr laser_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr lidar3d_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr info_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::FluidPressure>::SharedPtr baro_sub_;
+    rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr vel_sub_;
+    std::vector<rclcpp::Subscription<sensor_msgs::msg::Range>::SharedPtr> ultrasonic_subs_;
+    rclcpp::TimerBase::SharedPtr timer_;
+};
+
+int main(int argc, char* argv[])
+{
+    rclcpp::init(argc, argv);
+    rclcpp::spin(std::make_shared<SensorGuard>("sensor_guard"));
+    rclcpp::shutdown();
+    return 0;
+}

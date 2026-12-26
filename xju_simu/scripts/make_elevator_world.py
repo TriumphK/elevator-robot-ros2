@@ -16,6 +16,13 @@ RESOLUTION = 0.05      # 地图分辨率
 FREE, OCCUPIED, UNKNOWN = 254, 0, 205
 
 
+def inertial(mass, dx, dy, dz):
+    """长方体的惯量"""
+    ixx, iyy, izz = (mass / 12.0 * (a * a + b * b) for a, b in ((dy, dz), (dx, dz), (dx, dy)))
+    return (f"<inertial><mass>{mass}</mass><inertia><ixx>{ixx:.4f}</ixx><iyy>{iyy:.4f}</iyy><izz>{izz:.4f}</izz>"
+            "<ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>")
+
+
 class Box:
     """水平放置的长方体, 位置是中心"""
     def __init__(self, name, center, size, yaw=0.0, color=(0.8, 0.8, 0.8), alpha=1.0, texture=None, pitch=0.0, collide=True):
@@ -182,13 +189,13 @@ class Building:
         width = self.door_width / 2.0
         panel = Box("panel", (0.0, 0.0, self.door_height / 2.0), (0.03, width + 0.01, self.door_height - 0.02), color=(0.6, 0.62, 0.68))
         return f"""
-      <link name="{name}">
+      <link name="{name}_panel">
         <pose>{x:.4f} {sign * width / 2.0:.4f} {z:.4f} 0 0 0</pose>
         <gravity>false</gravity>
-        <inertial><mass>30</mass><inertia><ixx>12</ixx><iyy>11</iyy><izz>0.6</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>{panel.to_sdf()}
+        {inertial(30, *panel.size)}{panel.to_sdf()}
       </link>
       <joint name="{name}" type="prismatic">
-        <parent>{parent}</parent><child>{name}</child>
+        <parent>{parent}</parent><child>{name}_panel</child>
         <axis><xyz>0 {sign:.0f} 0</xyz><limit><lower>-0.01</lower><upper>{width + 0.02:.3f}</upper></limit></axis>
       </joint>"""
 
@@ -211,7 +218,7 @@ class Building:
       <pose>{x} {y} {self.floors[0]['height']} 0 0 {yaw:.6f}</pose>
       <link name="cabin">
         <gravity>false</gravity>
-        <inertial><mass>800</mass><inertia><ixx>520</ixx><iyy>520</iyy><izz>340</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>{cabin}
+        {inertial(800, self.length, self.width, self.cabin_height)}{cabin}
       </link>
       <joint name="lift" type="prismatic">
         <parent>world</parent><child>cabin</child>
@@ -249,7 +256,7 @@ class Building:
       <pose>{x} {y} {self.floors[floor]['height']} 0 0 0</pose>
       <link name="link">
         <gravity>false</gravity>
-        <inertial><mass>60</mass><inertia><ixx>10</ixx><iyy>10</iyy><izz>2</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>{body}
+        {inertial(60, 0.3, 0.4, 1.7)}{body}
       </link>
     </model>"""
 

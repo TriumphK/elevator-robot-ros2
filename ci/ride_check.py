@@ -27,7 +27,8 @@ if os.environ.get('CAM'): n.create_subscription(Image,'/camera_front/image',lamb
 press=n.create_publisher(Int32,'/elevator_sim/press',10); opn=n.create_publisher(Empty,'/elevator_sim/open_door',10); vel=n.create_publisher(Twist,'/cmd_vel',5)
 threading.Thread(target=lambda:rclpy.spin(n),daemon=True).start()
 t0=time.time()
-while (len(st)<5 or len(imu)<5 or len(scans)<2) and time.time()-t0<240: time.sleep(.2)
+while (len(st)<5 or len(imu)<5 or len(scans)<2) and time.time()-t0<150: time.sleep(.2)
+if not(odo and st and imu): print('没有数据',cnt); os._exit(1)
 print('开始收到数据用时 %.0f s'%(time.time()-t0),cnt, 'odom',odo[-1] if odo else None,'state',st[-1] if st else None,flush=True)
 def wait(sec):
     a=clk[0]; w=time.time()

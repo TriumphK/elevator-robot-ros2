@@ -1,0 +1,179 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "nav_msgs/msg/occupancy_grid.hpp"
+#include "xju_elevator/geometry_2d.hpp"
+
+namespace xju_elevator
+{
+/*
+    激光和地图的吻合程度
+    ---先算好每个栅格到最近障碍物的距离，激光点落在障碍物附近得分高，离得远得分低
+    ---用来判断在哪一层、定位可不可信，以及在轿厢里重新定位
+*/
+class ScanMatcher
+{
+public:
+    struct Match
+    {
+        Pose2D pose;
+        double score = 0.0;
+    };
+
+    ScanMatcher() = default;
+
+    explicit ScanMatcher(const nav_msgs::msg::OccupancyGrid& map, double sigma = 0.1)
+    : width(map.info.width), height(map.info.height), resolution(map.info.resolution),
+      origin_x(map.info.origin.position.x), origin_y(map.info.origin.position.y)
+    {
+        // 两遍一维的距离变换，得到到最近障碍物的距离的平方（单位是栅格）
+        const double infinity = 1e12;
+        std::vector<double> square(static_cast<size_t>(width) * height);
+        for (size_t i = 0; i < square.size(); ++i)
+        {
+            square[i] = map.data[i] >= 65 ? 0.0 : infinity;
+        }
+        std::vector<double> line;
+        for (int y = 0; y < height; ++y)
+        {
+            line.assign(square.begin() + static_cast<long>(y) * width, square.begin() + static_cast<long>(y + 1) * width);
+            transform_line(line);
+            std::copy(line.begin(), line.end(), square.begin() + static_cast<long>(y) * width);
+        }
+        line.resize(height);
+        for (int x = 0; x < width; ++x)
+        {
+            for (int y = 0; y < height; ++y)
+            {
+                line[y] = square[static_cast<size_t>(y) * width + x];
+            }
+            transform_line(line);
+            for (int y = 0; y < height; ++y)
+            {
+                square[static_cast<size_t>(y) * width + x] = line[y];
+            }
+        }
+        scores.resize(square.size());
+        for (size_t i = 0; i < square.size(); ++i)
+        {
+            scores[i] = static_cast<float>(std::exp(-0.5 * square[i] * resolution * resolution / (sigma * sigma)));
+        }
+    }
+
+    bool is_ready() const
+    {
+        return !scores.empty();
+    }
+
+    // points 是机器人坐标系里的激光点，返回平均得分，0 到 1
+    double get_score(const std::vector<Point2D>& points, const Pose2D& pose) const
+    {
+        if (points.empty() || scores.empty())
+        {
+            return 0.0;
+        }
+        const double c = std::cos(pose.yaw) / resolution;
+        const double s = std::sin(pose.yaw) / resolution;
+        const double x0 = (pose.x - origin_x) / resolution;
+        const double y0 = (pose.y - origin_y) / resolution;
+        double sum = 0.0;
+        for (const auto& point : points)
+        {
+            const int x = static_cast<int>(std::floor(x0 + c * point.x - s * point.y));
+            const int y = static_cast<int>(std::floor(y0 + s * point.x + c * point.y));
+            if (x >= 0 && y >= 0 && x < width && y < height)
+            {
+                sum += scores[static_cast<size_t>(y) * width + x];
+            }
+        }
+        return sum / static_cast<double>(points.size());
+    }
+
+    // 在 center 附近找得分最高的位姿，先粗后细
+    Match search(const std::vector<Point2D>& points, const Pose2D& center, double range, double yaw_range) const
+    {
+        Match best{center, get_score(points, center)};
+        double step = 0.1;
+        double yaw_step = 0.1;
+        Pose2D middle = center;
+        for (int level = 0; level < 4; ++level)
+        {
+            const int n = static_cast<int>(std::ceil(range / step));
+            const int m = static_cast<int>(std::ceil(yaw_range / yaw_step));
+            for (int i = -m; i <= m; ++i)
+            {
+                for (int j = -n; j <= n; ++j)
+                {
+                    for (int k = -n; k <= n; ++k)
+                    {
+                        const Pose2D pose{middle.x + j * step, middle.y + k * step,
+                                          normalize_angle(middle.yaw + i * yaw_step)};
+                        const double score = get_score(points, pose);
+                        if (score > best.score)
+                        {
+                            best = {pose, score};
+                        }
+                    }
+                }
+            }
+            middle = best.pose;
+            range = step;
+            yaw_range = yaw_step;
+            step /= 3.0;
+            yaw_step /= 3.0;
+        }
+        return best;
+    }
+
+private:
+    // 一维距离变换（Felzenszwalb 和 Huttenlocher 的抛物线下包络）
+    static void transform_line(std::vector<double>& line)
+    {
+        const int n = static_cast<int>(line.size());
+        std::vector<int> vertex(n);
+        std::vector<double> border(n + 1);
+        const std::vector<double> value = line;
+        int k = 0;
+        vertex[0] = 0;
+        border[0] = -1e20;
+        border[1] = 1e20;
+        for (int q = 1; q < n; ++q)
+        {
+            double s = cross(value, q, vertex[k]);
+            while (s <= border[k])
+            {
+                --k;
+                s = cross(value, q, vertex[k]);
+            }
+            ++k;
+            vertex[k] = q;
+            border[k] = s;
+            border[k + 1] = 1e20;
+        }
+        k = 0;
+        for (int q = 0; q < n; ++q)
+        {
+            while (border[k + 1] < q)
+            {
+                ++k;
+            }
+            line[q] = static_cast<double>(q - vertex[k]) * (q - vertex[k]) + value[vertex[k]];
+        }
+    }
+
+    static double cross(const std::vector<double>& value, int q, int v)
+    {
+        return ((value[q] + static_cast<double>(q) * q) - (value[v] + static_cast<double>(v) * v)) / (2.0 * (q - v));
+    }
+
+    int width = 0;
+    int height = 0;
+    double resolution = 0.05;
+    double origin_x = 0.0;
+    double origin_y = 0.0;
+    std::vector<float> scores;
+};
+} // namespace xju_elevator
