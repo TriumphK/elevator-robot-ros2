@@ -199,6 +199,11 @@ private:
         }
         const Pose2D& elevator = floors[floor.index].elevator;
         robot = relative_to(elevator, base);
+        if (std::fabs(robot.x) > 4.0 || std::fabs(robot.y) > 3.0)
+        {
+            doorway.reset();    // 离得远或者角度太偏，看不准门
+            return;
+        }
         doorway.update(*msg, relative_to(elevator, laser), robot, this->now().seconds());
         scan_time = this->now().seconds();
     }
@@ -412,7 +417,7 @@ private:
                 msg.text = "我要进电梯了，请帮我挡一下门。";
                 break;
             case Prompt::CABIN_FULL:
-                msg.type = ElevatorPrompt::MAKE_WAY;
+                msg.type = ElevatorPrompt::CABIN_FULL;
                 msg.text = "电梯里位置不够，麻烦给我留个位置，或者我等下一趟。";
                 break;
             case Prompt::SELECT_FLOOR:
@@ -451,7 +456,6 @@ private:
                 return;
         }
         prompt_pub_->publish(msg);
-        last_text = msg.text;
         RCLCPP_INFO(this->get_logger(), "Say: %s", msg.text.c_str());
     }
 
@@ -497,11 +501,10 @@ private:
         }
     }
 
-    // 门的状态也给楼层管理用。离得远或者角度偏的时候看不准，不发
+    // 门的状态也给楼层管理和升降检测用
     void publish_door(double time)
     {
-        const bool near = std::fabs(robot.x) < 4.0 && std::fabs(robot.y) < 3.0;
-        const DoorState state = near && time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
+        const DoorState state = time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
         const std::string name = state == DoorState::OPEN ? "open" : state == DoorState::CLOSED ? "closed" : "unknown";
         if (name != last_door)
         {
@@ -512,7 +515,7 @@ private:
         }
     }
 
-    // 在 RViz 里画出轿厢、门、几个停车点，以及现在的阶段和说的话
+    // 在 RViz 里画出轿厢、门、几个停车点，以及楼层和现在的阶段
     void publish_markers()
     {
         if (floor.name.empty() || marker_pub_->get_subscription_count() == 0)
@@ -555,12 +558,12 @@ private:
             marker.scale.y = marker.scale.z = 0.05;
         }
         auto& text = add_marker(array, visualization_msgs::msg::Marker::TEXT_VIEW_FACING, 0.1, 0.1, 0.1);
-        const Point2D place = transform(f.elevator, {-1.6, 0.0});
+        const Point2D place = transform(f.elevator, {-2.2, 0.0});
         text.pose.position.x = place.x;
         text.pose.position.y = place.y;
         text.pose.position.z = 1.0;
         text.scale.z = 0.35;
-        text.text = f.name + "  " + last_stage + "\n" + (stage == Stage::IDLE ? "" : last_text);
+        text.text = f.name + "\n" + last_stage;    // RViz 的字体里没有中文，不显示说的话
         marker_pub_->publish(array);
     }
 
@@ -617,7 +620,6 @@ private:
     double last_time = 0.0;
     std::string last_stage;
     std::string last_door;
-    std::string last_text;
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;

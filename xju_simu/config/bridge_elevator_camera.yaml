@@ -1,0 +1,22 @@
+# 电梯场景里相机的话题，单独用一个 parameter_bridge 进程
+# 图像很大，和激光放在同一个进程里时，电脑一忙激光就会跟着晚到十几秒
+- ros_topic_name: "sim/camera_front/image"
+  gz_topic_name: "camera_front/image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "sim/camera_front/depth/image"
+  gz_topic_name: "camera_front/depth_image"
+  ros_type_name: "sensor_msgs/msg/Image"
+  gz_type_name: "gz.msgs.Image"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "sim/camera_front/camera_info"
+  gz_topic_name: "camera_front/camera_info"
+  ros_type_name: "sensor_msgs/msg/CameraInfo"
+  gz_type_name: "gz.msgs.CameraInfo"
+  direction: GZ_TO_ROS
+  lazy: true

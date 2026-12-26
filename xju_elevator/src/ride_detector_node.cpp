@@ -8,6 +8,7 @@
 #include "sensor_msgs/msg/fluid_pressure.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "std_msgs/msg/float32_multi_array.hpp"
+#include "std_msgs/msg/string.hpp"
 #include "xju_elevator/ride_estimator.hpp"
 #include "xju_interfaces/msg/floor_state.hpp"
 #include "xju_interfaces/msg/ride_state.hpp"
@@ -58,6 +59,9 @@ public:
         floor_sub_ = this->create_subscription<FloorState>(
             "elevator/floor_state", rclcpp::QoS(1).transient_local(),
             [this](const FloorState::ConstSharedPtr msg) { in_cabin = msg->in_cabin; });
+        door_sub_ = this->create_subscription<std_msgs::msg::String>(
+            "elevator/door", rclcpp::QoS(1).transient_local(),
+            [this](const std_msgs::msg::String::ConstSharedPtr msg) { estimator.set_door_open(msg->data == "open"); });
         odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
             "odom", qos, std::bind(&RideDetector::odom_cb, this, std::placeholders::_1));
         imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>(
@@ -207,6 +211,7 @@ private:
     rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr debug_pub_;
     rclcpp::Subscription<SensorHealth>::SharedPtr health_sub_;
     rclcpp::Subscription<FloorState>::SharedPtr floor_sub_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr door_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
     rclcpp::Subscription<sensor_msgs::msg::FluidPressure>::SharedPtr baro_sub_;

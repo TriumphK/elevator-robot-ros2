@@ -13,7 +13,7 @@ errs(){ for f in "$@"; do grep -aE "ERROR|\[Err\]|\[Wrn\]|\[FATAL\]|process has 
 sec(){ echo; echo "=================== $* ($(date +%T))"; }
 py(){ local t=$1; shift; timeout $t python3 -u $CI/"$@" || echo "!! 退出码 $?"; }
 s_ride(){ sec 轿厢里上下; up sim ros2 launch xju_simu elevator_world_launch.py gui:=false x_pos:=8.15 y_pos:=0.0 z_pos:=8.18 passengers:=${PASS:-false}; py 900 ride_check.py; errs sim; tail -5 $OUT/sim.log | cut -c1-200; down; }
-s_gui(){ sec 界面; up sim ros2 launch xju_simu elevator_world_launch.py; sleep 100; shot elevator_gui; ros2 topic pub --once /elevator_sim/press std_msgs/msg/Int32 "{data: 0}" > /dev/null; sleep 60; shot elevator_gui2; errs sim; down; }
+s_gui(){ sec 界面; up sim ros2 launch xju_simu elevator_world_launch.py; up nav ros2 launch xju_elevator elevator_launch.py rviz:=false; (timeout 2400 ros2 run xju_elevator elevator_trial.py up > $OUT/trial.log 2>&1; touch /tmp/finished) & for i in $(seq 40); do sleep 20; shot gui_$i; [ -f /tmp/finished ] && break; done; cat $OUT/trial.log; errs sim nav; down; }
 s_trip(){ sec 乘梯 $CASES; [ "$DDS" = cyclone ] && export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp; up sim ros2 launch xju_simu elevator_world_launch.py gui:=false $SIMARGS; up nav ros2 launch xju_elevator elevator_launch.py rviz:=${RVIZ:-false} $NAVARGS; T0=$(date +%s); timeout ${TMO:-3000} ros2 run xju_elevator elevator_trial.py $CASES > $OUT/trial.log 2>&1; cat $OUT/trial.log; echo "用时 $(( $(date +%s)-T0 )) s"; [ "$RVIZ" = true ] && shot rviz_elevator; grep -a "sensor_guard\|floor_manager\|ride_detector" $OUT/nav.log | sed 's/^\[\([a-z_0-9-]*\)\] \[\([A-Z]*\)\] \[\([0-9.]*\)\] \[[a-z_]*\]:/\2 \3/' | cut -c1-200 | tail -${NL:-120}; errs sim nav; down; }
 for s in "$@"; do "s_$s"; done
 echo "全部结束 $(date +%T)"

@@ -17,6 +17,7 @@ namespace xju_elevator
 /*
     把三维激光的点云、深度图切成一层，做成和二维激光一样的 LaserScan，二维激光坏了时顶上
     ---只取离地 min_height 到 max_height 的点，每个方向保留最近的一个
+    ---没有点的方向填 nan，表示不知道，不能当作很远都没有东西
     ---输出坐标系要求水平
 */
 struct SliceParams
@@ -39,7 +40,7 @@ public:
         scan.angle_increment = 2.0 * M_PI / params.bins;
         scan.range_min = params.range_min;
         scan.range_max = params.range_max;
-        scan.ranges.assign(params.bins, std::numeric_limits<float>::infinity());
+        scan.ranges.assign(params.bins, std::numeric_limits<float>::quiet_NaN());
     }
 
     // in_base 是点在 base_link 里的位置，in_scan 是在输出坐标系里的
@@ -54,7 +55,10 @@ public:
         }
         int bin = static_cast<int>(std::lround((std::atan2(in_scan.y(), in_scan.x()) + M_PI) / scan.angle_increment));
         bin = bin >= params.bins ? 0 : bin;
-        scan.ranges[bin] = std::min(scan.ranges[bin], static_cast<float>(range));
+        if (!(scan.ranges[bin] <= range))
+        {
+            scan.ranges[bin] = static_cast<float>(range);
+        }
     }
 
     sensor_msgs::msg::LaserScan scan;

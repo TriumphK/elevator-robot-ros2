@@ -13,6 +13,7 @@ import yaml
 THICKNESS = 0.1        # 隔墙厚度
 CABIN_WALL = 0.05      # 轿厢壁厚度
 RESOLUTION = 0.05      # 地图分辨率
+TAG_PLATE = 0.3        # 标签板的边长, 10 格, 其中黑框占 8 格, 所以标签边长是 0.24
 FREE, OCCUPIED, UNKNOWN = 254, 0, 205
 
 
@@ -137,7 +138,7 @@ class Building:
             tag = floor["tag"]
             x, y, z, yaw = tag["pose"]
             # 薄板的正面(z 轴)朝着电梯
-            boxes.append(Box("floor_tag", (x, y, z), (0.25, 0.25, 0.01), yaw=math.radians(yaw), pitch=math.pi / 2.0,
+            boxes.append(Box("floor_tag", (x, y, z), (TAG_PLATE, TAG_PLATE, 0.01), yaw=math.radians(yaw), pitch=math.pi / 2.0,
                              color=(1, 1, 1), texture=f"tag36h11_{tag['id']}.png", collide=False))
             body = "".join(box.to_sdf() for box in boxes)
             links += f"""
@@ -207,7 +208,7 @@ class Building:
         for i, floor in enumerate(self.floors):
             doors += self.door_sdf(f"landing_door_{i}_left", "world", self.hall_door, floor["height"], 1)
             doors += self.door_sdf(f"landing_door_{i}_right", "world", self.hall_door, floor["height"], -1)
-        cabin_tag = Box("cabin_tag", (-self.length / 2.0 + 0.006, 0.0, 0.75), (0.25, 0.25, 0.01), pitch=math.pi / 2.0,
+        cabin_tag = Box("cabin_tag", (-self.length / 2.0 + 0.006, 0.0, 0.75), (TAG_PLATE, TAG_PLATE, 0.01), pitch=math.pi / 2.0,
                         color=(1, 1, 1), texture="tag36h11_0.png", collide=False)
         cabin = "".join(box.to_sdf() for box in self.cabin_boxes() + [cabin_tag])
         names = " ".join(["xju"] + [f"passenger_{i + 1}" for i in range(len(self.config.get("passengers", [])))])

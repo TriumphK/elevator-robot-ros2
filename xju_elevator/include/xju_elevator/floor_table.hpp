@@ -39,7 +39,10 @@ inline ElevatorSize load_elevator_size(rclcpp::Node& node)
     size.door_width = node.declare_parameter("door_width", size.door_width);
     size.door_inner = node.declare_parameter("door_inner", size.door_inner);
     size.door_outer = node.declare_parameter("door_outer", size.door_outer);
+    size.cabin_door = node.declare_parameter("cabin_door", size.cabin_door);
+    size.hall_door = node.declare_parameter("hall_door", size.hall_door);
     size.robot_radius = node.declare_parameter("robot_radius", size.robot_radius);
+    size.robot_width = node.declare_parameter("robot_width", size.robot_width);
     return size;
 }
 

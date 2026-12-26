@@ -33,7 +33,9 @@ def generate_launch_description():
         launch_arguments=[
             ("world", "elevator.sdf"),
             ("bridge_config", "bridge_elevator.yaml"),
-            ("model_args", ["camera_rate:=", LaunchConfiguration("camera_rate")]),
+            ("gui_config", os.path.join(get_package_share_directory("xju_simu"), "config", "elevator_gui.config")),
+            # 标签比较大, 640 x 360 就够看清, 图像小一些传输时不容易丢
+            ("model_args", ["camera_width:=640 camera_height:=360 camera_rate:=", LaunchConfiguration("camera_rate")]),
             ("x_pos", LaunchConfiguration("x_pos")),
             ("y_pos", LaunchConfiguration("y_pos")),
             ("z_pos", LaunchConfiguration("z_pos")),
@@ -41,6 +43,15 @@ def generate_launch_description():
         ]
     )
 
+    # 相机图像大, 单独桥接, 不拖慢激光和 IMU
+    camera_bridge = Node(
+        package="ros_gz_bridge",
+        executable="parameter_bridge",
+        name="camera_bridge",
+        parameters=[{"config_file": os.path.join(get_package_share_directory("xju_simu"), "config", "bridge_elevator_camera.yaml"),
+                     "use_sim_time": True}],
+        output="screen"
+    )
     # 故障注入
     sensor_fault = Node(
         package="xju_simu",
@@ -73,6 +84,6 @@ def generate_launch_description():
     )
 
     ld = LaunchDescription([x_pos, y_pos, z_pos, gui, camera_rate, attendant, passengers,
-                            gz_world, sensor_fault, attendant_node, set_pose_bridge, passenger_node])
+                            gz_world, camera_bridge, sensor_fault, attendant_node, set_pose_bridge, passenger_node])
 
     return ld

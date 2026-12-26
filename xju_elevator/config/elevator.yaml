@@ -38,7 +38,10 @@
     door_width: 0.9
     door_inner: 0.12      # 门的平面往里、往外各多厚算是门，往外要包括厅门和门套
     door_outer: 0.35
-    robot_radius: 0.30    # 判断路够不够宽时用
+    cabin_door: 0.06      # 门的平面往外多远是关着的轿门、厅门，用来在门关着时对准位姿
+    hall_door: 0.15
+    robot_radius: 0.30    # 从 base_link 到车体最远处，这个范围里的激光点当作自己
+    robot_width: 0.4      # 判断路够不够宽时用
 
     # 每升高 1 m 气压下降多少 Pa，仿真是 12.0，真实环境 20 度左右是 11.8
     pa_per_meter: 12.0

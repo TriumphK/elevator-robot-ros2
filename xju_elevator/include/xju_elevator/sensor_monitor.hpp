@@ -59,12 +59,13 @@ public:
             last_digest = digest;
             change_time = time;
         }
-        if (valid || !received)
+        if (valid)
         {
-            valid_time = valid ? time : time - params.invalid_time - 1e-3;
+            invalid_since = -1.0;
         }
-        if (!valid)
+        else
         {
+            invalid_since = invalid_since < 0.0 ? time : invalid_since;
             this->reason = reason;
         }
         receive_time = time;
@@ -127,7 +128,8 @@ private:
             detail = "data does not change";
             return SensorState::FROZEN;
         }
-        if (time - valid_time > params.invalid_time)
+        // 一上来就不对的不用等
+        if (invalid_since >= 0.0 && (!was_ok || time - invalid_since > params.invalid_time))
         {
             detail = reason;
             return SensorState::INVALID;
@@ -144,7 +146,7 @@ private:
     uint64_t last_digest = 0;
     double receive_time = 0.0;
     double change_time = 0.0;
-    double valid_time = 0.0;
+    double invalid_since = -1.0;
     double ok_since = -1.0;
 };
 } // namespace xju_elevator

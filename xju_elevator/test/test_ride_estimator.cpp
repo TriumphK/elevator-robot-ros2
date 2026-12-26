@@ -187,6 +187,37 @@ TEST(RideEstimator, Disagree)
     EXPECT_LT(s.estimator.get_result().height_baro, 5.5);
 }
 
+// 电梯停了以后气压计还在漂：不能以为电梯一直在走，也不能在车出门时以为又开动了
+TEST(RideEstimator, KeepDrifting)
+{
+    for (const double rate : {-8.0, -5.0, -2.5, 2.5, 5.0, 8.0})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        s.drift_rate = rate;
+        s.ride(-8.1);
+        s.wait(4.0);
+        SCOPED_TRACE(rate);
+        EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+        EXPECT_NEAR(s.estimator.get_result().height_imu, -8.1, 0.6);
+        s.wait(20.0);
+        s.stationary = false;    // 车开出去
+        s.wait(20.0);
+        EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+        EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+        EXPECT_EQ(s.estimator.get_source(), "imu");
+        // 不漂了，过一会儿重新启用
+        s.stationary = true;
+        s.drift_rate = 0.0;
+        s.wait(20.0);
+        EXPECT_EQ(s.estimator.get_source(), "imu+barometer");
+        s.ride(4.5);
+        s.wait(10.0);
+        EXPECT_EQ(s.estimator.get_ride_count(), 2U);
+        EXPECT_NEAR(s.estimator.get_result().height, 4.5, 0.4);
+    }
+}
+
 // 有人在轿厢里跳：加速度很大，但是上下抵消
 TEST(RideEstimator, Jump)
 {

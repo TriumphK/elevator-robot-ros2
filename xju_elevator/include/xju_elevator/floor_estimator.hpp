@@ -156,6 +156,17 @@ public:
         return source;
     }
 
+    // 这次停靠，标签和激光的证据都收集够了
+    bool is_tag_enough() const
+    {
+        return tag_count >= params.max_tags;
+    }
+
+    bool is_match_enough() const
+    {
+        return match_count >= params.max_matches;
+    }
+
     // 换了一个停靠点，标签和激光可以重新算
     void clear_stop()
     {

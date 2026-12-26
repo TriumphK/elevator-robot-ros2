@@ -196,6 +196,16 @@ public:
         return riding ? update_ride(sample) : try_start();
     }
 
+    // 别的办法知道电梯已经停了 quiet 秒，按现有的数据给出结果
+    void finish_now(double quiet)
+    {
+        if (riding)
+        {
+            stop_time = time - quiet;
+            finish();
+        }
+    }
+
     // 放弃当前这一趟，比如气压计已经给出了结果
     void cancel()
     {

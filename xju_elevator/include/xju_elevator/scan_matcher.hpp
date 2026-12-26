@@ -26,7 +26,9 @@ public:
 
     ScanMatcher() = default;
 
-    explicit ScanMatcher(const nav_msgs::msg::OccupancyGrid& map, double sigma = 0.1)
+    // extra 是地图上没有、另外补上去的障碍物，地图坐标，比如关着的电梯门
+    explicit ScanMatcher(const nav_msgs::msg::OccupancyGrid& map, const std::vector<Point2D>& extra = {},
+                         double sigma = 0.1)
     : width(map.info.width), height(map.info.height), resolution(map.info.resolution),
       origin_x(map.info.origin.position.x), origin_y(map.info.origin.position.y)
     {
@@ -38,6 +40,15 @@ public:
             for (int x = 0; x < width; ++x)
             {
                 square[static_cast<size_t>(y) * width + x] = is_surface(map, x, y) ? 0.0 : infinity;
+            }
+        }
+        for (const auto& point : extra)
+        {
+            const int x = static_cast<int>(std::floor((point.x - origin_x) / resolution));
+            const int y = static_cast<int>(std::floor((point.y - origin_y) / resolution));
+            if (x >= 0 && y >= 0 && x < width && y < height)
+            {
+                square[static_cast<size_t>(y) * width + x] = 0.0;
             }
         }
         std::vector<double> line;
@@ -96,10 +107,16 @@ public:
         return sum / static_cast<double>(points.size());
     }
 
-    // 在 center 附近找得分最高的位姿，先粗后细
+    /*
+        在 center 附近找得分最高的位姿，先粗后细
+        ---离 center 越远扣一点分，最多扣 0.03。只看得到一面墙时，沿着墙挪得分都一样，这时候应该留在原地
+    */
     Match search(const std::vector<Point2D>& points, const Pose2D& center, double range, double yaw_range) const
     {
+        const double max_range = range;
+        const double max_yaw = yaw_range;
         Match best{center, get_score(points, center)};
+        double best_value = best.score;
         double step = 0.1;
         double yaw_step = 0.1;
         Pose2D middle = center;
@@ -116,9 +133,13 @@ public:
                         const Pose2D pose{middle.x + j * step, middle.y + k * step,
                                           normalize_angle(middle.yaw + i * yaw_step)};
                         const double score = get_score(points, pose);
-                        if (score > best.score)
+                        const double shift = std::hypot(pose.x - center.x, pose.y - center.y) / max_range;
+                        const double turn = normalize_angle(pose.yaw - center.yaw) / max_yaw;
+                        const double value = score - 0.015 * (shift * shift + turn * turn);
+                        if (value > best_value)
                         {
                             best = {pose, score};
+                            best_value = value;
                         }
                     }
                 }

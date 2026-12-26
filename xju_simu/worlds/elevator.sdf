@@ -105,7 +105,7 @@
         </visual>
         <collision name="hall_wall_right"><pose>6.9700 2.7750 1.4000 0 0.00000 3.14159</pose><geometry><box><size>0.1400 4.6500 2.8000</size></box></geometry></collision>
         <visual name="floor_tag">
-          <pose>3.5600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.2500 0.2500 0.0100</size></box></geometry>
+          <pose>3.5600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.3000 0.3000 0.0100</size></box></geometry>
           <transparency>0.00</transparency>
           <material><ambient>1.00 1.00 1.00 1.00</ambient><diffuse>1.00 1.00 1.00 1.00</diffuse><specular>0.1 0.1 0.1 1</specular><pbr><metal><albedo_map>model://xju_simu/media/textures/tag36h11_1.png</albedo_map><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material>
         </visual>
@@ -197,7 +197,7 @@
         </visual>
         <collision name="hall_wall_right"><pose>6.9700 2.7750 1.4000 0 0.00000 3.14159</pose><geometry><box><size>0.1400 4.6500 2.8000</size></box></geometry></collision>
         <visual name="floor_tag">
-          <pose>3.0600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.2500 0.2500 0.0100</size></box></geometry>
+          <pose>3.0600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.3000 0.3000 0.0100</size></box></geometry>
           <transparency>0.00</transparency>
           <material><ambient>1.00 1.00 1.00 1.00</ambient><diffuse>1.00 1.00 1.00 1.00</diffuse><specular>0.1 0.1 0.1 1</specular><pbr><metal><albedo_map>model://xju_simu/media/textures/tag36h11_2.png</albedo_map><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material>
         </visual>
@@ -277,7 +277,7 @@
         </visual>
         <collision name="hall_wall_right"><pose>6.9700 2.7750 1.4000 0 0.00000 3.14159</pose><geometry><box><size>0.1400 4.6500 2.8000</size></box></geometry></collision>
         <visual name="floor_tag">
-          <pose>4.2600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.2500 0.2500 0.0100</size></box></geometry>
+          <pose>4.2600 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.3000 0.3000 0.0100</size></box></geometry>
           <transparency>0.00</transparency>
           <material><ambient>1.00 1.00 1.00 1.00</ambient><diffuse>1.00 1.00 1.00 1.00</diffuse><specular>0.1 0.1 0.1 1</specular><pbr><metal><albedo_map>model://xju_simu/media/textures/tag36h11_3.png</albedo_map><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material>
         </visual>
@@ -357,14 +357,14 @@
         </visual>
         <collision name="front_top"><pose>0.8250 0.0000 2.2000 0 0.00000 0.00000</pose><geometry><box><size>0.0500 0.9000 0.2000</size></box></geometry></collision>
         <visual name="cabin_tag">
-          <pose>-0.7940 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.2500 0.2500 0.0100</size></box></geometry>
+          <pose>-0.7940 0.0000 0.7500 0 1.57080 0.00000</pose><geometry><box><size>0.3000 0.3000 0.0100</size></box></geometry>
           <transparency>0.00</transparency>
           <material><ambient>1.00 1.00 1.00 1.00</ambient><diffuse>1.00 1.00 1.00 1.00</diffuse><specular>0.1 0.1 0.1 1</specular><pbr><metal><albedo_map>model://xju_simu/media/textures/tag36h11_0.png</albedo_map><roughness>0.9</roughness><metalness>0.0</metalness></metal></pbr></material>
         </visual>
       </link>
       <joint name="lift" type="prismatic">
         <parent>world</parent><child>cabin</child>
-        <axis><xyz>0 0 1</xyz><limit><lower>-0.1</lower><upper>8.20</upper></limit></axis>
+        <axis><xyz>0 0 1</xyz><limit><lower>-0.1</lower><upper>8.20</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="cabin_door_left_panel">
         <pose>0.8700 0.2250 0.0000 0 0 0</pose>
@@ -379,7 +379,7 @@
       </link>
       <joint name="cabin_door_left" type="prismatic">
         <parent>cabin</parent><child>cabin_door_left_panel</child>
-        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="cabin_door_right_panel">
         <pose>0.8700 -0.2250 0.0000 0 0 0</pose>
@@ -394,7 +394,7 @@
       </link>
       <joint name="cabin_door_right" type="prismatic">
         <parent>cabin</parent><child>cabin_door_right_panel</child>
-        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_0_left_panel">
         <pose>0.9400 0.2250 0.0000 0 0 0</pose>
@@ -409,7 +409,7 @@
       </link>
       <joint name="landing_door_0_left" type="prismatic">
         <parent>world</parent><child>landing_door_0_left_panel</child>
-        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_0_right_panel">
         <pose>0.9400 -0.2250 0.0000 0 0 0</pose>
@@ -424,7 +424,7 @@
       </link>
       <joint name="landing_door_0_right" type="prismatic">
         <parent>world</parent><child>landing_door_0_right_panel</child>
-        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_1_left_panel">
         <pose>0.9400 0.2250 4.5000 0 0 0</pose>
@@ -439,7 +439,7 @@
       </link>
       <joint name="landing_door_1_left" type="prismatic">
         <parent>world</parent><child>landing_door_1_left_panel</child>
-        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_1_right_panel">
         <pose>0.9400 -0.2250 4.5000 0 0 0</pose>
@@ -454,7 +454,7 @@
       </link>
       <joint name="landing_door_1_right" type="prismatic">
         <parent>world</parent><child>landing_door_1_right_panel</child>
-        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_2_left_panel">
         <pose>0.9400 0.2250 8.1000 0 0 0</pose>
@@ -469,7 +469,7 @@
       </link>
       <joint name="landing_door_2_left" type="prismatic">
         <parent>world</parent><child>landing_door_2_left_panel</child>
-        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <link name="landing_door_2_right_panel">
         <pose>0.9400 -0.2250 8.1000 0 0 0</pose>
@@ -484,7 +484,7 @@
       </link>
       <joint name="landing_door_2_right" type="prismatic">
         <parent>world</parent><child>landing_door_2_right_panel</child>
-        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper></limit></axis>
+        <axis><xyz>0 -1 0</xyz><limit><lower>-0.01</lower><upper>0.470</upper><effort>1e6</effort></limit></axis>
       </joint>
       <plugin filename="xju_elevator_system" name="xju_gz_plugins::ElevatorSystem">
         <topic>elevator_sim</topic>

@@ -24,6 +24,7 @@ public:
         double door_open_time = 0.5;      // 门开了多久才算开 s
         double door_closed_time = 1.0;    // 门关了多久才算关 s
         double ask_open_time = 6.0;       // 到站后门多久没开就请人按开门 s
+        double look_time = 2.0;           // 到了候梯点，停多久以后开始看门 s
         double settle_time = 1.0;         // 停稳以后等楼层判断的时间 s
         double prompt_period = 8.0;       // 同一句提示隔多久重复 s
         double prompt_gap = 2.5;          // 不同的提示之间至少隔多久 s
@@ -202,6 +203,7 @@ public:
                 if (in.move_result == MoveResult::SUCCEEDED)
                 {
                     waiting_retries = 0;
+                    door = DoorState::UNKNOWN;    // 路上看到的不算
                     enter(State::WAIT_CALL);
                 }
                 else if (in.move_result == MoveResult::FAILED && retry(waiting_retries, "cannot reach the waiting pose"))
@@ -212,7 +214,8 @@ public:
 
             case State::WAIT_CALL:
                 call_time += in.dt;
-                if (door == DoorState::OPEN)
+                // 刚停下来时定位还没有对准，过 look_time 再看门
+                if (door == DoorState::OPEN && state_time > params.look_time)
                 {
                     enter(State::YIELD_ENTER);
                 }
@@ -329,7 +332,7 @@ public:
                 break;
 
             case State::YIELD_EXIT:
-                if (in.riding)
+                if (is_leaving(in))
                 {
                     enter(State::RIDING);
                 }
@@ -351,7 +354,7 @@ public:
                 break;
 
             case State::EXITING:
-                if (in.riding && in.in_cabin)
+                if (is_leaving(in))
                 {
                     enter(State::RIDING);    // 还没有出去电梯就走了
                     out.move = Move::CANCEL;
@@ -392,6 +395,12 @@ public:
     }
 
 private:
+    // 电梯带着机器人走了。门还开着时电梯不会动，这时候说在动是传感器错了
+    bool is_leaving(const Input& in) const
+    {
+        return in.riding && in.in_cabin && door != DoorState::OPEN;
+    }
+
     void enter(State value)
     {
         state = value;

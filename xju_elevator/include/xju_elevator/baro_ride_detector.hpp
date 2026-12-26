@@ -30,6 +30,7 @@ public:
         double max_ride_time = 180.0;
         double timeout = 1.0;          // 气压断流超过它就重新开始 s
         double scale_error = 0.03;     // 气压换算高度的比例误差，气温不同时会差几个百分点
+        double door_error = 0.4;       // 开关门、通风引起的气压变化，折算成高度 m
     };
 
     BaroRideDetector() = default;
@@ -195,7 +196,7 @@ private:
         result.duration = time - start_time;
         result.peak_speed = peak_speed;
         const double noise = 1.25 * params.noise / params.pa_per_meter / std::sqrt(std::max<double>(count, 1.0));
-        result.height_std = std::hypot(std::hypot(noise, 0.1), params.scale_error * result.height);
+        result.height_std = std::hypot(std::hypot(noise, params.door_error), params.scale_error * result.height);
         riding = false;
         if (timeout)
         {

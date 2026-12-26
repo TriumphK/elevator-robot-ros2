@@ -30,6 +30,7 @@ def generate_launch_description():
     y_pos = DeclareLaunchArgument(name="y_pos", default_value="0.0")
     z_pos = DeclareLaunchArgument(name="z_pos", default_value="0.07")
     gui = DeclareLaunchArgument(name="gui", default_value="true", description="false 时只开服务端, 不显示界面")
+    gui_config = DeclareLaunchArgument(name="gui_config", default_value="", description="Gazebo 界面配置, 主要是视角, 空的用默认的")
     bridge_node = DeclareLaunchArgument(name="bridge_node", default_value="true", description="是否启动 xju_bridge_node")
 
     # gazebo
@@ -41,7 +42,8 @@ def generate_launch_description():
             ("gz_args", [
                 PathJoinSubstitution([simu_dir, "worlds", LaunchConfiguration("world")]),
                 " -r -v 2",
-                PythonExpression(["'' if '", LaunchConfiguration("gui"), "'.lower() == 'true' else ' -s --headless-rendering'"])
+                PythonExpression(["'' if '", LaunchConfiguration("gui"), "'.lower() == 'true' else ' -s --headless-rendering'"]),
+                PythonExpression(["' --gui-config ", LaunchConfiguration("gui_config"), "' if '", LaunchConfiguration("gui_config"), "' else ''"])
             ]),
             ("on_exit_shutdown", "true")
         ]
@@ -88,7 +90,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("bridge_node"))
     )
 
-    ld = LaunchDescription([world, model, model_args, bridge_config, x_pos, y_pos, z_pos, gui, bridge_node,
+    ld = LaunchDescription([world, model, model_args, bridge_config, x_pos, y_pos, z_pos, gui, gui_config, bridge_node,
                             gazebo, state_publisher, spawn, gz_bridge, xju_bridge])
 
     return ld

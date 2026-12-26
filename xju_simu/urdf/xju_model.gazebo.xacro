@@ -4,6 +4,8 @@
   <xacro:arg name="laser_visual" default="false"/>
   <xacro:arg name="imu_visual" default="false"/>
   <xacro:arg name="camera_rate" default="10"/>
+  <xacro:arg name="camera_width" default="1280"/>
+  <xacro:arg name="camera_height" default="720"/>
 
   <!-- 差速驱动。里程计话题改名为 wheel_odom，避免和下面的真值里程计冲突 -->
   <gazebo>
@@ -46,8 +48,8 @@
       <camera>
         <horizontal_fov>1.2386</horizontal_fov>
         <image>
-          <width>1280</width>
-          <height>720</height>
+          <width>$(arg camera_width)</width>
+          <height>$(arg camera_height)</height>
           <format>R8G8B8</format>
         </image>
         <clip>

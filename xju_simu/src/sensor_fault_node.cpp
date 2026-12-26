@@ -8,6 +8,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/fluid_pressure.hpp"
 #include "sensor_msgs/msg/image.hpp"
 #include "sensor_msgs/msg/imu.hpp"
@@ -68,6 +69,7 @@ public:
         // 下面几个有人订阅时才转发
         add_channel(image, "camera", "sim/camera_front/image", "camera_front/image", true);
         add_channel(depth, "camera", "sim/camera_front/depth/image", "camera_front/depth/image", true);
+        add_channel(info, "camera", "sim/camera_front/camera_info", "camera_front/camera_info", true);
         for (const auto& side : {"left_front", "left_back", "right_back", "right_front"})
         {
             ultrasonics.push_back(std::make_shared<Channel<sensor_msgs::msg::Range>>());
@@ -217,6 +219,10 @@ private:
         }
     }
 
+    void disturb(sensor_msgs::msg::CameraInfo&, const std::string&, double)
+    {
+    }
+
     void disturb(sensor_msgs::msg::Range& msg, const std::string& mode, double value)
     {
         msg.range = mode == "block" ? msg.min_range : static_cast<float>(msg.range + get_error(mode, value));
@@ -282,6 +288,7 @@ private:
     Channel<nav_msgs::msg::Odometry> odom;
     Channel<sensor_msgs::msg::Image> image;
     Channel<sensor_msgs::msg::Image> depth;
+    Channel<sensor_msgs::msg::CameraInfo> info;
     std::vector<std::shared_ptr<Channel<sensor_msgs::msg::Range>>> ultrasonics;
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
     rclcpp::Service<SetFault>::SharedPtr service_;

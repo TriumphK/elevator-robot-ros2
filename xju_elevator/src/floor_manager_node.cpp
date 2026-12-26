@@ -104,6 +104,8 @@ public:
     }
 
 private:
+    static constexpr size_t MIN_POINTS = 40;    // 激光点太少，和地图对照没有意义
+
     // 各层地图都读进来，用来判断激光和哪一层吻合。换图还是由 map_server 做
     void load_maps(const std::string& dir)
     {
@@ -120,6 +122,14 @@ private:
                 throw std::runtime_error("Cannot load map " + floor.map);
             }
             matchers.emplace_back(map);
+            // 地图里电梯门是开着的，再准备一份门关着的
+            std::vector<Point2D> panels;
+            for (double y = -size.door_width / 2.0; y <= size.door_width / 2.0; y += 0.02)
+            {
+                panels.push_back(transform(floor.elevator, {size.get_door_x() + size.cabin_door, y}));
+                panels.push_back(transform(floor.elevator, {size.get_door_x() + size.hall_door, y}));
+            }
+            closed_matchers.emplace_back(map, panels);
             RCLCPP_INFO(this->get_logger(), "Floor %s, height %.2f m, map %s.", floor.name.c_str(), floor.height,
                         floor.map.c_str());
         }
@@ -148,11 +158,8 @@ private:
         {
             return;
         }
+        // 升降检测只在机器人进了轿厢以后才会开始，所以不用再看位置
         ride_count = msg->ride_count;
-        if (!in_cabin)
-        {
-            return;
-        }
         std::vector<double> changes;
         if (msg->reliable)
         {
@@ -185,9 +192,9 @@ private:
         {
             return;
         }
+        aligned = false;    // 门开了能看到更多东西，重新对准一次
         if (door == "closed")
         {
-            closed_time = get_time();
             moved = false;
             return;
         }
@@ -222,9 +229,13 @@ private:
     void odom_cb(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
     {
         const auto& t = msg->twist.twist;
-        if (std::fabs(t.linear.x) > 0.02 || std::fabs(t.angular.z) > 0.05)
+        const auto& p = msg->pose.pose.position;
+        const bool jumped = std::hypot(p.x - odom_position.x, p.y - odom_position.y) > 0.3;    // 里程计重新启动过
+        odom_position = {p.x, p.y};
+        if (std::fabs(t.linear.x) > 0.02 || std::fabs(t.angular.z) > 0.05 || jumped)
         {
             motion_time = get_time();
+            moved_since_good = true;
         }
     }
 
@@ -341,7 +352,7 @@ private:
         {
             check_time = time;    // 门刚开
         }
-        if (use_tag && camera_ok && tag_trusted && time - tag_time > 0.4)
+        if (use_tag && camera_ok && tag_trusted && !estimator.is_tag_enough() && time - tag_time > 0.4)
         {
             const int floor = find_tag();
             if (floor >= 0)
@@ -352,7 +363,8 @@ private:
                 decide();
             }
         }
-        if (checking && use_laser && time - match_time > 0.5 && time - scan_time < 0.5 && time - check_time > 0.5)
+        if (checking && use_laser && !estimator.is_match_enough() && time - match_time > 0.5 &&
+            time - scan_time < 0.5 && time - check_time > 0.5)
         {
             match_time = time;
             match_floors();
@@ -376,7 +388,8 @@ private:
     {
         for (size_t i = 0; i < floors.size(); ++i)
         {
-            if (floors[i].tag_frame.empty() ||
+            // 没有看到过的标签还没有坐标系，直接查会一直报警告
+            if (floors[i].tag_frame.empty() || !tf_buffer_->_frameExists(floors[i].tag_frame) ||
                 !tf_buffer_->canTransform(camera_frame, floors[i].tag_frame, tf2::TimePointZero))
             {
                 continue;
@@ -392,19 +405,20 @@ private:
         return -1;
     }
 
-    // 门关着还能看到外面的楼层标签，说明画面是旧的，先不相信相机
+    // 门关着还一直能看到外面的楼层标签，说明画面是旧的，先不相信相机。门刚开一条缝时也能看到，所以要等几秒
     void check_camera(double time)
     {
-        if (door != "closed" || time - closed_time < 2.0)
+        if (door != "closed" || find_tag() < 0)
         {
+            tag_trusted = tag_trusted || door == "closed";
+            tag_since = time;
             return;
         }
-        const bool seen = find_tag() >= 0;
-        if (seen && tag_trusted)
+        if (tag_trusted && time - tag_since > 3.0)
         {
             RCLCPP_WARN(this->get_logger(), "The door is closed but the floor tag is still visible, ignore the camera.");
+            tag_trusted = false;
         }
-        tag_trusted = !seen;
     }
 
     // 从门口看出去的激光点，和每一层的地图比
@@ -543,12 +557,33 @@ private:
         }
     }
 
+    // 激光和现在这一层的地图对照，range 为 0 时只算得分。门开着、关着用不同的地图，看不清就两份都试
+    ScanMatcher::Match match_map(const Pose2D& pose, double range = 0.0, double yaw_range = 0.0) const
+    {
+        const auto match = [&](const ScanMatcher& matcher)
+        {
+            return range > 0.0 ? matcher.search(points, pose, range, yaw_range)
+                               : ScanMatcher::Match{pose, matcher.get_score(points, pose)};
+        };
+        if (door == "open")
+        {
+            return match(matchers[current]);
+        }
+        const auto closed = match(closed_matchers[current]);
+        if (door == "closed")
+        {
+            return closed;
+        }
+        const auto open = match(matchers[current]);
+        return open.score > closed.score ? open : closed;
+    }
+
     // 机器人相对轿厢没有动，新地图里的位姿 = 新楼层的电梯位姿 + 相对位姿，再用激光对准
     void locate_in_cabin()
     {
         const Pose2D guess = compose(floors[current].elevator, in_elevator);
-        const auto match = matchers[current].search(points, guess, 0.3, 0.35);
-        const bool matched = get_time() - scan_time < 1.0 && match.score > 0.5;
+        const auto match = match_map(guess, 0.3, 0.35);
+        const bool matched = get_time() - scan_time < 1.0 && points.size() >= MIN_POINTS && match.score > 0.6;
         RCLCPP_INFO(this->get_logger(), "Pose in the new map %.2f %.2f %.2f, score %.2f.", match.pose.x, match.pose.y,
                     match.pose.yaw, match.score);
         set_pose(matched ? match.pose : guess, matched);
@@ -584,29 +619,31 @@ private:
     // ---------- 定位对不对 ----------
     void check_localization(double time)
     {
-        if (time - scan_time > 0.5 || points.size() < 20)
-        {
-            score = std::numeric_limits<double>::quiet_NaN();
-            lost_time = -1.0;
-            return;
-        }
         if (time - score_time < 0.5)
         {
             return;
         }
         score_time = time;
-        score = matchers[current].get_score(points, robot);
+        if (time - scan_time > 0.5 || points.size() < MIN_POINTS)
+        {
+            score = std::numeric_limits<double>::quiet_NaN();
+            lost_time = -1.0;
+            return;
+        }
+        score = match_map(robot).score;
         if (score > 0.6)
         {
             good_pose = robot;
             has_good_pose = true;
+            moved_since_good = false;
         }
         // 停着的时候才检查，走动时激光和位姿差几十毫秒，得分本来就低一些
         if (time - motion_time < 1.0)
         {
             aligned = false;
         }
-        if (score >= lost_score || time - motion_time < 1.0 || status != FloorState::OK)
+        // 上次确认以后没有动过，定位不会丢。得分变低是因为有人挡着，或者换了视野窄的传感器
+        if (score >= lost_score || time - motion_time < 1.0 || status != FloorState::OK || !moved_since_good)
         {
             if (!aligned && time - motion_time >= 1.0 && status == FloorState::OK)
             {
@@ -624,7 +661,7 @@ private:
             return;
         }
         lost_time = time;
-        ScanMatcher::Match best = matchers[current].search(points, robot, 0.6, 0.5);
+        ScanMatcher::Match best = match_map(robot, 0.6, 0.5);
         std::vector<Pose2D> guesses{compose(floors[current].elevator, in_elevator)};
         if (has_good_pose)
         {
@@ -632,7 +669,7 @@ private:
         }
         for (const auto& guess : guesses)
         {
-            const auto match = matchers[current].search(points, guess, 0.4, 0.5);
+            const auto match = match_map(guess, 0.4, 0.5);
             if (match.score > best.score)
             {
                 best = match;
@@ -651,7 +688,13 @@ private:
     void align_pose()
     {
         aligned = true;
-        const auto match = matchers[current].search(points, robot, 0.15, 0.1);
+        // 先在附近找，对不准再找远一点。深度相机视野窄，走一段路误差会大一些
+        auto match = match_map(robot, 0.15, 0.1);
+        if (match.score < 0.8)
+        {
+            const auto wide = match_map(robot, 0.5, 0.25);
+            match = wide.score > match.score + 0.1 ? wide : match;
+        }
         const double shift = std::hypot(match.pose.x - robot.x, match.pose.y - robot.y);
         const double turn = std::fabs(normalize_angle(match.pose.yaw - robot.yaw));
         if (match.score > 0.6 && match.score > score + 0.02 && (shift > 0.02 || turn > 0.01))
@@ -695,7 +738,8 @@ private:
     double lost_score;
 
     // 楼层
-    std::vector<ScanMatcher> matchers;
+    std::vector<ScanMatcher> matchers;           // 每层一份，电梯门开着
+    std::vector<ScanMatcher> closed_matchers;    // 电梯门关着
     FloorEstimator estimator;
     int current;
     uint8_t status = FloorState::OK;
@@ -724,7 +768,9 @@ private:
     double score = std::numeric_limits<double>::quiet_NaN();
     double score_time = 0.0;
     double lost_time = -1.0;
-    bool aligned = false;    // 这次停下来以后对准过了
+    bool aligned = false;             // 这次停下来以后对准过了
+    bool moved_since_good = false;    // 上次确认定位正确以后又动过
+    Point2D odom_position;
     double motion_time = 0.0;
     bool can_feel = false;
     bool riding = false;
@@ -732,9 +778,9 @@ private:
     bool has_ride = false;
     unsigned int ride_count = 0;
     std::string door = "unknown";
-    double closed_time = 0.0;
     bool camera_ok = false;
     bool tag_trusted = true;
+    double tag_since = 0.0;    // 门关着时，标签从什么时候开始一直看得到
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;

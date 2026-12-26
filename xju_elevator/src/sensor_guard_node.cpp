@@ -29,7 +29,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
 
 /*
     传感器健康监视和切换
-    ---看每个传感器有没有断流、卡死、数值不合理，结果发到 sensor_health
+    ---看每个传感器有没有断流、卡死、数值不合理、数据太旧，结果发到 sensor_health
     ---scan 平时来自二维激光；坏了换三维激光切出来的一层，再坏换深度相机，定位、导航、看门都不用改
     ---用备用传感器时降低速度，并且用超声波防止撞到低处的东西
     ---速度指令经过这里再给底盘：一个测距传感器都没有，或者里程计坏了，立刻停车
@@ -53,6 +53,7 @@ public:
         lidar3d_speed = this->declare_parameter("lidar3d_speed", 0.4);
         depth_speed = this->declare_parameter("depth_speed", 0.25);
         pause_delay = this->declare_parameter("pause_delay", 3.0);
+        max_age = this->declare_parameter("max_age", 1.0);
         ultrasonic_stop = this->declare_parameter("ultrasonic_stop", 0.1);
         slice.min_height = this->declare_parameter("min_height", 0.1);
         slice.max_height = this->declare_parameter("max_height", 1.2);
@@ -82,8 +83,9 @@ public:
             "scan_front", qos, std::bind(&SensorGuard::laser_cb, this, std::placeholders::_1));
         lidar3d_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
             "vlp_points", qos, std::bind(&SensorGuard::lidar3d_cb, this, std::placeholders::_1));
+        // 图像一帧有几百 KB，发布方支持可靠传输时就用可靠传输，否则容易丢
         image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-            "camera_front/image", qos, std::bind(&SensorGuard::image_cb, this, std::placeholders::_1));
+            "camera_front/image", rclcpp::BestAvailableQoS().keep_last(2), std::bind(&SensorGuard::image_cb, this, std::placeholders::_1));
         imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>(
             "imu", qos, std::bind(&SensorGuard::imu_cb, this, std::placeholders::_1));
         baro_sub_ = this->create_subscription<sensor_msgs::msg::FluidPressure>(
@@ -110,13 +112,26 @@ private:
         return this->now().seconds();
     }
 
+    // 收到一帧。reason 是数值不合理的原因，空的表示没有问题
+    // 数据的时间戳太旧也不能用：驱动或者网络堵住时，数据还在来，但已经是很久以前的了
+    void receive(const std::string& name, const std_msgs::msg::Header& header, uint64_t digest, std::string reason = "")
+    {
+        const double time = get_time();
+        const double age = time - rclcpp::Time(header.stamp).seconds();
+        if (reason.empty() && max_age > 0.0 && age > max_age)
+        {
+            reason = "data is too old";
+        }
+        monitors[name].add(time, digest, reason.empty(), reason);
+    }
+
     // ---------- 各个传感器 ----------
     void laser_cb(const sensor_msgs::msg::LaserScan::ConstSharedPtr msg)
     {
         const auto valid = std::count_if(msg->ranges.begin(), msg->ranges.end(), [&msg](float r)
                                          { return std::isfinite(r) && r >= msg->range_min && r <= msg->range_max; });
-        monitors["laser"].add(get_time(), get_digest(msg->ranges.data(), msg->ranges.size() * sizeof(float)),
-                              valid >= 0.05 * static_cast<double>(msg->ranges.size()), "no valid range, covered?");
+        receive("laser", msg->header, get_digest(msg->ranges.data(), msg->ranges.size() * sizeof(float)),
+                valid < 0.05 * static_cast<double>(msg->ranges.size()) ? "no valid range, covered?" : "");
         if (source == LASER)
         {
             scan_pub_->publish(*msg);
@@ -125,8 +140,8 @@ private:
 
     void lidar3d_cb(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
     {
-        monitors["lidar3d"].add(get_time(), get_digest(msg->data.data(), msg->data.size(), 7),
-                                msg->width * msg->height >= 100, "too few points, covered?");
+        receive("lidar3d", msg->header, get_digest(msg->data.data(), msg->data.size(), 7),
+                msg->width * msg->height < 100 ? "too few points, covered?" : "");
         if (monitors["lidar3d"].is_ok())
         {
             points_pub_->publish(*msg);    // 代价地图用，坏掉的点云不给它
@@ -158,8 +173,8 @@ private:
         scan.header.frame_id = depth_scan_frame;
         const auto valid =
             std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return std::isfinite(r); });
-        monitors["depth"].add(get_time(), get_digest(msg->data.data(), msg->data.size(), 61), valid >= 5,
-                              "too few points");
+        receive("depth", msg->header, get_digest(msg->data.data(), msg->data.size(), 61),
+                valid < 5 ? "too few points" : "");
         if (source == DEPTH)
         {
             scan_pub_->publish(scan);
@@ -170,7 +185,7 @@ private:
     {
         // 车不动时画面本来就可能一样，只在车动的时候看有没有卡死
         const uint64_t digest = get_digest(msg->data.data(), msg->data.size(), 61);
-        monitors["camera"].add(get_time(), moving ? digest : ++image_count);
+        receive("camera", msg->header, moving ? digest : ++image_count);
     }
 
     void imu_cb(const sensor_msgs::msg::Imu::ConstSharedPtr msg)
@@ -185,7 +200,7 @@ private:
             mean_acc += 0.02 * (norm - mean_acc);
         }
         const bool valid = finite && norm > 3.0 && norm < 30.0 && std::fabs(mean_acc - 9.81) < 1.5;
-        monitors["imu"].add(get_time(), get_digest(values, sizeof(values)), valid, "acceleration is not about 1 g");
+        receive("imu", msg->header, get_digest(values, sizeof(values)), valid ? "" : "acceleration is not about 1 g");
     }
 
     void baro_cb(const sensor_msgs::msg::FluidPressure::ConstSharedPtr msg)
@@ -194,8 +209,8 @@ private:
         const bool valid = pressure > 50000.0 && pressure < 110000.0 &&
                            (last_pressure == 0.0 || std::fabs(pressure - last_pressure) < 100.0);
         last_pressure = std::isfinite(pressure) ? pressure : 0.0;
-        monitors["barometer"].add(get_time(), get_digest(&pressure, sizeof(pressure)), valid,
-                                  "pressure is out of range or jumps");
+        receive("barometer", msg->header, get_digest(&pressure, sizeof(pressure)),
+                valid ? "" : "pressure is out of range or jumps");
     }
 
     void odom_cb(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
@@ -235,7 +250,7 @@ private:
         has_odom = true;
         // 停着的时候里程计本来就不变，只有说自己在动、位置却不变才是卡死
         const uint64_t digest = get_digest(values, sizeof(values));
-        monitors["odom"].add(time, moving ? digest : ++odom_count, reason.empty(), reason);
+        receive("odom", msg->header, moving ? digest : ++odom_count, reason);
     }
 
     void ultrasonic_cb(size_t index, const sensor_msgs::msg::Range::ConstSharedPtr msg)
@@ -283,6 +298,16 @@ private:
 
         const bool laser_ok = monitors["laser"].is_ok();
         const bool lidar3d_ok = monitors["lidar3d"].is_ok();
+        if (lidar3d_was_ok && !lidar3d_ok)
+        {
+            // 代价地图会一直用最后一帧点云，发一帧空的，免得旧数据把新的障碍物清掉
+            sensor_msgs::msg::PointCloud2 empty;
+            sensor_msgs::PointCloud2Modifier(empty).setPointCloud2FieldsByString(1, "xyz");
+            empty.header.stamp = this->now();
+            empty.header.frame_id = base_frame;
+            points_pub_->publish(empty);
+        }
+        lidar3d_was_ok = lidar3d_ok;
         update_backup(laser_ok, lidar3d_ok);
         const Source old_source = source;
         source = laser_ok                                      ? LASER
@@ -320,7 +345,7 @@ private:
                 "camera_front/camera_info", qos,
                 [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { camera_info = msg; });
             depth_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-                "camera_front/depth/image", qos, std::bind(&SensorGuard::depth_cb, this, std::placeholders::_1));
+                "camera_front/depth/image", rclcpp::BestAvailableQoS().keep_last(2), std::bind(&SensorGuard::depth_cb, this, std::placeholders::_1));
         }
         else if (!need_depth && depth_sub_)
         {
@@ -424,6 +449,7 @@ private:
     double lidar3d_speed;
     double depth_speed;
     double pause_delay;
+    double max_age;    // 数据最多晚到多久 s，0 表示不检查
     double ultrasonic_stop;
     SliceParams slice;
     SliceParams depth_slice;
@@ -431,6 +457,7 @@ private:
     // 状态
     std::map<std::string, SensorMonitor> monitors;
     Source source = NO_SOURCE;
+    bool lidar3d_was_ok = false;
     bool stopped = true;
     double speed_limit = 0.0;
     double sent_limit = -1.0;

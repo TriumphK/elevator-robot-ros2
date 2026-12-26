@@ -64,7 +64,7 @@ TEST(ScanSlice, Cloud)
     ASSERT_EQ(scan.ranges.size(), 720U);
     EXPECT_NEAR(get_front(scan), 3.9, 0.01);
     // 后面什么都没有，只有地面
-    EXPECT_TRUE(std::isinf(scan.ranges[0]));
+    EXPECT_TRUE(std::isnan(scan.ranges[0]));
 }
 
 // 深度相机往下倾斜 10 度，m 和 mm 两种格式结果一样
@@ -105,6 +105,6 @@ TEST(ScanSlice, Depth)
         const auto scan = slice_depth(input, info, to_base, to_scan, SliceParams(), 2);
         EXPECT_NEAR(get_front(scan), 1.71, 0.01);
         // 视野两侧看不到的方向没有数据
-        EXPECT_TRUE(std::isinf(scan.ranges[scan.ranges.size() / 4]));
+        EXPECT_TRUE(std::isnan(scan.ranges[scan.ranges.size() / 4]));
     }
 }

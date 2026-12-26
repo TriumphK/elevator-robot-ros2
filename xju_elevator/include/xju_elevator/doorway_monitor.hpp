@@ -22,11 +22,14 @@ struct ElevatorSize
     double door_width = 0.9;
     double door_inner = 0.12;       // 门所在的平面往里、往外各多厚算“门”，外面要包括厅门和门套
     double door_outer = 0.35;
-    double wall_margin = 0.12;      // 离墙多近算墙
+    double cabin_door = 0.06;       // 门所在的平面往外多远是关着的轿门、厅门
+    double hall_door = 0.15;
+    double wall_margin = 0.12;      // 离墙、门套多近算墙，要比定位误差大
     double lobby_depth = 1.5;       // 门外多远算门口
     double lobby_margin = 0.2;      // 门口比门宽多少
-    double robot_radius = 0.30;     // 机器人的通过半径
-    double path_margin = 0.08;
+    double robot_radius = 0.30;     // 机器人的半径，这个范围里的点当作自己身上的
+    double robot_width = 0.4;       // 车宽
+    double path_margin = 0.10;      // 过门时两边各要留多少
     double exit_depth = 0.8;        // 出门以后要空出多深
 
     double get_door_x() const
@@ -151,7 +154,7 @@ public:
         }
 
         update_people(points, time);
-        const double half_path = size.robot_radius + size.path_margin;
+        const double half_path = size.robot_width / 2.0 + size.path_margin;
         const Point2D door_point{door_x, 0.0};
         const Point2D outside{door_x + size.exit_depth, 0.0};
         enter_clear =
@@ -195,9 +198,9 @@ private:
             return std::fabs(point.x) < size.cabin_length / 2.0 - size.wall_margin &&
                    std::fabs(point.y) < size.cabin_width / 2.0 - size.wall_margin;
         }
-        if (point.x < door_x + size.door_outer)
+        if (point.x < door_x + size.door_outer + size.wall_margin)
         {
-            return std::fabs(point.y) < size.door_width / 2.0 - 0.05;
+            return std::fabs(point.y) < size.door_width / 2.0 - size.wall_margin;
         }
         return point.x < door_x + size.lobby_depth && std::fabs(point.y) < size.door_width / 2.0 + size.lobby_margin;
     }

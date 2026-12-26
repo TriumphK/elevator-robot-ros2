@@ -16,8 +16,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: t_up_down, run: "trip", env: "CASES='up down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: g_gui, run: "gui", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_normal, run: "trip", env: "CASES='up down up middle' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_laser, run: "trip", env: "CASES='laser_lost imu_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_lidars, run: "trip", env: "CASES='lidars_lost_all lidars_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_blind, run: "trip", env: "CASES='imu_barometer_lost camera_frozen'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_stop, run: "trip", env: "CASES='ranging_lost odom_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_drift, run: "trip", env: "CASES='barometer_drift imu_lost_riding'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:
       run:
         shell: bash

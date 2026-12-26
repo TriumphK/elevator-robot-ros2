@@ -159,7 +159,7 @@ TEST(ScanMatcher, DistanceField)
         walls.emplace_back(random() % 40, random() % 30);
         map.data[walls.back().second * 40 + walls.back().first] = 100;
     }
-    const ScanMatcher matcher(map, 0.1);
+    const ScanMatcher matcher(map, {}, 0.1);
     for (int y = 0; y < 30; ++y)
     {
         for (int x = 0; x < 40; ++x)

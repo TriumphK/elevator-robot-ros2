@@ -8,7 +8,7 @@ amcl:
     scan_topic: scan
     map_topic: map
     tf_broadcast: true
-    transform_tolerance: 0.2
+    transform_tolerance: 0.5    # 原来是 0.2。电脑忙时激光会晚到，太小了 Nav2 会报 TF 过期
     set_initial_pose: true
     initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}
 
