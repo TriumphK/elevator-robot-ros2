@@ -22,6 +22,8 @@ jobs:
           - {name: g_ack, run: "ackermann", env: "A=1"}
           - {name: g_tri, run: "tricycle", env: "A=1"}
           - {name: g_traffic, run: "traffic zone", env: "A=1"}
+          - {name: g_traffic2, run: "traffic", env: "A=1"}
+          - {name: g_lat2, run: "lattice", env: "A=1"}
           - {name: g_maps, run: "mapping carto explore", env: "A=1"}
           - {name: g_3d, run: "loc3d big3d", env: "A=1"}
           - {name: g_vis, run: "rtabmap dock percep", env: "A=1"}
