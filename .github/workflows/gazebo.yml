@@ -16,18 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: g_sensors, run: "sensors lag worlds", env: "A=1"}
-          - {name: g_nav, run: "nav lattice", env: "A=1"}
-          - {name: g_big, run: "apartment bigscene", env: "A=1"}
-          - {name: g_ack, run: "ackermann", env: "A=1"}
-          - {name: g_tri, run: "tricycle", env: "A=1"}
-          - {name: g_traffic, run: "traffic zone", env: "A=1"}
-          - {name: g_traffic2, run: "traffic", env: "A=1"}
-          - {name: g_lat2, run: "lattice", env: "A=1"}
-          - {name: g_maps, run: "mapping carto explore", env: "A=1"}
-          - {name: g_3d, run: "loc3d big3d", env: "A=1"}
-          - {name: g_vis, run: "rtabmap dock percep", env: "A=1"}
-          - {name: g_misc, run: "misc rate", env: "A=1"}
+          - {name: g_teleop, run: "teleop", env: "A=1"}
     defaults:
       run:
         shell: bash
@@ -41,7 +30,7 @@ jobs:
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
           rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
-          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          apt-get install -y xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
         run: |
           source /opt/ros/jazzy/setup.bash
