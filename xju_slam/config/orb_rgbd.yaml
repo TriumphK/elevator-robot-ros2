@@ -28,8 +28,8 @@ Camera.bf: 35.912
 # 近点和远点的分界，单位是基线的倍数
 ThDepth: 75.0
 
-# 深度图里 1 m 对应的数值。用的是 16 位深度图，单位 mm
-DepthMapFactor: 1000.0
+# 深度图里 1 m 对应的数值，Gazebo 的深度图单位就是 m
+DepthMapFactor: 1.0
 
 ORBextractor.nFeatures: 1000
 ORBextractor.scaleFactor: 1.2

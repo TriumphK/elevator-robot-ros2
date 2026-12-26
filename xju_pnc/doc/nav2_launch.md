@@ -39,7 +39,8 @@ ros2 launch xju_pnc nav2_launch.py map:=apartment.yaml
 
 ### 常见问题
 - **发了目标不动**：先看激光和墙有没有重合，没重合就用 2D Pose Estimate 重新定位
-- **`Failed to change state`**：某个节点配置失败，往上翻第一条 ERROR。如果前面没有别的 ERROR，这一行里写着 `async_send_request failed`，是电脑太忙、激活超时了（Nav2 只等 2 s），关掉重新启动一次就好
+- **启动后一直没有出现 `lifecycle_manager_navigation` 的 `Managed nodes are active`**：停在 `Activating ...` 不动，或者报 `async_send_request failed`，见根目录 README 的[常见问题](../../README.md#常见问题)，关掉重新启动就好
+- **`Failed to change state`，后面不是 `async_send_request failed`**：某个节点配置失败，往上翻第一条 ERROR
 - **`Control loop missed its desired rate`**：电脑算不过来，把 `config/nav2.yaml` 里 `FollowPath` 的 `batch_size` 从 1000 降到 500
 
 ### 对应原工程

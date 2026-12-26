@@ -74,6 +74,17 @@ ros2 service call /xju_task xju_interfaces/srv/XjuTask "{type: 0, command: 0, pa
 
 命令都是 `ros2 launch 包名 文件名`。
 
+### 常见问题
+- **Nav2 或者定位偶尔启动不完**：终端停在 `Activating planner_server` 这样的一行不动，或者报 `async_send_request failed`。这是 ROS 2 默认的 Fast DDS 在电脑很忙时偶尔丢掉服务的答复，[Nav2 的 issue](https://github.com/ros-navigation/navigation2/issues/3033) 里有同样的情况。关掉重新启动就好；经常遇到就换成 Cyclone DDS，所有终端都要设置：
+
+  ```bash
+  sudo apt install ros-jazzy-rmw-cyclonedds-cpp
+  export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+  ```
+
+- **相机图像、点云丢帧**：见 [gz_world_launch.md](xju_simu/doc/gz_world_launch.md#常见问题)
+- **Gazebo 黑屏、没有激光数据**：同上，多半是显卡驱动的问题
+
 ### 功能包
 
 | 功能包 | 作用 | 原来 |
