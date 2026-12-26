@@ -200,8 +200,9 @@ private:
         }
         if (follow_ctrl.get_status() == GoalStatus::FAILED)
         {
-            RCLCPP_WARN(this->get_logger(), "Follow path failed, go to a free point first.");
-            goto_free_point(cur_index);
+            // 从前面一点的地方重新接上。还去 cur_index 的话，车就在那里，马上又会失败，一直循环下去
+            RCLCPP_WARN(this->get_logger(), "Follow path failed, join it again further on.");
+            goto_free_point(advance(cur_index, 0.5));
             return;
         }
 
