@@ -190,15 +190,21 @@ private:
         {
             return false;
         }
+        int seen = 0;
         for (int i = index - side; i <= index + side; ++i)
         {
             const float range = scan.ranges[i];
-            if (std::isnan(range) || range < scan.range_min || range < distance + 0.15)
+            if (std::isnan(range))
+            {
+                continue; // 三维激光切出来的比较稀，有的方向空着
+            }
+            if (range < scan.range_min || range < distance + 0.15)
             {
                 return false;
             }
+            ++seen;
         }
-        return true;
+        return seen >= 2;
     }
 
     Params params;

@@ -31,7 +31,7 @@ ros2 launch xju_simu elevator_world_launch.py arm:=true
 | --- | --- | --- |
 | `x_pos` | `0.0` | 小车初始位置，单位 m |
 | `y_pos` | `0.0` | 同上 |
-| `z_pos` | `0.07` | 一楼。二到五楼是 4.57、8.17、11.77、15.37，同时要改 `elevator_launch.py` 的 `initial_floor` 和 `map` |
+| `z_pos` | `0.07` | 一楼。二到五楼是 4.57、8.17、11.77、15.37，同时要改 `elevator_launch.py` 的 `initial_floor` 和 `map`。`arm:=true` 或者有乘客时要从一楼出发，这些节点不知道机器人一开始在几楼 |
 | `gui` | `true` | `false` 时不开界面 |
 | `camera_rate` | `5` | 相机帧率 Hz，电脑慢就调小 |
 | `scene` | `everyday` | 乘客怎么走，[有哪些场面](elevator_passenger_node.md#换场面)，`empty` 是没有人 |

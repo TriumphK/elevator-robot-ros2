@@ -467,6 +467,21 @@ TEST_F(CoordinatorTest, LookBeforeEntering)
     EXPECT_EQ(options.back(), 1);
 }
 
+// 到门前面还是看不清位置空不空，但是路是通的：看 3 s 就进去，边走边看，不能当成满了
+TEST_F(CoordinatorTest, SpotHardToSee)
+{
+    in.spot = -1;
+    in.possible_spot = 1;
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::LOOK);
+    run_until(State::YIELD_ENTER);
+    run_until(State::ENTERING);
+    EXPECT_EQ(options.back(), 1);
+    EXPECT_FALSE(said(Prompt::WAIT_NEXT));
+}
+
 // 满了就放电梯走，等下一趟，不占着门
 TEST_F(CoordinatorTest, CabinFull)
 {

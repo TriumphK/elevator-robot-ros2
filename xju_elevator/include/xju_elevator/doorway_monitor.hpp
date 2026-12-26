@@ -106,6 +106,13 @@ public:
         std::fill(spot_states.begin(), spot_states.end(), SpotState::UNSEEN);
     }
 
+    // 定位刚刚修正过，看到的东西都挪了一点，不是有人在动
+    void rebase()
+    {
+        everyone.rebase();
+        inside_only.rebase();
+    }
+
     // laser 和 robot 是电梯坐标系里的位姿，time 是秒
     void update(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot, double time)
     {
@@ -371,6 +378,12 @@ private:
             moving = false;
         }
 
+        // 位姿刚刚修正过，所有的点都跟着挪了，下一次只更新中心，不比较
+        void rebase()
+        {
+            rebasing = true;
+        }
+
         void update(const std::vector<Point2D>& points, double time, const Params& params)
         {
             count = static_cast<int>(points.size());
@@ -385,6 +398,10 @@ private:
                 // 刚开始观察，先当作在动，宁可多等一会儿
                 has_reference = true;
                 moving = true;
+            }
+            else if (rebasing)
+            {
+                rebasing = false;
             }
             else if (time - reference_time < params.compare_period)
             {
@@ -408,6 +425,7 @@ private:
 
     private:
         bool has_reference = false;
+        bool rebasing = false;
         double reference_time = 0.0;
         int reference_count = 0;
         Point2D reference;
@@ -432,13 +450,16 @@ private:
             ++total;
             const double distance = std::hypot(point.x - laser.x, point.y - laser.y);
             const double angle = normalize_angle(std::atan2(point.y - laser.y, point.x - laser.x) - laser.yaw);
+            // 没有打到东西也算看得到，nan 是不知道。三维激光切出来的比较稀，有的方向空着，就看旁边一条
             const auto index = std::lround((angle - scan.angle_min) / scan.angle_increment);
-            if (index < 0 || index >= static_cast<long>(scan.ranges.size()))
+            for (const long i : {index, index - 1, index + 1})
             {
-                continue;
+                if (i >= 0 && i < static_cast<long>(scan.ranges.size()) && !std::isnan(scan.ranges[i]))
+                {
+                    seen += scan.ranges[i] > distance - 0.05;
+                    break;
+                }
             }
-            // 没有打到东西也算看得到，nan 是不知道
-            seen += scan.ranges[index] > distance - 0.05F;
         }
         return total > 0 ? static_cast<double>(seen) / total : 0.0;
     }

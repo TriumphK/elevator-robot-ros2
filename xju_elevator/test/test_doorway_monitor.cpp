@@ -24,6 +24,7 @@ class Scene
 public:
     double door = 1.0;  // 门开了多少
     double lobby = 6.0; // 对面的墙离门多远
+    bool sparse = false;
     std::vector<Person> people;
 
     sensor_msgs::msg::LaserScan scan(const Pose2D& laser) const
@@ -45,7 +46,9 @@ public:
                     break;
                 }
             }
-            scan.ranges.push_back(static_cast<float>(range));
+            // sparse 时像三维激光切出来的一样，一半的方向没有数据
+            const bool missing = sparse && i % 2 == 0;
+            scan.ranges.push_back(missing ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(range));
         }
         return scan;
     }
@@ -264,6 +267,55 @@ TEST_F(DoorwayTest, EmptyCabin)
     look(WAITING, 1.0);
     EXPECT_EQ(monitor.get_spot(0), SpotState::FREE);
     EXPECT_EQ(monitor.get_spot(1), SpotState::UNSEEN);
+}
+
+// 用三维激光切出来的一层看，方向稀一半，一样看得到空着的位置
+TEST_F(DoorwayTest, SparseScan)
+{
+    scene.sparse = true;
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
+    EXPECT_EQ(monitor.get_free_spot(), 0);
+    for (int i = 0; i < static_cast<int>(SPOTS.size()); ++i)
+    {
+        EXPECT_EQ(monitor.get_spot(i), SpotState::FREE) << i;
+    }
+}
+
+// 定位修正了 0.12 m，看到的人跟着挪了一下，不是他在动
+TEST_F(DoorwayTest, PoseCorrected)
+{
+    scene.people = {{-0.3, -0.3}};
+    const auto look_with_error = [&](double error)
+    {
+        const Pose2D laser = compose(FRONT, {0.29, 0.0, 0.0});
+        monitor.update(scene.scan(laser), {laser.x + error, laser.y, laser.yaw}, {FRONT.x + error, 0.0, FRONT.yaw},
+                       time += 0.1);
+    };
+    for (int i = 0; i < 20; ++i)
+    {
+        look_with_error(-0.12);
+    }
+    EXPECT_FALSE(monitor.is_people_moving());
+    for (int i = 0; i < 20; ++i)
+    {
+        if (i < 5)
+        {
+            monitor.rebase();
+        }
+        look_with_error(0.0);
+        EXPECT_TRUE(monitor.is_people_present());
+        EXPECT_FALSE(monitor.is_people_moving()) << i;
+    }
+    // 他真的动了，还是看得出来
+    bool moving = false;
+    for (int i = 0; i < 10; ++i)
+    {
+        scene.people[0].y += 0.06;
+        look_with_error(0.0);
+        moving = moving || monitor.is_people_moving();
+    }
+    EXPECT_TRUE(moving);
 }
 
 // 角上站着人，换另一边；两个角都有人，停在门口；都站满了就没有位置

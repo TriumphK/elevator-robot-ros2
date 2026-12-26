@@ -522,19 +522,28 @@ private:
             enter(State::LOOK); // 还有更好的位置，但是看不到，去门前面看一眼
             out.move = Move::TO_LOOK;
         }
-        else if (in.spot >= 0 || (in.possible_spot >= 0 && !can_hold(in)))
+        else if (in.spot >= 0)
         {
-            // 没有人按住门，来不及先看一眼，边走边看
-            spot = in.spot >= 0 ? in.spot : in.possible_spot;
-            say(out, Prompt::ENTERING, true);
-            enter(State::ENTERING);
-            out.move = Move::TO_CABIN;
-            out.option = spot;
+            start_entering(in.spot, out);
         }
-        else if ((full_time += in.dt) > params.full_time)
+        else if (in.possible_spot >= 0 && (!can_hold(in) || (full_time += in.dt) > params.full_time))
+        {
+            // 没有人按住门，来不及先看一眼；或者到门前面看了一会儿，还是看不清：路是通的，边走边看
+            start_entering(in.possible_spot, out);
+        }
+        else if (in.possible_spot < 0 && (full_time += in.dt) > params.full_time)
         {
             let_go(in, out, Prompt::WAIT_NEXT); // 里面没有位置了
         }
+    }
+
+    void start_entering(int where, Output& out)
+    {
+        spot = where;
+        say(out, Prompt::ENTERING, true);
+        enter(State::ENTERING);
+        out.move = Move::TO_CABIN;
+        out.option = spot;
     }
 
     void update_entering(const Input& in, Output& out)

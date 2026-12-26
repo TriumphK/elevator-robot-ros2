@@ -57,7 +57,9 @@ protected:
                     range = std::min(range, r);
                 }
             }
-            scan.ranges.push_back(static_cast<float>(range));
+            // sparse 时像三维激光切出来的一样，一半的方向没有数据
+            const bool missing = sparse && i % 2 == 0;
+            scan.ranges.push_back(missing ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(range));
         }
         return scan;
     }
@@ -79,6 +81,7 @@ protected:
     }
 
     CollisionBrake brake;
+    bool sparse = false;
     Pose2D robot;
     std::vector<Point2D> people;
     std::vector<std::pair<Point2D, Point2D>> walls;
@@ -206,9 +209,16 @@ TEST_F(BrakeTest, NobodyMoves)
     }
 }
 
-// 有人从旁边走过：离得近时限速，走远 1 s 以后恢复
-TEST_F(BrakeTest, SomeoneWalksBy)
+// 有人从旁边走过：离得近时限速，走远 1 s 以后恢复。用三维激光切出来的一层看也一样
+class SomeoneWalksBy: public BrakeTest, public ::testing::WithParamInterface<bool>
 {
+};
+
+INSTANTIATE_TEST_SUITE_P(DenseAndSparse, SomeoneWalksBy, ::testing::Bool());
+
+TEST_P(SomeoneWalksBy, SlowDown)
+{
+    sparse = GetParam();
     add_room(3.0);
     people = {{0.9, -2.5}};
     for (int i = 0; i < 10; ++i)

@@ -6,6 +6,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "geometry_msgs/msg/pose_with_covariance_stamped.hpp"
 #include "nav2_msgs/action/navigate_to_pose.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -112,6 +113,9 @@ public:
                                                          [this](const RideState::ConstSharedPtr msg) { ride = *msg; });
         car_sub_ = this->create_subscription<ElevatorCar>(
             "elevator/car_state", latched, [this](const ElevatorCar::ConstSharedPtr msg) { car = *msg; });
+        correction_sub_ = this->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
+            "initialpose", 5, [this](const geometry_msgs::msg::PoseWithCovarianceStamped::ConstSharedPtr)
+            { correction_time = this->now().seconds(); });
         health_sub_ = this->create_subscription<SensorHealth>(
             "sensor_health", latched, [this](const SensorHealth::ConstSharedPtr msg) { health = *msg; });
         server_ = rclcpp_action::create_server<GoToFloor>(
@@ -231,8 +235,13 @@ private:
             doorway.reset(); // 离得远或者角度太偏，看不准门
             return;
         }
-        doorway.update(*msg, relative_to(elevator, laser), robot, this->now().seconds());
-        scan_time = this->now().seconds();
+        const double time = this->now().seconds();
+        if (time - correction_time < 0.5)
+        {
+            doorway.rebase();
+        }
+        doorway.update(*msg, relative_to(elevator, laser), robot, time);
+        scan_time = time;
     }
 
     // 要去的地方有没有站着人
@@ -879,6 +888,7 @@ private:
     int seen_floor = -1;
     Pose2D robot; // 机器人在电梯坐标系里的位姿
     double scan_time = -1e9;
+    double correction_time = -1e9; // 上次修正定位的时间
     double last_time = 0.0;
     std::string last_stage;
     std::string last_door; // 发布出去的
@@ -895,6 +905,7 @@ private:
     rclcpp::Subscription<RideState>::SharedPtr ride_sub_;
     rclcpp::Subscription<ElevatorCar>::SharedPtr car_sub_;
     rclcpp::Subscription<SensorHealth>::SharedPtr health_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr correction_sub_;
     rclcpp::Publisher<ElevatorCommand>::SharedPtr command_pub_;
     rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
     rclcpp_action::Server<GoToFloor>::SharedPtr server_;
