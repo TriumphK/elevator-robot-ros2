@@ -148,33 +148,46 @@ TEST_F(BrakeTest, NarrowPlaces)
     }
 }
 
-// 全速走的时候前面有人：算上 0.2 s 的延迟和底盘的减速能力，也碰不到他。他走开了，慢慢恢复
+// 全速走的时候有人走到前面停下：算上 0.2 s 的延迟和底盘的减速能力，也碰不到他。他走开了，慢慢恢复
 TEST_F(BrakeTest, StopInTime)
 {
     const double dt = 0.05;
     double v = 0.6;
     std::vector<double> commands(4, 0.6);
-    people = {{0.3 + 0.45 + PERSON_RADIUS, 0.05}};
-    for (int i = 0; i < 100; ++i)
+    people = {{1.3, -1.2}};
+    for (int i = 0; i < 48; ++i)
     {
+        people[0].y = std::min(0.0, people[0].y + 0.8 * dt); // 1.5 s 走到面前
         look(dt);
         commands.push_back(0.6 * brake.update(0.6, 0.0, dt));
         const double command = commands[commands.size() - 5];
         v += std::max(-1.0 * dt, std::min(0.5 * dt, command - v));
         robot.x += v * dt;
-        ASSERT_LT(robot.x, 0.45);
+        ASSERT_LT(robot.x + 0.3, 1.3 - PERSON_RADIUS) << i;
     }
-    EXPECT_LT(v, 0.02);
-    EXPECT_GT(robot.x, 0.3);
+    EXPECT_LT(v, 0.1);
+    EXPECT_GT(robot.x, 0.5);
 
     people.clear();
     look(dt);
-    EXPECT_LT(brake.update(0.6, 0.0, dt), 0.2);
-    for (int i = 0; i < 20; ++i)
+    EXPECT_LT(brake.update(0.6, 0.0, dt), 0.3);
+    for (int i = 0; i < 40; ++i)
     {
+        look(dt);
         brake.update(0.6, 0.0, dt);
     }
     EXPECT_DOUBLE_EQ(brake.update(0.6, 0.0, dt), 1.0);
+}
+
+// 没有人动的时候不管：停得离轿厢壁很近，也能转过来
+TEST_F(BrakeTest, AloneInCabin)
+{
+    add_room(0.8);
+    for (robot = {-0.25, -0.44, 0.0}; robot.yaw < 6.28; robot.yaw += 0.08)
+    {
+        look();
+        EXPECT_DOUBLE_EQ(brake.update(0.1, 0.8, 0.1), 1.0) << robot.yaw;
+    }
 }
 
 // 车在走、在转，周围的墙和站着不动的人，都不能当成有人在动

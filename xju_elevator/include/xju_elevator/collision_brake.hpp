@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <vector>
 
 #include "sensor_msgs/msg/laser_scan.hpp"
@@ -11,10 +12,11 @@
 namespace xju_elevator
 {
 /*
-    身边有人时减速。看得到的障碍，导航会绕开；这里防的是突然走过来的人，导航来不及重新规划
-    ---快碰上：按现在的速度往前推一小段时间，车体会碰到激光点就减速，越近越慢，最后停在 margin 外面
+    身边有人走动时减速。看得到的障碍，导航会绕开；这里防的是突然走过来的人，导航来不及重新规划
+    ---刚才还是空的地方，现在有了东西，就是有人在动。没有人动就不管，免得在轿厢里转身时被墙拦住
+    ---有人动就限速，他突然拐过来也停得住
+    ---按现在的速度往前推一小段时间，车体会碰到东西就再减速，越近越慢，最后停在 margin 外面
     ---已经贴得很近的，只拦越走越近的动作，可以走开
-    ---有人走动：刚才还是空的地方，现在有了东西，就是有人在动。离得近时限速，他突然拐过来也停得住
     ---线速度和角速度一起降，走的路线不变
 */
 class CollisionBrake
@@ -22,9 +24,8 @@ class CollisionBrake
 public:
     struct Params
     {
-        double front = 0.30; // 车体从 base_link 往前、往后、往左右各多远 m
-        double rear = 0.10;
-        double side = 0.20;
+        // 车体，base_link 坐标系，逆时针 m。和 nav2.yaml 里的 footprint 一样
+        std::vector<Point2D> footprint{{0.3, -0.15}, {0.3, 0.15}, {0.25, 0.2}, {-0.1, 0.2}, {-0.1, -0.2}, {0.25, -0.2}};
         double margin = 0.05;         // 离障碍至少多远 m
         double horizon = 0.8;         // 往前推多久 s
         double step = 0.05;           // 每隔多久算一次 s
@@ -40,6 +41,11 @@ public:
 
     explicit CollisionBrake(const Params& params): params(params)
     {
+        radius = 0.0;
+        for (const Point2D& corner : params.footprint)
+        {
+            radius = std::max(radius, std::hypot(corner.x, corner.y));
+        }
     }
 
     // 每来一帧激光调用一次。laser 是激光在 base_link 里的位姿，robot 是 base_link 在里程计坐标系里的位姿，time 是秒
@@ -86,8 +92,7 @@ public:
             return 1.0;
         }
         // 太远的碰不到，车体里面的点是自己，都不看。已经有比 margin 还近的，就不许比它更近
-        const double reach = std::hypot(std::max(params.front, params.rear), params.side) + params.margin +
-                             std::fabs(v) * params.horizon;
+        const double reach = radius + params.margin + std::fabs(v) * params.horizon;
         double limit = params.margin;
         std::vector<Point2D> near;
         for (const Point2D& point : points)
@@ -123,10 +128,10 @@ public:
     // 发速度之前调用，返回应该降到几成。减速马上生效，恢复慢慢来。dt 是离上一次多久
     double update(double v, double w, double dt)
     {
-        double target = get_scale(v, w);
-        if (is_someone_moving() && std::fabs(v) > params.person_speed)
+        double target = 1.0;
+        if (is_someone_moving())
         {
-            target = std::min(target, params.person_speed / std::fabs(v));
+            target = std::min(get_scale(v, w), params.person_speed / std::max(std::fabs(v), params.person_speed));
         }
         scale = std::min(target, scale + params.recovery * dt);
         return scale;
@@ -143,8 +148,22 @@ private:
     // 离车体多远，在车体里面是 0
     double get_gap(const Point2D& p) const
     {
-        return std::hypot(std::max({p.x - params.front, -params.rear - p.x, 0.0}),
-                          std::max(std::fabs(p.y) - params.side, 0.0));
+        const auto& corners = params.footprint;
+        double gap = std::numeric_limits<double>::infinity();
+        bool inside = true;
+        for (size_t i = 0; i < corners.size(); ++i)
+        {
+            const Point2D& a = corners[i];
+            const Point2D& b = corners[(i + 1) % corners.size()];
+            const double ex = b.x - a.x;
+            const double ey = b.y - a.y;
+            const double px = p.x - a.x;
+            const double py = p.y - a.y;
+            inside = inside && ex * py - ey * px >= 0.0;
+            const double along = std::clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0.0, 1.0);
+            gap = std::min(gap, std::hypot(px - along * ex, py - along * ey));
+        }
+        return inside ? 0.0 : gap;
     }
 
     // 车走了 time 秒以后，这个点在车体坐标系里的哪里
@@ -183,6 +202,7 @@ private:
     }
 
     Params params;
+    double radius = 0.34;        // 车体最远的角离 base_link 多远
     std::vector<Point2D> points; // 最近一帧，base_link 坐标系
     std::deque<Frame> frames;    // 最近 compare_time 秒
     double scan_time = 0.0;

@@ -414,7 +414,7 @@ private:
             vel.linear.x *= scale;
             vel.angular.z *= scale;
         }
-        // 快碰上了，或者身边有人在走动，线速度和角速度一起减
+        // 身边有人在走动，线速度和角速度一起减
         const double time = get_time();
         const double scale = brake.update(vel.linear.x, vel.angular.z, std::clamp(time - vel_time, 0.0, 0.2));
         vel_time = time;
@@ -422,7 +422,7 @@ private:
         vel.angular.z *= scale;
         if (scale < 0.3)
         {
-            RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Something is close, slow down.");
+            RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Someone is in front, slow down.");
         }
         for (size_t i = 0; i < ultrasonic_subs_.size(); ++i)
         {

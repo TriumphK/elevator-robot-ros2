@@ -16,7 +16,7 @@ ros2 topic echo /elevator/car_state
 ```
 
 ### 用什么消息
-用 [Open-RMF](https://github.com/open-rmf/rmf_internal_msgs) 的电梯消息 `rmf_lift_msgs`，很多机器人和电梯的对接都用它，不用自己再定义一套：
+用 [Open-RMF](https://github.com/open-rmf/rmf_internal_msgs) 的电梯消息 `rmf_lift_msgs`，它是机器人和电梯对接的一套开源接口，不用自己再定义：
 
 | 话题 | 方向 | 内容 |
 | --- | --- | --- |
