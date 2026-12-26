@@ -204,8 +204,8 @@ private:
         request->pose.position.y = passenger.position.y;
         request->pose.position.z = z;
         request->pose.orientation.w = 1.0;
-        pose_client_->async_send_request(request, [this](rclcpp::Client<SetEntityPose>::SharedFuture)
-                                         { waiting = std::max(0, waiting - 1); });
+        pose_client_->async_send_request(
+            request, [this](rclcpp::Client<SetEntityPose>::SharedFuture) { waiting = std::max(0, waiting - 1); });
     }
 
     std::vector<double> heights;

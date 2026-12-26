@@ -17,20 +17,20 @@ namespace xju_elevator
 */
 struct ElevatorSize
 {
-    double cabin_length = 1.6;      // 进深
+    double cabin_length = 1.6; // 进深
     double cabin_width = 1.6;
     double door_width = 0.9;
-    double door_inner = 0.12;       // 门所在的平面往里、往外各多厚算“门”，外面要包括厅门和门套
+    double door_inner = 0.12; // 门所在的平面往里、往外各多厚算“门”，外面要包括厅门和门套
     double door_outer = 0.35;
-    double cabin_door = 0.06;       // 门所在的平面往外多远是关着的轿门、厅门
+    double cabin_door = 0.06; // 门所在的平面往外多远是关着的轿门、厅门
     double hall_door = 0.15;
-    double wall_margin = 0.12;      // 离墙、门套多近算墙，要比定位误差大
-    double lobby_depth = 1.5;       // 门外多远算门口
-    double lobby_margin = 0.2;      // 门口比门宽多少
-    double robot_radius = 0.30;     // 机器人的半径，这个范围里的点当作自己身上的
-    double robot_width = 0.4;       // 车宽
-    double path_margin = 0.10;      // 过门时两边各要留多少
-    double exit_depth = 0.8;        // 出门以后要空出多深
+    double wall_margin = 0.12;  // 离墙、门套多近算墙，要比定位误差大
+    double lobby_depth = 1.5;   // 门外多远算门口
+    double lobby_margin = 0.2;  // 门口比门宽多少
+    double robot_radius = 0.30; // 机器人的半径，这个范围里的点当作自己身上的
+    double robot_width = 0.4;   // 车宽
+    double path_margin = 0.10;  // 过门时两边各要留多少
+    double exit_depth = 0.8;    // 出门以后要空出多深
 
     double get_door_x() const
     {
@@ -63,21 +63,23 @@ class DoorwayMonitor
 public:
     struct Params
     {
-        double min_seen = 0.35;          // 门洞至少有这么多看得清，才判断门
-        double open_ratio = 0.5;         // 看得清的方向里，这么多能穿过去，是开着
-        double closed_ratio = 0.8;       // 这么多被门挡住，是关着
-        double door_flatness = 0.06;     // 门是平的，打在门上的点前后差不到这么多 m
-        double compare_period = 0.4;     // 隔多久比较一次有没有动 s
-        double move_distance = 0.10;     // 中心移动超过它，是在动 m
-        int move_count = 4;              // 点数变化超过它，而且
-        double move_ratio = 0.35;        // 超过这个比例，也是在动
-        int min_points = 3;              // 少于它当作没有人
+        double min_seen = 0.35;      // 门洞至少有这么多看得清，才判断门
+        double open_ratio = 0.5;     // 看得清的方向里，这么多能穿过去，是开着
+        double closed_ratio = 0.8;   // 这么多被门挡住，是关着
+        double door_flatness = 0.06; // 门是平的，打在门上的点前后差不到这么多 m
+        double compare_period = 0.4; // 隔多久比较一次有没有动 s
+        double move_distance = 0.10; // 中心移动超过它，是在动 m
+        int move_count = 4;          // 点数变化超过它，而且
+        double move_ratio = 0.35;    // 超过这个比例，也是在动
+        int min_points = 3;          // 少于它当作没有人
     };
 
     DoorwayMonitor() = default;
 
-    DoorwayMonitor(const ElevatorSize& size, const Params& params, const Pose2D& park)
-    : size(size), params(params), park(park)
+    DoorwayMonitor(const ElevatorSize& size, const Params& params, const Pose2D& park):
+        size(size),
+        params(params),
+        park(park)
     {
     }
 
@@ -97,7 +99,7 @@ public:
         const bool inside = laser.x < door_x;
         const int bins = std::max(1, static_cast<int>(std::lround(size.door_width / 0.1)));
         std::vector<char> through(bins, 0);
-        std::vector<double> blocked(bins, 0.0);    // 打在门的位置的点，离轿厢中心多远，0 是没有
+        std::vector<double> blocked(bins, 0.0); // 打在门的位置的点，离轿厢中心多远，0 是没有
         std::vector<Point2D> points;
 
         for (size_t i = 0; i < scan.ranges.size(); ++i)
@@ -115,8 +117,8 @@ public:
             const double cross_y = laser.y + distance * dy;
             if (distance > 0.05 && std::fabs(cross_y) < half_door)
             {
-                const int bin = std::clamp(
-                    static_cast<int>((cross_y + size.door_width / 2.0) / size.door_width * bins), 0, bins - 1);
+                const int bin = std::clamp(static_cast<int>((cross_y + size.door_width / 2.0) / size.door_width * bins),
+                                           0, bins - 1);
                 if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
                 {
                     if (std::fabs(point.y) < size.door_width / 2.0 - 0.08)
@@ -149,10 +151,10 @@ public:
         const double half_path = size.robot_width / 2.0 + size.path_margin;
         const Point2D door_point{door_x, 0.0};
         const Point2D outside{door_x + size.exit_depth, 0.0};
-        enter_clear =
-            is_clear(points, outside, door_point, half_path) && is_clear(points, door_point, {park.x, park.y}, half_path);
-        exit_clear =
-            is_clear(points, {robot.x, robot.y}, door_point, half_path) && is_clear(points, door_point, outside, half_path);
+        enter_clear = is_clear(points, outside, door_point, half_path) &&
+                      is_clear(points, door_point, {park.x, park.y}, half_path);
+        exit_clear = is_clear(points, {robot.x, robot.y}, door_point, half_path) &&
+                     is_clear(points, door_point, outside, half_path);
     }
 
     DoorState get_door() const
@@ -256,7 +258,8 @@ private:
         {
             const bool present = count >= params.min_points;
             const bool was_present = reference_count >= params.min_points;
-            const double limit = std::max<double>(params.move_count, params.move_ratio * std::max(count, reference_count));
+            const double limit =
+                std::max<double>(params.move_count, params.move_ratio * std::max(count, reference_count));
             moving = present != was_present ||
                      (present && (std::abs(count - reference_count) > limit ||
                                   std::hypot(center.x - reference.x, center.y - reference.y) > params.move_distance));

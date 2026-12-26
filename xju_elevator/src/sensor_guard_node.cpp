@@ -150,7 +150,7 @@ private:
         }
         if (monitors["lidar3d"].is_ok())
         {
-            points_pub_->publish(*msg);    // 代价地图用，坏掉的点云不给它
+            points_pub_->publish(*msg); // 代价地图用，坏掉的点云不给它
         }
         if (source != LIDAR3D)
         {
@@ -197,8 +197,8 @@ private:
     void imu_cb(const sensor_msgs::msg::Imu::ConstSharedPtr msg)
     {
         const auto& a = msg->linear_acceleration;
-        const double values[6] = {a.x, a.y, a.z, msg->angular_velocity.x, msg->angular_velocity.y,
-                                  msg->angular_velocity.z};
+        const double values[6] = {
+            a.x, a.y, a.z, msg->angular_velocity.x, msg->angular_velocity.y, msg->angular_velocity.z};
         const double norm = std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z);
         const bool finite = std::isfinite(norm);
         if (finite)
@@ -381,7 +381,7 @@ private:
     {
         if (stopped)
         {
-            return;    // on_timer 会一直发停车指令
+            return; // on_timer 会一直发停车指令
         }
         geometry_msgs::msg::Twist vel = *msg;
         if (speed_limit > 0.0 && std::fabs(vel.linear.x) > speed_limit)
@@ -396,8 +396,8 @@ private:
             if (vel.linear.x > 0.0 && get_time() - ultrasonic_times[i] < 0.5 && ultrasonic_ranges[i] < ultrasonic_stop)
             {
                 vel.linear.x = 0.0;
-                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Ultrasonic stops the robot, %.2f m.",
-                                     ultrasonic_ranges[i]);
+                RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000,
+                                     "Ultrasonic stops the robot, %.2f m.", ultrasonic_ranges[i]);
             }
         }
         send_velocity(vel);
@@ -455,7 +455,7 @@ private:
     double lidar3d_speed;
     double depth_speed;
     double pause_delay;
-    double max_age;    // 数据最多晚到多久 s，0 表示不检查
+    double max_age; // 数据最多晚到多久 s，0 表示不检查
     double ultrasonic_stop;
     SliceParams slice;
     SliceParams depth_slice;
@@ -463,7 +463,7 @@ private:
     // 状态
     std::map<std::string, SensorMonitor> monitors;
     Source source = NO_SOURCE;
-    double empty_time = 0.0;    // 上次发空点云的时间
+    double empty_time = 0.0; // 上次发空点云的时间
     bool stopped = true;
     double speed_limit = 0.0;
     double sent_limit = -1.0;

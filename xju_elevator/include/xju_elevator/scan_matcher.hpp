@@ -28,9 +28,12 @@ public:
 
     // extra 是地图上没有、另外补上去的障碍物，地图坐标，比如关着的电梯门
     explicit ScanMatcher(const nav_msgs::msg::OccupancyGrid& map, const std::vector<Point2D>& extra = {},
-                         double sigma = 0.1)
-    : width(map.info.width), height(map.info.height), resolution(map.info.resolution),
-      origin_x(map.info.origin.position.x), origin_y(map.info.origin.position.y)
+                         double sigma = 0.1):
+        width(map.info.width),
+        height(map.info.height),
+        resolution(map.info.resolution),
+        origin_x(map.info.origin.position.x),
+        origin_y(map.info.origin.position.y)
     {
         // 两遍一维的距离变换，得到到最近障碍物的距离的平方（单位是栅格）
         const double infinity = 1e12;
@@ -54,7 +57,8 @@ public:
         std::vector<double> line;
         for (int y = 0; y < height; ++y)
         {
-            line.assign(square.begin() + static_cast<long>(y) * width, square.begin() + static_cast<long>(y + 1) * width);
+            line.assign(square.begin() + static_cast<long>(y) * width,
+                        square.begin() + static_cast<long>(y + 1) * width);
             transform_line(line);
             std::copy(line.begin(), line.end(), square.begin() + static_cast<long>(y) * width);
         }

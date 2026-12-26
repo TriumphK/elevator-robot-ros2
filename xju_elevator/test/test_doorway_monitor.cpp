@@ -22,8 +22,8 @@ struct Person
 class Scene
 {
 public:
-    double door = 1.0;    // 门开了多少
-    double lobby = 6.0;    // 对面的墙离门多远
+    double door = 1.0;  // 门开了多少
+    double lobby = 6.0; // 对面的墙离门多远
     std::vector<Person> people;
 
     sensor_msgs::msg::LaserScan scan(const Pose2D& laser) const
@@ -142,7 +142,8 @@ TEST_F(DoorwayTest, DoorNearby)
         EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << x;
     }
     // 正对着门、斜着看，从外面走过来
-    for (const Pose2D& pose : {Pose2D{1.6, 0.0, 3.14}, Pose2D{2.4, 0.0, 3.14}, Pose2D{2.0, 1.2, -2.3}, Pose2D{3.5, -1.0, 2.9}})
+    for (const Pose2D& pose :
+         {Pose2D{1.6, 0.0, 3.14}, Pose2D{2.4, 0.0, 3.14}, Pose2D{2.0, 1.2, -2.3}, Pose2D{3.5, -1.0, 2.9}})
     {
         scene.door = 0.0;
         look(pose, 1.0);

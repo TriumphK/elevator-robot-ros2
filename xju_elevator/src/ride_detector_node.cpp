@@ -53,12 +53,12 @@ public:
         const auto qos = rclcpp::SensorDataQoS();
         state_pub_ = this->create_publisher<RideState>("elevator/ride_state", rclcpp::QoS(1).transient_local());
         debug_pub_ = this->create_publisher<std_msgs::msg::Float32MultiArray>("elevator/ride_debug", 10);
-        health_sub_ = this->create_subscription<SensorHealth>(
-            "sensor_health", rclcpp::QoS(1).transient_local(),
-            std::bind(&RideDetector::health_cb, this, std::placeholders::_1));
-        floor_sub_ = this->create_subscription<FloorState>(
-            "elevator/floor_state", rclcpp::QoS(1).transient_local(),
-            [this](const FloorState::ConstSharedPtr msg) { in_cabin = msg->in_cabin; });
+        health_sub_ =
+            this->create_subscription<SensorHealth>("sensor_health", rclcpp::QoS(1).transient_local(),
+                                                    std::bind(&RideDetector::health_cb, this, std::placeholders::_1));
+        floor_sub_ = this->create_subscription<FloorState>("elevator/floor_state", rclcpp::QoS(1).transient_local(),
+                                                           [this](const FloorState::ConstSharedPtr msg)
+                                                           { in_cabin = msg->in_cabin; });
         door_sub_ = this->create_subscription<std_msgs::msg::String>(
             "elevator/door", rclcpp::QoS(1).transient_local(),
             [this](const std_msgs::msg::String::ConstSharedPtr msg) { estimator.set_door_open(msg->data == "open"); });

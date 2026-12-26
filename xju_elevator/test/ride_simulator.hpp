@@ -39,7 +39,9 @@ public:
             cruise = 0.0;
         }
         run(2.0 * ramp + cruise,
-            [=](double t) { return t < ramp ? sign * acc : t < ramp + cruise ? 0.0 : -sign * acc; });
+            [=](double t) { return t < ramp            ? sign * acc
+                                   : t < ramp + cruise ? 0.0
+                                                       : -sign * acc; });
         velocity = 0.0;
     }
 
@@ -88,8 +90,8 @@ public:
     double time = 0.0;
     double velocity = 0.0;
     double height = 0.0;
-    double drift = 0.0;         // 气压漂移 Pa
-    double drift_rate = 0.0;    // Pa/s
+    double drift = 0.0;      // 气压漂移 Pa
+    double drift_rate = 0.0; // Pa/s
     double imu_bias = 0.05;
     bool stationary = true;
     bool in_cabin = true;

@@ -36,7 +36,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false camera_rate:=2
 | 大厅 | 9 m × 10 m，三层布置不一样 | 同左 | 同左 |
 | 标签 | 正对电梯门，1 号 | 2 号 | 3 号 |
 
-- 轿厢内部 1.6 m × 1.6 m，门宽 0.9 m，后壁贴着 0 号标签
+- 轿厢内部 1.6 m × 1.6 m，门宽 0.9 m。后壁贴着 0 号标签，现在没有用到
 - 电梯最高 1 m/s，加速度 0.7 m/s²，门开着等 5 s，门口有东西就不关。一开始停在三楼
 - 调度员没有模型，只在后台按按钮，见 [elevator_attendant_node](elevator_attendant_node.md)
 - 乘客 1 一开始在三楼的轿厢里，坐到一楼出来；乘客 2 在二楼上来，坐到三楼，见 [elevator_passenger_node](elevator_passenger_node.md)

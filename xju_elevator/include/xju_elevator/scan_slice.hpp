@@ -22,9 +22,9 @@ namespace xju_elevator
 */
 struct SliceParams
 {
-    double min_height = 0.10;     // 离地高度 m
+    double min_height = 0.10; // 离地高度 m
     double max_height = 1.20;
-    double base_height = 0.07;    // base_link 离地多高 m
+    double base_height = 0.07; // base_link 离地多高 m
     double range_min = 0.2;
     double range_max = 20.0;
     int bins = 720;
@@ -73,8 +73,8 @@ private:
 
 // sensor_to_base：点云坐标系到 base_link。base_to_scan：base_link 到输出坐标系
 inline sensor_msgs::msg::LaserScan slice_cloud(const sensor_msgs::msg::PointCloud2& cloud,
-                                               const tf2::Transform& sensor_to_base,
-                                               const tf2::Transform& base_to_scan, const SliceParams& params)
+                                               const tf2::Transform& sensor_to_base, const tf2::Transform& base_to_scan,
+                                               const SliceParams& params)
 {
     ScanSlice slice(params);
     sensor_msgs::PointCloud2ConstIterator<float> x(cloud, "x");
@@ -125,7 +125,7 @@ inline sensor_msgs::msg::LaserScan slice_depth(const sensor_msgs::msg::Image& im
             {
                 continue;
             }
-            depth = std::min(depth, 1.1 * params.range_max);    // inf 当作刚好超出范围
+            depth = std::min(depth, 1.1 * params.range_max); // inf 当作刚好超出范围
             const tf2::Vector3 point((col - info.k[2]) / info.k[0] * depth, (row - info.k[5]) / info.k[4] * depth,
                                      depth);
             const tf2::Vector3 in_base = optical_to_base * point;

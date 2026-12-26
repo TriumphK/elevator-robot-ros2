@@ -20,11 +20,11 @@ class FloorEstimator
 public:
     struct Params
     {
-        double height_error = 0.005;    // 高度整个算错的概率
-        double min_height_std = 0.3;    // 高度的标准差至少取这么大 m
-        double tag_error = 0.03;        // 看错标签的概率
-        int max_tags = 3;               // 同一次停靠最多算几次标签，避免重复计算同样的证据
-        double match_gain = 12.0;       // 激光得分差 0.1，概率大约差 e^1.2 = 3.3 倍
+        double height_error = 0.005; // 高度整个算错的概率
+        double min_height_std = 0.3; // 高度的标准差至少取这么大 m
+        double tag_error = 0.03;     // 看错标签的概率
+        int max_tags = 3;            // 同一次停靠最多算几次标签，避免重复计算同样的证据
+        double match_gain = 12.0;    // 激光得分差 0.1，概率大约差 e^1.2 = 3.3 倍
         int max_matches = 3;
     };
 
@@ -95,7 +95,8 @@ public:
         std::vector<double> next(heights.size());
         for (size_t i = 0; i < heights.size(); ++i)
         {
-            next[i] = (1.0 - chance) * get_probability(static_cast<int>(i)) + chance / static_cast<double>(heights.size());
+            next[i] =
+                (1.0 - chance) * get_probability(static_cast<int>(i)) + chance / static_cast<double>(heights.size());
         }
         for (size_t i = 0; i < heights.size(); ++i)
         {

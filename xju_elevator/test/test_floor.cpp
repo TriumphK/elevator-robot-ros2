@@ -32,10 +32,10 @@ std::vector<Point2D> cast_rays(const nav_msgs::msg::OccupancyGrid& map, const Po
     {
         for (double range = 0.1; range < 20.0; range += 0.02)
         {
-            const int x = static_cast<int>(
-                std::floor((laser.x + range * std::cos(laser.yaw + angle) - map.info.origin.position.x) / map.info.resolution));
-            const int y = static_cast<int>(
-                std::floor((laser.y + range * std::sin(laser.yaw + angle) - map.info.origin.position.y) / map.info.resolution));
+            const int x = static_cast<int>(std::floor(
+                (laser.x + range * std::cos(laser.yaw + angle) - map.info.origin.position.x) / map.info.resolution));
+            const int y = static_cast<int>(std::floor(
+                (laser.y + range * std::sin(laser.yaw + angle) - map.info.origin.position.y) / map.info.resolution));
             if (x < 0 || y < 0 || x >= static_cast<int>(map.info.width) || y >= static_cast<int>(map.info.height))
             {
                 break;
@@ -228,7 +228,8 @@ TEST(ScanMatcher, TellFloor)
         std::vector<double> scores;
         for (int k = 0; k < 3; ++k)
         {
-            const Pose2D guess{rel.x + 0.03 * uniform(random), rel.y + 0.03 * uniform(random), rel.yaw + 0.02 * uniform(random)};
+            const Pose2D guess{rel.x + 0.03 * uniform(random), rel.y + 0.03 * uniform(random),
+                               rel.yaw + 0.02 * uniform(random)};
             scores.push_back(matchers[k].search(outside, compose(ELEVATORS[k], guess), 0.1, 0.06).score);
         }
         for (int k = 0; k < 3; ++k)

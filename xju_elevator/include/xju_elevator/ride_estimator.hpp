@@ -29,8 +29,10 @@ public:
 
     RideEstimator() = default;
 
-    RideEstimator(const ImmRideDetector::Params& imm_params, const BaroRideDetector::Params& baro_params)
-    : fused(imm_params), pure(imm_params), baro(baro_params)
+    RideEstimator(const ImmRideDetector::Params& imm_params, const BaroRideDetector::Params& baro_params):
+        fused(imm_params),
+        pure(imm_params),
+        baro(baro_params)
     {
     }
 
@@ -105,7 +107,7 @@ public:
             }
             else if (time - handover_time > 4.0)
             {
-                riding = false;    // 气压一直没有变，IMU 坏之前只是晃了一下
+                riding = false; // 气压一直没有变，IMU 坏之前只是晃了一下
                 handover_time = -1.0;
             }
         }
@@ -156,15 +158,18 @@ public:
 
     double get_velocity() const
     {
-        return !riding              ? 0.0
-               : by_baro            ? baro.get_velocity()
+        return !riding             ? 0.0
+               : by_baro           ? baro.get_velocity()
                : fused.is_riding() ? fused.get_velocity()
-                                    : pure.get_velocity();
+                                   : pure.get_velocity();
     }
 
     int get_direction() const
     {
-        return !riding ? 0 : by_baro ? baro.get_direction() : fused.is_riding() ? fused.get_direction() : pure.get_direction();
+        return !riding             ? 0
+               : by_baro           ? baro.get_direction()
+               : fused.is_riding() ? fused.get_direction()
+                                   : pure.get_direction();
     }
 
     // 每停稳一次加 1，不管结果可不可信
@@ -192,7 +197,8 @@ private:
     void update_ride(double time, RideEvent fused_event, RideEvent pure_event)
     {
         const RideResult& result = fused.get_result();
-        if (fused_event == RideEvent::FINISHED || (fused_event == RideEvent::REJECTED && result.note == "baro_disagree"))
+        if (fused_event == RideEvent::FINISHED ||
+            (fused_event == RideEvent::REJECTED && result.note == "baro_disagree"))
         {
             finish(result);
             return;
@@ -201,11 +207,11 @@ private:
         {
             if (is_baro_usable() && baro.is_riding())
             {
-                by_baro = true;    // 气压计还在跟着，交给它
+                by_baro = true; // 气压计还在跟着，交给它
             }
             else if (result.note == "too_slow" || result.note == "too_short")
             {
-                riding = false;    // 只是晃了一下
+                riding = false; // 只是晃了一下
             }
             else
             {
@@ -306,20 +312,20 @@ private:
         new_pressure = std::numeric_limits<double>::quiet_NaN();
     }
 
-    ImmRideDetector fused;    // IMU 加气压计
-    ImmRideDetector pure;     // 只用 IMU
-    BaroRideDetector baro;    // 只用气压计
+    ImmRideDetector fused; // IMU 加气压计
+    ImmRideDetector pure;  // 只用 IMU
+    BaroRideDetector baro; // 只用气压计
     bool imu_ok = false;
     bool baro_ok = false;
     bool door_open = false;
-    bool drifting = false;    // 气压计在漂，暂时不用
-    double mean_speed = 0.0;    // 气压算出来的升降速度，平滑过的
+    bool drifting = false;   // 气压计在漂，暂时不用
+    double mean_speed = 0.0; // 气压算出来的升降速度，平滑过的
     double baro_time = 0.0;
     double drift_since = 0.0;
     double steady_since = 0.0;
     bool riding = false;
-    bool by_baro = false;    // 这一趟由气压计判断什么时候停
-    double handover_time = -1.0;    // IMU 坏了，什么时候交给气压计的。气压计反应过来以后是 -1
+    bool by_baro = false;        // 这一趟由气压计判断什么时候停
+    double handover_time = -1.0; // IMU 坏了，什么时候交给气压计的。气压计反应过来以后是 -1
     double pure_stop_time = -1.0;
     double imu_time = std::numeric_limits<double>::quiet_NaN();
     double motion_time = -1e9;

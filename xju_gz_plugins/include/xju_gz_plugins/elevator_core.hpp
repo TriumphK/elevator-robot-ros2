@@ -18,8 +18,10 @@ class MotionProfile
 public:
     MotionProfile() = default;
 
-    MotionProfile(double distance, double max_speed, double max_acc, double max_jerk)
-    : sign(distance < 0.0 ? -1.0 : 1.0), length(std::fabs(distance)), jerk(max_jerk)
+    MotionProfile(double distance, double max_speed, double max_acc, double max_jerk):
+        sign(distance < 0.0 ? -1.0 : 1.0),
+        length(std::fabs(distance)),
+        jerk(max_jerk)
     {
         // 距离太短时达不到最高速度，用二分法找能达到的速度
         double low = 0.0;
@@ -113,24 +115,24 @@ private:
 struct ElevatorParams
 {
     std::vector<double> floor_heights{0.0, 4.5, 8.1};
-    double max_speed = 1.0;      // m/s
-    double max_acc = 0.7;        // m/s^2
-    double max_jerk = 1.0;       // m/s^3
-    double door_time = 2.0;      // 开门或关门要多久
-    double door_dwell = 5.0;     // 门开着等多久
-    double start_delay = 0.8;    // 关好门以后多久起步
-    double stop_delay = 0.5;     // 停稳以后多久开门
+    double max_speed = 1.0;   // m/s
+    double max_acc = 0.7;     // m/s^2
+    double max_jerk = 1.0;    // m/s^3
+    double door_time = 2.0;   // 开门或关门要多久
+    double door_dwell = 5.0;  // 门开着等多久
+    double start_delay = 0.8; // 关好门以后多久起步
+    double stop_delay = 0.5;  // 停稳以后多久开门
 };
 
 enum class ElevatorState
 {
-    IDLE,        // 停着，门关着
+    IDLE, // 停着，门关着
     OPENING,
     OPEN,
     CLOSING,
-    STARTING,    // 门关好了，准备起步
+    STARTING, // 门关好了，准备起步
     MOVING,
-    STOPPING     // 停稳了，准备开门
+    STOPPING // 停稳了，准备开门
 };
 
 /*
@@ -320,7 +322,8 @@ private:
             direction = -1;
         }
         start_height = height;
-        profile = MotionProfile(params.floor_heights[target] - height, params.max_speed, params.max_acc, params.max_jerk);
+        profile =
+            MotionProfile(params.floor_heights[target] - height, params.max_speed, params.max_acc, params.max_jerk);
         set_state(ElevatorState::MOVING);
     }
 

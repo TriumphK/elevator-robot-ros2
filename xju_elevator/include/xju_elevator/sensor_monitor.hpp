@@ -41,7 +41,7 @@ public:
     struct Params
     {
         double timeout = 0.5;
-        double frozen_time = 1.0;    // 0 表示不检查
+        double frozen_time = 1.0; // 0 表示不检查
         double invalid_time = 0.5;
         double recover_time = 2.0;
     };

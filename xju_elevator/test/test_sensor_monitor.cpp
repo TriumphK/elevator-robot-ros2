@@ -25,7 +25,7 @@ TEST(SensorMonitor, StartAndTimeout)
     for (; t < 2.0; t += 0.1)
     {
         monitor.add(t, ++n);
-        EXPECT_EQ(monitor.update(t), SensorState::OK);    // 第一次收到就可以用
+        EXPECT_EQ(monitor.update(t), SensorState::OK); // 第一次收到就可以用
     }
     EXPECT_EQ(monitor.update(t + 0.3), SensorState::OK);
     EXPECT_EQ(monitor.update(t + 0.6), SensorState::LOST);

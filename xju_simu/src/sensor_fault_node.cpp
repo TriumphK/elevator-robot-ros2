@@ -87,8 +87,7 @@ public:
         }
         timer_ = this->create_wall_timer(500ms, std::bind(&SensorFault::on_timer, this));
         service_ = this->create_service<SetFault>(
-            "set_fault",
-            std::bind(&SensorFault::handle_set_fault, this, std::placeholders::_1, std::placeholders::_2));
+            "set_fault", std::bind(&SensorFault::handle_set_fault, this, std::placeholders::_1, std::placeholders::_2));
     }
 
 private:

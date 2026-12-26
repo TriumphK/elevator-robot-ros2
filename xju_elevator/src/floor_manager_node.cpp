@@ -85,8 +85,7 @@ public:
         state_pub_ = this->create_publisher<FloorState>("elevator/floor_state", latched);
         pose_pub_ = this->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>("initialpose", 1);
         load_client_ = this->create_client<LoadMap>("map_server/load_map");
-        clear_global_client_ =
-            this->create_client<ClearEntireCostmap>("global_costmap/clear_entirely_global_costmap");
+        clear_global_client_ = this->create_client<ClearEntireCostmap>("global_costmap/clear_entirely_global_costmap");
         clear_local_client_ = this->create_client<ClearEntireCostmap>("local_costmap/clear_entirely_local_costmap");
         ride_sub_ = this->create_subscription<RideState>(
             "elevator/ride_state", latched, std::bind(&FloorManager::ride_cb, this, std::placeholders::_1));
@@ -106,12 +105,13 @@ public:
     }
 
 private:
-    static constexpr size_t MIN_POINTS = 40;    // 激光点太少，和地图对照没有意义
+    static constexpr size_t MIN_POINTS = 40; // 激光点太少，和地图对照没有意义
 
     // 各层地图都读进来，用来判断激光和哪一层吻合。换图还是由 map_server 做
     void load_maps(const std::string& dir)
     {
-        const std::string map_dir = dir.empty() ? ament_index_cpp::get_package_share_directory("xju_slam") + "/map" : dir;
+        const std::string map_dir =
+            dir.empty() ? ament_index_cpp::get_package_share_directory("xju_slam") + "/map" : dir;
         for (auto& floor : floors)
         {
             if (!floor.map.empty() && floor.map[0] != '/')
@@ -196,7 +196,7 @@ private:
             return;
         }
         door_time = get_time();
-        aligned = false;    // 门开了能看到更多东西，等它开完重新对准一次
+        aligned = false; // 门开了能看到更多东西，等它开完重新对准一次
         if (old_door == "open")
         {
             // 门关上了，或者看不到了
@@ -238,7 +238,7 @@ private:
     {
         const auto& t = msg->twist.twist;
         const auto& p = msg->pose.pose.position;
-        const bool jumped = std::hypot(p.x - odom_position.x, p.y - odom_position.y) > 0.3;    // 里程计重新启动过
+        const bool jumped = std::hypot(p.x - odom_position.x, p.y - odom_position.y) > 0.3; // 里程计重新启动过
         odom_position = {p.x, p.y};
         if (std::fabs(t.linear.x) > 0.02 || std::fabs(t.angular.z) > 0.05 || jumped)
         {
@@ -289,7 +289,7 @@ private:
         checking = false;
         if (status == FloorState::SWITCHING)
         {
-            return;    // 换完以后 decide 会再比较一次
+            return; // 换完以后 decide 会再比较一次
         }
         decide();
     }
@@ -340,8 +340,7 @@ private:
             return;
         }
         // 发给 AMCL 的位姿要等它收到下一帧激光才生效。激光全坏了的时候会等很久，这期间也保持原来的判断
-        if (pose_pending && motion_time < pose_time &&
-            std::hypot(pose.x - sent_pose.x, pose.y - sent_pose.y) > 0.3)
+        if (pose_pending && motion_time < pose_time && std::hypot(pose.x - sent_pose.x, pose.y - sent_pose.y) > 0.3)
         {
             if (get_time() - pose_time > 2.0)
             {
@@ -372,7 +371,7 @@ private:
     {
         if (check_time < 0.0)
         {
-            check_time = time;    // 门刚开
+            check_time = time; // 门刚开
         }
         if (use_tag && camera_ok && tag_trusted && !estimator.is_tag_enough() && time - tag_time > 0.4)
         {
@@ -393,7 +392,7 @@ private:
         }
         if (status == FloorState::OK && time - check_time > ask_delay)
         {
-            checking = false;    // 核对过了，没有矛盾
+            checking = false; // 核对过了，没有矛盾
         }
     }
 
@@ -452,7 +451,8 @@ private:
         }
         if (tag_trusted && time - tag_since > 3.0)
         {
-            RCLCPP_WARN(this->get_logger(), "The door is closed but the floor tag is still visible, ignore the camera.");
+            RCLCPP_WARN(this->get_logger(),
+                        "The door is closed but the floor tag is still visible, ignore the camera.");
             tag_trusted = false;
         }
         tag_conflict = time - tag_since > 3.0;
@@ -535,7 +535,7 @@ private:
         step_time = get_time();
         if (!load_client_->service_is_ready())
         {
-            return;    // 等超时以后重试
+            return; // 等超时以后重试
         }
         auto request = std::make_shared<LoadMap::Request>();
         request->map_url = floors[next].map;
@@ -546,7 +546,7 @@ private:
             {
                 if (id != request_id || status != FloorState::SWITCHING || switch_step != 0)
                 {
-                    return;    // 已经超时重发了
+                    return; // 已经超时重发了
                 }
                 if (future.get()->result != LoadMap::Response::RESULT_SUCCESS)
                 {
@@ -587,7 +587,7 @@ private:
         {
             if (pose_pending && time - step_time < 5.0)
             {
-                return;    // 定位跟上了才算换好
+                return; // 定位跟上了才算换好
             }
             clear_costmaps();
             status = FloorState::OK;
@@ -595,7 +595,7 @@ private:
             lost_time = -1.0;
             has_good_pose = false;
             RCLCPP_INFO(this->get_logger(), "It is floor %s now.", floors[current].name.c_str());
-            decide();    // 换图期间有人告诉了别的楼层
+            decide(); // 换图期间有人告诉了别的楼层
         }
     }
 
@@ -806,15 +806,15 @@ private:
     double lost_score;
 
     // 楼层
-    std::vector<ScanMatcher> matchers;           // 每层一份，电梯门开着
-    std::vector<ScanMatcher> closed_matchers;    // 电梯门关着
+    std::vector<ScanMatcher> matchers;        // 每层一份，电梯门开着
+    std::vector<ScanMatcher> closed_matchers; // 电梯门关着
     FloorEstimator estimator;
     int current;
     uint8_t status = FloorState::OK;
     std::string detail;
     bool checking = false;       // 正在用标签和激光核对楼层
     double check_time = -1.0;    // 核对从什么时候开始，等门开
-    double uncertain_time = 0.0;    // 不确定在几楼，而且门开着，加起来多久了
+    double uncertain_time = 0.0; // 不确定在几楼，而且门开着，加起来多久了
     double ask_check_time = 0.0;
     double tag_time = 0.0;
     double match_time = 0.0;
@@ -825,15 +825,15 @@ private:
     int tries = 0;
     int request_id = 0;
     double step_time = 0.0;
-    Pose2D sent_pose;    // 最近一次发给 AMCL 的位姿
+    Pose2D sent_pose; // 最近一次发给 AMCL 的位姿
     bool sent_precise = false;
-    bool pose_pending = false;    // AMCL 还没有用上它
+    bool pose_pending = false; // AMCL 还没有用上它
     double pose_time = 0.0;
 
     // 位置和传感器
     Pose2D robot;
-    Pose2D in_elevator;    // 最近一次在轿厢里时，相对轿厢的位姿
-    Pose2D ride_pose;      // 这一趟乘梯时，相对轿厢的位姿
+    Pose2D in_elevator; // 最近一次在轿厢里时，相对轿厢的位姿
+    Pose2D ride_pose;   // 这一趟乘梯时，相对轿厢的位姿
     Pose2D good_pose;
     bool has_good_pose = false;
     bool in_cabin = false;
@@ -843,23 +843,23 @@ private:
     double score = std::numeric_limits<double>::quiet_NaN();
     double score_time = 0.0;
     double lost_time = -1.0;
-    bool aligned = false;             // 这次停下来以后对准过了
-    bool moved_since_good = false;    // 上次确认定位正确以后又动过
+    bool aligned = false;          // 这次停下来以后对准过了
+    bool moved_since_good = false; // 上次确认定位正确以后又动过
     Point2D odom_position;
     double motion_time = 0.0;
     bool can_feel = false;
     bool riding = false;
-    bool moved = false;              // 门关上以后升降过，而且有结果
-    bool ride_unfinished = false;    // 测到在升降，还没有结果
+    bool moved = false;           // 门关上以后升降过，而且有结果
+    bool ride_unfinished = false; // 测到在升降，还没有结果
     bool has_ride = false;
     unsigned int ride_count = 0;
     std::string door = "unknown";
-    double door_time = -1e9;    // 门的状态上次是什么时候变的
-    double close_time = 0.0;    // 门上次是什么时候关上的，或者从什么时候开始看不到
+    double door_time = -1e9; // 门的状态上次是什么时候变的
+    double close_time = 0.0; // 门上次是什么时候关上的，或者从什么时候开始看不到
     bool camera_ok = false;
     bool tag_trusted = true;
-    double tag_since = 0.0;       // 门关着时，标签从什么时候开始一直看得到
-    bool tag_conflict = false;    // 门关着却一直看得到标签
+    double tag_since = 0.0;    // 门关着时，标签从什么时候开始一直看得到
+    bool tag_conflict = false; // 门关着却一直看得到标签
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;

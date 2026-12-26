@@ -13,12 +13,12 @@ namespace xju_elevator
 struct Floor
 {
     std::string name;
-    std::string map;          // 地图文件名
-    double height = 0.0;      // 地面高度 m，以最低一层为 0
-    Pose2D elevator;          // 电梯坐标系在这一层地图里的位姿：轿厢中心，x 轴朝门外
-    Pose2D waiting;           // 候梯点，这一层地图里的位姿
-    Pose2D exit;              // 出电梯以后先停到哪里
-    std::string tag_frame;    // 正对电梯门的楼层标签，没有就留空
+    std::string map;       // 地图文件名
+    double height = 0.0;   // 地面高度 m，以最低一层为 0
+    Pose2D elevator;       // 电梯坐标系在这一层地图里的位姿：轿厢中心，x 轴朝门外
+    Pose2D waiting;        // 候梯点，这一层地图里的位姿
+    Pose2D exit;           // 出电梯以后先停到哪里
+    std::string tag_frame; // 正对电梯门的楼层标签，没有就留空
 };
 
 inline Pose2D get_pose_parameter(rclcpp::Node& node, const std::string& name, const std::vector<double>& default_value)

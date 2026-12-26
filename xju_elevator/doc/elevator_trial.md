@@ -43,6 +43,18 @@ ros2 run xju_elevator elevator_trial.py all
 
 故障由 [sensor_fault_node](../../xju_simu/doc/sensor_fault_node.md) 制造。
 
+### 测试“问人”
+几种办法都判断不出楼层时，机器人会问人。仿真里标签和激光总能认出来，要让它问人，就把这两样关掉：
+
+```bash
+# 复制一份配置，在 initial_floor 下面加上 use_tag: false 和 use_laser: false
+cp $(ros2 pkg prefix --share xju_elevator)/config/elevator.yaml ~/ask.yaml
+ros2 launch xju_elevator elevator_launch.py params_file:=$HOME/ask.yaml
+ros2 run xju_elevator elevator_trial.py imu_barometer_lost
+```
+
+备注里会多一句“问过楼层”。
+
 ### 怎么算通过
 动作返回成功，而且用仿真里的真实位置核对：在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°。每走到一个阶段也会打印这时的定位误差。
 

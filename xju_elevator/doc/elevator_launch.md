@@ -25,6 +25,10 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3}"
 ```
 
+![RViz 里看到的乘梯过程](../../doc/images/elevator_rviz.jpg)
+
+RViz 里画出了轿厢、门（绿色开着，红色关着，灰色看不清）、候梯点、停车点、出梯点，旁边写着现在的楼层和阶段。
+
 `F1`、`F2`、`F3` 是 `config/elevator.yaml` 里的楼层名。在同一层里走动，也可以直接用 RViz 的 2D Goal Pose。
 
 路上看它在做什么：

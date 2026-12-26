@@ -80,7 +80,8 @@ TEST(ScanSlice, Depth)
     optical.setRPY(-M_PI / 2.0, 0.0, -M_PI / 2.0);
     const tf2::Vector3 origin(0.305, 0.0, 0.495);
     const tf2::Transform to_base = tf2::Transform(pitch, origin) * tf2::Transform(optical);
-    const tf2::Transform to_scan = tf2::Transform(tf2::Quaternion::getIdentity(), tf2::Vector3(0.29, 0.0, -0.01)).inverse();
+    const tf2::Transform to_scan =
+        tf2::Transform(tf2::Quaternion::getIdentity(), tf2::Vector3(0.29, 0.0, -0.01)).inverse();
 
     sensor_msgs::msg::CameraInfo info;
     info.k = {225.0, 0.0, 160.0, 0.0, 225.0, 90.0, 0.0, 0.0, 1.0};

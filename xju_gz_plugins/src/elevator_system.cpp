@@ -123,9 +123,9 @@ public:
         next_publish = info.simTime + std::chrono::milliseconds(50);
         std::lock_guard<std::mutex> lock(mutex);
         gz::msgs::Float_V msg;
-        for (const double value : {core->get_height(), core->get_velocity(), core->get_door(),
-                                   static_cast<double>(core->get_floor()), static_cast<double>(core->get_state()),
-                                   blocked ? 1.0 : 0.0})
+        for (const double value :
+             {core->get_height(), core->get_velocity(), core->get_door(), static_cast<double>(core->get_floor()),
+              static_cast<double>(core->get_state()), blocked ? 1.0 : 0.0})
         {
             msg.add_data(static_cast<float>(value));
         }
@@ -165,8 +165,7 @@ private:
     {
         for (const auto& name : curtain_models)
         {
-            const auto entity =
-                ecm.EntityByComponents(gz::sim::components::Model(), gz::sim::components::Name(name));
+            const auto entity = ecm.EntityByComponents(gz::sim::components::Model(), gz::sim::components::Name(name));
             if (entity == gz::sim::kNullEntity)
             {
                 continue;
@@ -211,7 +210,7 @@ private:
     std::chrono::steady_clock::duration next_publish{0};
 
     gz::sim::Model model;
-    gz::math::Pose3d origin;    // 世界坐标到电梯坐标。只取一次，因为模型的位姿会跟着轿厢升降
+    gz::math::Pose3d origin; // 世界坐标到电梯坐标。只取一次，因为模型的位姿会跟着轿厢升降
     gz::sim::Joint lift;
     std::vector<gz::sim::Joint> cabin_doors;
     std::vector<std::vector<gz::sim::Joint>> landing_doors;

@@ -250,7 +250,7 @@ TEST(RideEstimator, KeepDrifting)
         EXPECT_EQ(s.estimator.get_ride_count(), 1U);
         EXPECT_NEAR(s.estimator.get_result().height_imu, -8.1, 0.6);
         s.wait(20.0);
-        s.stationary = false;    // 车开出去
+        s.stationary = false; // 车开出去
         s.wait(20.0);
         EXPECT_EQ(s.estimator.get_ride_count(), 1U);
         EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);

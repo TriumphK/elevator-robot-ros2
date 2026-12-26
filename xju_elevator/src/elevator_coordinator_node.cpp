@@ -45,8 +45,8 @@ class ElevatorCoordinator: public rclcpp::Node
     enum class Stage
     {
         IDLE,
-        RIDE,      // 乘电梯
-        GO_GOAL    // 去目标位置
+        RIDE,   // 乘电梯
+        GO_GOAL // 去目标位置
     };
 
 public:
@@ -97,8 +97,8 @@ public:
             [](const std::shared_ptr<GoalHandle>) { return rclcpp_action::CancelResponse::ACCEPT; },
             std::bind(&ElevatorCoordinator::handle_accepted, this, std::placeholders::_1));
         timer_ = rclcpp::create_timer(this, this->get_clock(), 100ms, std::bind(&ElevatorCoordinator::on_timer, this));
-        marker_timer_ =
-            rclcpp::create_timer(this, this->get_clock(), 500ms, std::bind(&ElevatorCoordinator::publish_markers, this));
+        marker_timer_ = rclcpp::create_timer(this, this->get_clock(), 500ms,
+                                             std::bind(&ElevatorCoordinator::publish_markers, this));
     }
 
 private:
@@ -201,7 +201,7 @@ private:
         robot = relative_to(elevator, base);
         if (std::fabs(robot.x) > 4.0 || std::fabs(robot.y) > 3.0)
         {
-            doorway.reset();    // 离得远或者角度太偏，看不准门
+            doorway.reset(); // 离得远或者角度太偏，看不准门
             return;
         }
         doorway.update(*msg, relative_to(elevator, laser), robot, this->now().seconds());
@@ -563,7 +563,13 @@ private:
         // 门：绿色开着，红色关着，灰色看不清
         const bool open = last_door == "open";
         const bool closed = last_door == "closed";
-        add_line({{x, half_door}, {x, -half_door}}, 0.08, closed ? 1.0 : open ? 0.1 : 0.5, open ? 0.9 : closed ? 0.1 : 0.5,
+        add_line({{x, half_door}, {x, -half_door}}, 0.08,
+                 closed ? 1.0
+                 : open ? 0.1
+                        : 0.5,
+                 open     ? 0.9
+                 : closed ? 0.1
+                          : 0.5,
                  closed || open ? 0.1 : 0.5);
         for (const auto& pose : {f.waiting, compose(f.elevator, park), f.exit})
         {
@@ -581,12 +587,12 @@ private:
         text.pose.position.y = place.y;
         text.pose.position.z = 1.0;
         text.scale.z = 0.35;
-        text.text = f.name + "\n" + last_stage;    // RViz 的字体里没有中文，不显示说的话
+        text.text = f.name + "\n" + last_stage; // RViz 的字体里没有中文，不显示说的话
         marker_pub_->publish(array);
     }
 
-    visualization_msgs::msg::Marker& add_marker(visualization_msgs::msg::MarkerArray& array, int type, double r, double g,
-                                                double b) const
+    visualization_msgs::msg::Marker& add_marker(visualization_msgs::msg::MarkerArray& array, int type, double r,
+                                                double g, double b) const
     {
         visualization_msgs::msg::Marker marker;
         marker.header.frame_id = global_frame;
@@ -605,7 +611,7 @@ private:
     // 参数
     ElevatorSize size;
     std::vector<Floor> floors;
-    Pose2D park;    // 在轿厢里停在哪里，电梯坐标系，车头朝门
+    Pose2D park; // 在轿厢里停在哪里，电梯坐标系，车头朝门
     std::string global_frame;
     std::string base_frame;
     double inside_margin;
@@ -634,12 +640,12 @@ private:
     RideState ride;
     SensorHealth health;
     int seen_floor = -1;
-    Pose2D robot;    // 机器人在电梯坐标系里的位姿
+    Pose2D robot; // 机器人在电梯坐标系里的位姿
     double scan_time = -1e9;
     double last_time = 0.0;
     std::string last_stage;
-    std::string last_door;    // 发布出去的
-    std::string new_door;     // 刚看到的
+    std::string last_door; // 发布出去的
+    std::string new_door;  // 刚看到的
     double new_door_time = 0.0;
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;

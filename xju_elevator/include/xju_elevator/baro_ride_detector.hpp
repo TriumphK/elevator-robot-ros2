@@ -20,17 +20,17 @@ public:
     struct Params
     {
         double pa_per_meter = 12.0;
-        double noise = 3.0;            // 单次气压的标准差 Pa
-        double window = 2.0;           // 拟合用多长的数据 s
-        double start_speed = 0.35;     // 速度超过它，而且
-        double start_height = 1.0;     // 离开原来的高度超过它，是起步 m
-        double stop_speed = 0.15;      // 速度低于它持续 stop_time，是停稳
+        double noise = 3.0;        // 单次气压的标准差 Pa
+        double window = 2.0;       // 拟合用多长的数据 s
+        double start_speed = 0.35; // 速度超过它，而且
+        double start_height = 1.0; // 离开原来的高度超过它，是起步 m
+        double stop_speed = 0.15;  // 速度低于它持续 stop_time，是停稳
         double stop_time = 1.0;
-        double min_height = 1.5;       // 高度变化比它小，是误触发 m
+        double min_height = 1.5; // 高度变化比它小，是误触发 m
         double max_ride_time = 180.0;
-        double timeout = 1.0;          // 气压断流超过它就重新开始 s
-        double scale_error = 0.03;     // 气压换算高度的比例误差，气温不同时会差几个百分点
-        double door_error = 0.4;       // 开关门、通风引起的气压变化，折算成高度 m
+        double timeout = 1.0;      // 气压断流超过它就重新开始 s
+        double scale_error = 0.03; // 气压换算高度的比例误差，气温不同时会差几个百分点
+        double door_error = 0.4;   // 开关门、通风引起的气压变化，折算成高度 m
     };
 
     BaroRideDetector() = default;

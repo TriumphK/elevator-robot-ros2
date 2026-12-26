@@ -19,36 +19,36 @@ class RideCoordinator
 public:
     struct Params
     {
-        double yield_time = 1.5;          // 周围没人时，安静这么久就可以走 s
-        double person_delay = 4.0;        // 有人但是站着不动，等这么久再走 s
-        double door_open_time = 0.5;      // 门开了多久才算开 s
-        double door_closed_time = 1.0;    // 门关了多久才算关 s
-        double ask_open_time = 6.0;       // 到站后门多久没开就请人按开门 s
-        double look_time = 2.0;           // 到了候梯点，停多久以后开始看门 s
-        double settle_time = 1.0;         // 停稳以后等楼层判断的时间 s
-        double prompt_period = 8.0;       // 同一句提示隔多久重复 s
-        double prompt_gap = 2.5;          // 不同的提示之间至少隔多久 s
-        double call_timeout = 900.0;      // 一直等不到电梯，多久以后放弃 s
-        double ride_timeout = 300.0;      // 在轿厢里一直不走，多久以后放弃 s
-        double help_timeout = 600.0;      // 求助以后多久没有恢复就放弃 s
-        int max_retries = 3;              // 进梯、出梯、去候梯点，各允许失败几次
-        int max_pauses = 5;               // 求助几次以后放弃
+        double yield_time = 1.5;       // 周围没人时，安静这么久就可以走 s
+        double person_delay = 4.0;     // 有人但是站着不动，等这么久再走 s
+        double door_open_time = 0.5;   // 门开了多久才算开 s
+        double door_closed_time = 1.0; // 门关了多久才算关 s
+        double ask_open_time = 6.0;    // 到站后门多久没开就请人按开门 s
+        double look_time = 2.0;        // 到了候梯点，停多久以后开始看门 s
+        double settle_time = 1.0;      // 停稳以后等楼层判断的时间 s
+        double prompt_period = 8.0;    // 同一句提示隔多久重复 s
+        double prompt_gap = 2.5;       // 不同的提示之间至少隔多久 s
+        double call_timeout = 900.0;   // 一直等不到电梯，多久以后放弃 s
+        double ride_timeout = 300.0;   // 在轿厢里一直不走，多久以后放弃 s
+        double help_timeout = 600.0;   // 求助以后多久没有恢复就放弃 s
+        int max_retries = 3;           // 进梯、出梯、去候梯点，各允许失败几次
+        int max_pauses = 5;            // 求助几次以后放弃
     };
 
     enum class State
     {
         IDLE,
-        GO_WAITING,     // 去候梯点
-        WAIT_CALL,      // 等电梯来
-        YIELD_ENTER,    // 门开了，让人先出来
+        GO_WAITING,  // 去候梯点
+        WAIT_CALL,   // 等电梯来
+        YIELD_ENTER, // 门开了，让人先出来
         ENTERING,
-        WAIT_FLOOR,     // 在轿厢里，等电梯动
+        WAIT_FLOOR, // 在轿厢里，等电梯动
         RIDING,
-        IDENTIFY,       // 停了，但是不确定是几楼
-        WAIT_DOOR,      // 到了，等门开
-        YIELD_EXIT,     // 门开了，让人先走
+        IDENTIFY,   // 停了，但是不确定是几楼
+        WAIT_DOOR,  // 到了，等门开
+        YIELD_EXIT, // 门开了，让人先走
         EXITING,
-        PAUSED,         // 传感器坏了，停在原地求助
+        PAUSED, // 传感器坏了，停在原地求助
         DONE,
         FAILED
     };
@@ -91,18 +91,18 @@ public:
         double dt = 0.1;
         // 楼层
         int floor = 0;
-        bool floor_known = true;      // 楼层确定，而且地图已经换好
-        bool floor_busy = false;      // 正在换地图，很快就好
-        bool floor_ask = false;       // 自己判断不出来，要问人
+        bool floor_known = true; // 楼层确定，而且地图已经换好
+        bool floor_busy = false; // 正在换地图，很快就好
+        bool floor_ask = false;  // 自己判断不出来，要问人
         // 升降
-        bool can_feel = true;         // IMU 和气压计至少有一个能用
+        bool can_feel = true; // IMU 和气压计至少有一个能用
         bool riding = false;
         // 位置
-        bool in_cabin = false;        // 整个机器人都在轿厢里
-        bool out_of_door = false;     // 已经完全出了电梯门
-        bool facing_door = true;      // 在轿厢里时车头朝着门
+        bool in_cabin = false;    // 整个机器人都在轿厢里
+        bool out_of_door = false; // 已经完全出了电梯门
+        bool facing_door = true;  // 在轿厢里时车头朝着门
         // 看
-        bool can_move = true;         // 测距传感器和里程计能用
+        bool can_move = true; // 测距传感器和里程计能用
         DoorState door = DoorState::UNKNOWN;
         bool people_present = false;
         bool people_moving = false;
@@ -147,9 +147,9 @@ public:
 
     static const char* get_state_name(State state)
     {
-        static const char* names[] = {"IDLE",      "GO_WAITING", "WAIT_CALL",  "YIELD_ENTER", "ENTERING",
-                                      "WAIT_FLOOR", "RIDING",     "IDENTIFY",   "WAIT_DOOR",   "YIELD_EXIT",
-                                      "EXITING",    "PAUSED",     "DONE",       "FAILED"};
+        static const char* names[] = {"IDLE",       "GO_WAITING", "WAIT_CALL", "YIELD_ENTER", "ENTERING",
+                                      "WAIT_FLOOR", "RIDING",     "IDENTIFY",  "WAIT_DOOR",   "YIELD_EXIT",
+                                      "EXITING",    "PAUSED",     "DONE",      "FAILED"};
         return names[static_cast<int>(state)];
     }
 
@@ -204,10 +204,11 @@ public:
                 if (in.move_result == MoveResult::SUCCEEDED)
                 {
                     waiting_retries = 0;
-                    door = DoorState::UNKNOWN;    // 路上看到的不算
+                    door = DoorState::UNKNOWN; // 路上看到的不算
                     enter(State::WAIT_CALL);
                 }
-                else if (in.move_result == MoveResult::FAILED && retry(waiting_retries, "cannot reach the waiting pose"))
+                else if (in.move_result == MoveResult::FAILED &&
+                         retry(waiting_retries, "cannot reach the waiting pose"))
                 {
                     out.move = Move::TO_WAITING;
                 }
@@ -233,7 +234,7 @@ public:
             case State::YIELD_ENTER:
                 if (door == DoorState::CLOSED)
                 {
-                    enter(State::WAIT_CALL);    // 没赶上，重新请人按
+                    enter(State::WAIT_CALL); // 没赶上，重新请人按
                 }
                 else if (yield(in, out, in.enter_clear, Prompt::CABIN_FULL))
                 {
@@ -307,7 +308,7 @@ public:
                 }
                 else if (door != DoorState::OPEN && state_time > params.ask_open_time)
                 {
-                    say(out, Prompt::OPEN_DOOR);    // 门开了才看得到标签和外面的样子
+                    say(out, Prompt::OPEN_DOOR); // 门开了才看得到标签和外面的样子
                 }
                 break;
 
@@ -315,7 +316,7 @@ public:
                 face_door(in, out);
                 if (in.riding)
                 {
-                    enter(State::RIDING);    // 没来得及出去，电梯又走了
+                    enter(State::RIDING); // 没来得及出去，电梯又走了
                 }
                 else if (!in.floor_known)
                 {
@@ -347,7 +348,7 @@ public:
                 }
                 else if (!in.floor_known || in.floor != target)
                 {
-                    enter(State::WAIT_DOOR);    // 门开着时发现楼层不对
+                    enter(State::WAIT_DOOR); // 门开着时发现楼层不对
                 }
                 else if (yield(in, out, in.exit_clear, Prompt::MAKE_WAY))
                 {
@@ -360,7 +361,7 @@ public:
             case State::EXITING:
                 if (is_leaving(in))
                 {
-                    enter(State::RIDING);    // 还没有出去电梯就走了
+                    enter(State::RIDING); // 还没有出去电梯就走了
                     out.move = Move::CANCEL;
                 }
                 else if (in.move_result == MoveResult::SUCCEEDED ||
@@ -504,7 +505,7 @@ private:
         {
             if (in.can_feel && in.riding)
             {
-                blind = false;    // 传感器恢复了
+                blind = false; // 传感器恢复了
             }
             else if (door == DoorState::OPEN)
             {
@@ -532,7 +533,7 @@ private:
         }
         if (!in.can_feel && settle_time == 0.0 && door != DoorState::OPEN)
         {
-            blind = true;    // 坐到一半升降传感器坏了，改成看门
+            blind = true; // 坐到一半升降传感器坏了，改成看门
             return;
         }
         // 停稳了，等楼层判断和换地图
@@ -605,7 +606,7 @@ private:
     std::string reason;
     Move next_move = Move::NONE;
     double state_time = 0.0;
-    double turn_time = 1.0;    // 这个阶段过了多久可以掉头
+    double turn_time = 1.0; // 这个阶段过了多久可以掉头
     double calm_time = 0.0;
     double settle_time = 0.0;
     double call_time = 0.0;
@@ -614,7 +615,7 @@ private:
     int exit_retries = 0;
     int pauses = 0;
     bool was_leaving = false;
-    bool blind = false;    // 没有升降传感器，靠门判断
+    bool blind = false; // 没有升降传感器，靠门判断
     DoorState seen_door = DoorState::UNKNOWN;
     DoorState door = DoorState::UNKNOWN;
     double door_time = 0.0;

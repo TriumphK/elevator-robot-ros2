@@ -15,14 +15,14 @@ namespace xju_elevator
 // 一趟乘梯的结果
 struct RideResult
 {
-    int direction = 0;          // 1 上行，-1 下行
-    double duration = 0.0;      // s
-    double peak_speed = 0.0;    // m/s
-    double height = 0.0;        // 高度变化 m
+    int direction = 0;       // 1 上行，-1 下行
+    double duration = 0.0;   // s
+    double peak_speed = 0.0; // m/s
+    double height = 0.0;     // 高度变化 m
     double height_std = std::numeric_limits<double>::infinity();
-    double height_imu = std::numeric_limits<double>::quiet_NaN();     // 只用 IMU 算的
-    double height_baro = std::numeric_limits<double>::quiet_NaN();    // 只用气压计算的
-    std::string note;           // 不可信时的原因，空的表示可信
+    double height_imu = std::numeric_limits<double>::quiet_NaN();  // 只用 IMU 算的
+    double height_baro = std::numeric_limits<double>::quiet_NaN(); // 只用气压计算的
+    std::string note;                                              // 不可信时的原因，空的表示可信
 };
 
 enum class RideEvent
@@ -54,47 +54,47 @@ public:
 
     struct Params
     {
-        double calib_time = 2.0;           // 上电以后静止多久用来标定重力 s
-        double min_speed = 0.25;           // 最高速度比它小，是误触发 m/s
-        double min_height = 1.5;           // 高度变化比它小，是误触发 m
-        double max_ride_time = 180.0;      // s
-        double max_dt = 0.2;               // IMU 两帧间隔超过它，算丢数据 s
-        double pa_per_meter = 12.0;        // 每升高 1 m 气压下降多少 Pa
-        double baro_timeout = 1.0;         // s
+        double calib_time = 2.0;      // 上电以后静止多久用来标定重力 s
+        double min_speed = 0.25;      // 最高速度比它小，是误触发 m/s
+        double min_height = 1.5;      // 高度变化比它小，是误触发 m
+        double max_ride_time = 180.0; // s
+        double max_dt = 0.2;          // IMU 两帧间隔超过它，算丢数据 s
+        double pa_per_meter = 12.0;   // 每升高 1 m 气压下降多少 Pa
+        double baro_timeout = 1.0;    // s
 
         // 传感器噪声
-        double acc_noise = 0.08;           // 单帧加速度的标准差 m/s^2
-        double baro_noise = 3.0;           // 单次气压的标准差 Pa
-        double bias_walk = 0.0005;         // 加速度零偏随机游走 m/s^2/sqrt(s)
-        double baro_walk = 0.01;           // 气压高度偏置随机游走 m/sqrt(s)
-        double noise_adapt_time = 20.0;    // 静止时在线估计实际噪声的时间常数 s
-        double noise_diff_time = 1.0;      // 用相邻两帧之差估计噪声的时间常数 s
+        double acc_noise = 0.08;        // 单帧加速度的标准差 m/s^2
+        double baro_noise = 3.0;        // 单次气压的标准差 Pa
+        double bias_walk = 0.0005;      // 加速度零偏随机游走 m/s^2/sqrt(s)
+        double baro_walk = 0.01;        // 气压高度偏置随机游走 m/sqrt(s)
+        double noise_adapt_time = 20.0; // 静止时在线估计实际噪声的时间常数 s
+        double noise_diff_time = 1.0;   // 用相邻两帧之差估计噪声的时间常数 s
 
         // 运动模型
-        double jerk_noise = 2.0;           // 变加速模型的加加速度强度
-        double cruise_noise = 0.03;        // 匀速模型的速度扰动强度
-        double still_noise = 0.003;        // 静止模型每帧的速度扰动 m/s
-        double vibration = 0.03;           // 静止、匀速时残余的振动 m/s^2
+        double jerk_noise = 2.0;    // 变加速模型的加加速度强度
+        double cruise_noise = 0.03; // 匀速模型的速度扰动强度
+        double still_noise = 0.003; // 静止模型每帧的速度扰动 m/s
+        double vibration = 0.03;    // 静止、匀速时残余的振动 m/s^2
 
         // 各阶段平均停留多久，用来算模型之间的转移概率 s
         double still_dwell = 30.0;
         double acc_dwell = 1.5;
         double cruise_dwell = 4.0;
-        double acc_to_still = 0.5;         // 变加速结束后直接停下的比例，其余进入匀速
-        double min_prob = 1e-6;            // 模型概率的下限，防止锁死
+        double acc_to_still = 0.5; // 变加速结束后直接停下的比例，其余进入匀速
+        double min_prob = 1e-6;    // 模型概率的下限，防止锁死
 
         // 判定
-        double start_still_prob = 0.1;     // 静止概率低于它，而且
-        double start_speed = 0.15;         // 速度超过它，是起步 m/s
-        double quiet_acc_prob = 0.1;       // 变加速概率低于它，是没有在加减速
-        double stop_speed = 0.15;          // 停稳的速度门限 m/s
-        double stop_speed_ratio = 0.25;    // 或者低于最高速度的这个比例
-        double quiet_time = 0.5;           // 停稳的条件要持续多久 s
-        double guard_time = 0.15;          // 零速区间离运动段留多少间隔 s
-        double pre_time = 1.0;             // 重新滤波时保留起步前多久的数据 s
-        double baro_gate = 3.0;            // 气压新息的门限，几倍标准差
-        double baro_reject_ratio = 0.3;    // 平时气压被拒的比例超过它就重新对准
-        double disagree_height = 2.0;      // IMU 和气压计的高度差超过它（或 20%），是对不上 m
+        double start_still_prob = 0.1;  // 静止概率低于它，而且
+        double start_speed = 0.15;      // 速度超过它，是起步 m/s
+        double quiet_acc_prob = 0.1;    // 变加速概率低于它，是没有在加减速
+        double stop_speed = 0.15;       // 停稳的速度门限 m/s
+        double stop_speed_ratio = 0.25; // 或者低于最高速度的这个比例
+        double quiet_time = 0.5;        // 停稳的条件要持续多久 s
+        double guard_time = 0.15;       // 零速区间离运动段留多少间隔 s
+        double pre_time = 1.0;          // 重新滤波时保留起步前多久的数据 s
+        double baro_gate = 3.0;         // 气压新息的门限，几倍标准差
+        double baro_reject_ratio = 0.3; // 平时气压被拒的比例超过它就重新对准
+        double disagree_height = 2.0;   // IMU 和气压计的高度差超过它（或 20%），是对不上 m
     };
 
     ImmRideDetector()
@@ -341,7 +341,7 @@ private:
             p[j][V][V] = 1e-4;
             p[j][A][A] = 1e-3;
             p[j][B][B] = 4e-4;
-            p[j][D][D] = 1e4;    // 偏置未知，由第一次气压定下来
+            p[j][D][D] = 1e4; // 偏置未知，由第一次气压定下来
         }
         mu = {0.98, 0.01, 0.01};
         fused = Vec{};
@@ -509,7 +509,7 @@ private:
         {
             if (sample.time >= onset && !sample.armed)
             {
-                return RideEvent::NONE;    // 起步时机器人还没有停好
+                return RideEvent::NONE; // 起步时机器人还没有停好
             }
             if (sample.time >= onset - params.pre_time)
             {
