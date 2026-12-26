@@ -25,7 +25,7 @@ ros2 launch xju_pnc nav2_ackermann_launch.py
 ### 正常现象
 - 需要掉头时会前后倒几把，像停车一样，每把 0.4 到 0.9 m
 - 出发时规划一次，路上只在目标变了或者路径被挡住时才重新规划
-- 到了终点朝向还差得多时，停 5 s 左右，后退 0.4 m，再重新规划着开进去
+- 偶尔到了终点朝向还差得多，就停 5 s 左右，后退 0.7 m，再重新规划着开进去
 
 ### 指令的去向
 `/cmd_vel` 先由 [twist_to_ackermann](../../xju_simu/doc/twist_to_ackermann.md) 换算成前轮转角，再由 [servo_commands](../../xju_simu/doc/servo_commands.md) 分给各个轮子。
