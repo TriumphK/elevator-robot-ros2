@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kinds: ["raw raw raw raw raw", "rgbd rgbd rgbd rgbd rgbd"]
+        kinds: ["rgbd mono mono mono"]
     defaults:
       run:
         shell: bash
