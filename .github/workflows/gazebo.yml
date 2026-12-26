@@ -1,4 +1,4 @@
-# 临时分支用：在 GitHub 的机器上用软件渲染跑 Gazebo，检查电梯场景
+# 临时分支用：在 GitHub 的机器上用软件渲染跑 Gazebo，检查每个 launch
 name: gazebo
 
 on:
@@ -8,7 +8,7 @@ on:
 jobs:
   sim:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 240
     container:
       image: ros:jazzy
       options: --shm-size=4g --cap-add=SYS_PTRACE
@@ -16,17 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: g_gui, run: "gui", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_normal, run: "trip", env: "CASES='up down middle up down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_laser, run: "trip", env: "CASES='laser_blocked laser_lost laser_frozen'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_lidars, run: "trip", env: "CASES='lidars_lost_all lidars_lost lidars_lost_all lidar3d_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_imu, run: "trip", env: "CASES='imu_bias imu_frozen imu_lost imu_lost_riding'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_baro, run: "trip", env: "CASES='barometer_lost_riding barometer_drift barometer_lost barometer_drift'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_blind, run: "trip", env: "CASES='imu_barometer_camera_lost imu_barometer_lost imu_barometer_lost_riding'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_camera, run: "trip", env: "CASES='camera_frozen camera_lost up down' DDS=cyclone", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_ask, run: "ask", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_ranging, run: "trip", env: "CASES='ranging_lost_cabin ranging_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_odom, run: "trip", env: "CASES='odom_frozen odom_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: r_sensors, run: "sensors worlds gui", env: "A=1"}
+          - {name: r_nav, run: "nav lattice", env: "A=1"}
+          - {name: r_big, run: "apartment bigscene", env: "A=1"}
+          - {name: r_ack, run: "ackermann", env: "A=1"}
+          - {name: r_tri, run: "tricycle", env: "A=1"}
+          - {name: r_traffic, run: "traffic zone", env: "A=1"}
+          - {name: r_maps, run: "mapping carto explore", env: "A=1"}
+          - {name: r_3d, run: "loc3d big3d", env: "A=1"}
+          - {name: r_vis, run: "rtabmap dock percep", env: "A=1"}
+          - {name: r_misc, run: "misc rate", env: "A=1"}
     defaults:
       run:
         shell: bash
@@ -40,10 +39,15 @@ jobs:
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
           rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
-          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-numpy gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
         run: |
           source /opt/ros/jazzy/setup.bash
-          colcon build --packages-up-to ${{ matrix.pkgs }} --cmake-args -DCMAKE_BUILD_TYPE=Release
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
       - name: run
-        run: ${{ matrix.env }} bash src/elevator-robot-ros2/ci/elev.sh ${{ matrix.run }}
+        run: env ${{ matrix.env }} bash src/elevator-robot-ros2/ci/run_all.sh ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.name }}
+          path: out
