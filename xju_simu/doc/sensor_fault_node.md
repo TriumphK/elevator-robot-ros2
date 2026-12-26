@@ -1,0 +1,45 @@
+## sensor_fault_node
+传感器故障注入。仿真的原始数据在 `/sim/` 下面，经过这个节点再发给机器人，平时照样转发，需要时让某个传感器坏掉。
+
+### 运行
+[elevator_world_launch.py](elevator_world_launch.md) 已经启动它。单独运行：
+
+```bash
+ros2 run xju_simu sensor_fault_node --ros-args -p use_sim_time:=true
+```
+
+### 让传感器出故障
+
+```bash
+# 二维激光断流
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: laser, mode: drop}"
+# 气压计每秒漂 5 Pa
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: barometer, mode: drift, value: 5.0}"
+# 全部恢复
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: none}"
+```
+
+`sensor`：`laser`、`lidar3d`、`camera`、`imu`、`barometer`、`odom`、`ultrasonic`，`all` 表示全部。可以同时让几个传感器坏掉。
+
+| `mode` | 效果 |
+| --- | --- |
+| `none` | 恢复正常 |
+| `drop` | 不再有数据。里程计的 TF 也跟着断 |
+| `freeze` | 一直重复最后一帧，时间戳照常更新，驱动卡死时就是这样 |
+| `block` | 被挡住：激光全是 0.05 m，点云是空的，图像全黑 |
+| `bias` | 读数加上 `value`：激光、超声波是距离，IMU 是竖直方向的加速度，气压计是气压，里程计是线速度 |
+| `drift` | 读数每秒加 `value`，越来越大 |
+| `noise` | 加上标准差为 `value` 的噪声 |
+
+`camera` 同时影响彩色图和深度图，`bias`、`drift`、`noise` 对它没有作用。
+
+### 参数
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `odom_frame` | `odom` | 里程计坐标系，发布 TF 用 |
+| `base_frame` | `base_link` | 车体坐标系 |
+| `depth_noise` | 0.003 | 深度图的噪声，按距离的比例。Gazebo 的深度图没有噪声，停着时一直一模一样，会被当成卡死 |
+
+### 话题
+对应关系见 [elevator_world_launch.py](elevator_world_launch.md#话题)。相机和超声波没有人订阅时不转发，Gazebo 也就不渲染，仿真能快一些。

@@ -1,0 +1,223 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <deque>
+#include <vector>
+
+#include "xju_elevator/imm_ride_detector.hpp"
+
+namespace xju_elevator
+{
+/*
+    只用气压计判断电梯的升降，IMU 坏了时用
+    ---取最近 window 秒的高度做直线拟合，斜率就是升降速度
+    ---比 IMU 慢 2 到 3 s，但是不怕小车自己在动
+*/
+class BaroRideDetector
+{
+public:
+    struct Params
+    {
+        double pa_per_meter = 12.0;
+        double noise = 3.0;        // 单次气压的标准差 Pa
+        double window = 2.0;       // 拟合用多长的数据 s
+        double start_speed = 0.35; // 速度超过它，而且
+        double start_height = 1.0; // 离开原来的高度超过它，是起步 m
+        double stop_speed = 0.15;  // 速度低于它持续 stop_time，是停稳
+        double stop_time = 1.0;
+        double min_height = 1.5; // 高度变化比它小，是误触发 m
+        double max_ride_time = 180.0;
+        double timeout = 1.0;      // 气压断流超过它就重新开始 s
+        double scale_error = 0.03; // 气压换算高度的比例误差，气温不同时会差几个百分点
+        double door_error = 0.4;   // 开关门、通风引起的气压变化，折算成高度 m
+    };
+
+    BaroRideDetector() = default;
+
+    explicit BaroRideDetector(const Params& params): params(params)
+    {
+    }
+
+    bool is_riding() const
+    {
+        return riding;
+    }
+
+    double get_velocity() const
+    {
+        return speed;
+    }
+
+    int get_direction() const
+    {
+        return direction;
+    }
+
+    const RideResult& get_result() const
+    {
+        return result;
+    }
+
+    // 把现在的高度当作新的起点
+    void reset()
+    {
+        samples.clear();
+        riding = false;
+        speed = 0.0;
+    }
+
+    RideEvent update(double time, double pressure)
+    {
+        if (!samples.empty() && time - samples.back().time > params.timeout)
+        {
+            const bool was_riding = riding;
+            reset();
+            if (was_riding)
+            {
+                result = RideResult();
+                result.direction = direction;
+                result.note = "baro_gap";
+                samples.push_back({time, -pressure / params.pa_per_meter});
+                return RideEvent::REJECTED;
+            }
+        }
+        samples.push_back({time, -pressure / params.pa_per_meter});
+        while (samples.front().time < time - 10.0)
+        {
+            samples.pop_front();
+        }
+        if (time - samples.front().time < params.window)
+        {
+            return RideEvent::NONE;
+        }
+        speed = fit_speed(time);
+        return riding ? update_ride(time) : try_start(time);
+    }
+
+private:
+    struct Sample
+    {
+        double time;
+        double height;
+    };
+
+    // 最近 window 秒的高度变化速度
+    double fit_speed(double time) const
+    {
+        double n = 0.0;
+        double sum_t = 0.0;
+        double sum_h = 0.0;
+        for (auto it = samples.rbegin(); it != samples.rend() && it->time >= time - params.window; ++it)
+        {
+            n += 1.0;
+            sum_t += it->time;
+            sum_h += it->height;
+        }
+        double sum_tt = 0.0;
+        double sum_th = 0.0;
+        for (auto it = samples.rbegin(); it != samples.rend() && it->time >= time - params.window; ++it)
+        {
+            sum_tt += (it->time - sum_t / n) * (it->time - sum_t / n);
+            sum_th += (it->time - sum_t / n) * (it->height - sum_h / n);
+        }
+        return n > 4.0 && sum_tt > 0.0 ? sum_th / sum_tt : 0.0;
+    }
+
+    // [from, to] 时间内的高度中位数
+    bool get_median(double from, double to, double& height, size_t& count) const
+    {
+        std::vector<double> values;
+        for (const auto& sample : samples)
+        {
+            if (sample.time >= from && sample.time <= to)
+            {
+                values.push_back(sample.height);
+            }
+        }
+        count = values.size();
+        if (values.empty())
+        {
+            return false;
+        }
+        std::nth_element(values.begin(), values.begin() + count / 2, values.end());
+        height = values[count / 2];
+        return true;
+    }
+
+    RideEvent try_start(double time)
+    {
+        // 3 s 以前的高度作为起点，这时候电梯还没有动
+        double reference = 0.0;
+        double current = 0.0;
+        size_t count = 0;
+        if (!get_median(time - 8.0, time - 3.0, reference, count) || count < 10 ||
+            !get_median(time - 0.6, time, current, count))
+        {
+            return RideEvent::NONE;
+        }
+        if (std::fabs(speed) < params.start_speed || std::fabs(current - reference) < params.start_height ||
+            speed * (current - reference) < 0.0)
+        {
+            return RideEvent::NONE;
+        }
+        riding = true;
+        direction = speed > 0.0 ? 1 : -1;
+        start_time = time;
+        start_height = reference;
+        peak_speed = std::fabs(speed);
+        quiet_since = -1.0;
+        return RideEvent::STARTED;
+    }
+
+    RideEvent update_ride(double time)
+    {
+        peak_speed = std::max(peak_speed, std::fabs(speed));
+        if (std::fabs(speed) >= params.stop_speed)
+        {
+            quiet_since = -1.0;
+        }
+        else if (quiet_since < 0.0)
+        {
+            quiet_since = time;
+        }
+        const bool timeout = time - start_time > params.max_ride_time;
+        if (!timeout && (quiet_since < 0.0 || time - quiet_since < params.stop_time))
+        {
+            return RideEvent::NONE;
+        }
+
+        double height = 0.0;
+        size_t count = 0;
+        get_median(time - 1.5, time, height, count);
+        result = RideResult();
+        result.height = result.height_baro = height - start_height;
+        result.direction = result.height >= 0.0 ? 1 : -1;
+        result.duration = time - start_time;
+        result.peak_speed = peak_speed;
+        const double noise = 1.25 * params.noise / params.pa_per_meter / std::sqrt(std::max<double>(count, 1.0));
+        result.height_std = std::hypot(std::hypot(noise, params.door_error), params.scale_error * result.height);
+        riding = false;
+        if (timeout)
+        {
+            result.note = "timeout";
+        }
+        else if (std::fabs(result.height) < params.min_height)
+        {
+            result.note = "too_short";
+        }
+        return result.note.empty() ? RideEvent::FINISHED : RideEvent::REJECTED;
+    }
+
+    Params params;
+    std::deque<Sample> samples;
+    RideResult result;
+    bool riding = false;
+    int direction = 0;
+    double speed = 0.0;
+    double peak_speed = 0.0;
+    double start_time = 0.0;
+    double start_height = 0.0;
+    double quiet_since = -1.0;
+};
+} // namespace xju_elevator

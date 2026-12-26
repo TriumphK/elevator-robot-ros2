@@ -1,0 +1,5 @@
+# 直接告诉机器人现在是几楼：人回答的，或者电梯的接口给的
+string floor        # 楼层名，和配置里的一致
+---
+bool success
+string message

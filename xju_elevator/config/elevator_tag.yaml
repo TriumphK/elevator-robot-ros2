@@ -1,0 +1,18 @@
+# 电梯场景里的 AprilTag，36h11，边长 32 cm（黑框外沿）
+# 0 号在轿厢后壁，1、2、3 号在各层正对电梯门的地方
+/**:
+  ros__parameters:
+    image_transport: raw
+    family: 36h11
+    size: 0.32
+    max_hamming: 0
+    detector:
+      threads: 2
+      decimate: 1.0        # 图像只有 480 x 270，不降采样
+      refine: true
+      sharpening: 0.25
+    pose_estimation_method: "pnp"
+    tag:
+      ids: [0, 1, 2, 3]
+      frames: ["cabin_tag", "floor_tag_1", "floor_tag_2", "floor_tag_3"]
+      sizes: [0.32, 0.32, 0.32, 0.32]

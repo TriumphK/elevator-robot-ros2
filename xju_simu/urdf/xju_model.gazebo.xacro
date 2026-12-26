@@ -3,6 +3,10 @@
 <robot name="xju_gazebo" xmlns:xacro="http://ros.org/wiki/xacro">
   <xacro:arg name="laser_visual" default="false"/>
   <xacro:arg name="imu_visual" default="false"/>
+  <xacro:arg name="camera_rate" default="10"/>
+  <xacro:arg name="camera_width" default="1280"/>
+  <xacro:arg name="camera_height" default="720"/>
+  <xacro:arg name="camera_noise" default="0"/>
 
   <!-- 差速驱动。里程计话题改名为 wheel_odom，避免和下面的真值里程计冲突 -->
   <gazebo>
@@ -30,27 +34,37 @@
   </gazebo>
 
   <xacro:imu_sensor visualize="$(arg imu_visual)"/>
+  <!-- 只有带 air-pressure 插件的场景（elevator.sdf）才有数据 -->
+  <xacro:barometer_sensor/>
   <xacro:laser_sensor samples="1387" half_angle="1.937315" range_min="0.1" visualize="$(arg laser_visual)"/>
   <xacro:vlp16_sensor/>
 
+  <xacro:property name="noise" value="$(arg camera_noise)"/>
   <!-- 深度相机，话题 camera_front/image、depth_image、points、camera_info -->
   <gazebo reference="camera_front_base">
     <sensor name="camera_front" type="rgbd_camera">
       <topic>camera_front</topic>
       <gz_frame_id>camera_front_base</gz_frame_id>
       <always_on>1</always_on>
-      <update_rate>10</update_rate>
+      <update_rate>$(arg camera_rate)</update_rate>
       <camera>
         <horizontal_fov>1.2386</horizontal_fov>
         <image>
-          <width>1280</width>
-          <height>720</height>
+          <width>$(arg camera_width)</width>
+          <height>$(arg camera_height)</height>
           <format>R8G8B8</format>
         </image>
         <clip>
           <near>0.1</near>
           <far>5</far>
         </clip>
+        <xacro:if value="${float(noise) > 0}">
+          <noise>
+            <type>gaussian</type>
+            <mean>0</mean>
+            <stddev>${noise}</stddev>
+          </noise>
+        </xacro:if>
         <optical_frame_id>camera_front_link</optical_frame_id>
       </camera>
     </sensor>

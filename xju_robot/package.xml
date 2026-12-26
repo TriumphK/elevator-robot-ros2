@@ -13,7 +13,9 @@
   <exec_depend>coverage_path_planner</exec_depend>
   <exec_depend>video_recorder</exec_depend>
   <exec_depend>xju_costmap_plugins</exec_depend>
+  <exec_depend>xju_elevator</exec_depend>
   <exec_depend>xju_explore</exec_depend>
+  <exec_depend>xju_gz_plugins</exec_depend>
   <exec_depend>xju_interfaces</exec_depend>
   <exec_depend>xju_perception</exec_depend>
   <exec_depend>xju_pnc</exec_depend>

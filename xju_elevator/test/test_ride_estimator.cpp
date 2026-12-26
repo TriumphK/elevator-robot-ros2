@@ -1,0 +1,331 @@
+#include <gtest/gtest.h>
+#include "ride_simulator.hpp"
+
+using namespace xju_elevator;
+
+namespace
+{
+const int RIDING = static_cast<int>(RideEstimator::State::RIDING);
+
+void expect_ride(const RideSimulator& s, unsigned int count, double height, double tolerance)
+{
+    EXPECT_EQ(s.estimator.get_ride_count(), count);
+    EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+    EXPECT_EQ(s.estimator.get_result().note, "");
+    EXPECT_NEAR(s.estimator.get_result().height, height, tolerance);
+}
+} // namespace
+
+// 两个传感器都正常，连续坐三趟
+TEST(RideEstimator, BothSensors)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    EXPECT_EQ(s.estimator.get_source(), "imu+barometer");
+    s.ride(8.1);
+    s.wait(10.0);
+    expect_ride(s, 1, 8.1, 0.3);
+    s.ride(-3.6);
+    s.wait(10.0);
+    expect_ride(s, 2, -3.6, 0.3);
+    s.ride(-4.5);
+    s.wait(10.0);
+    expect_ride(s, 3, -4.5, 0.3);
+}
+
+// 停稳后 1.5 s 以内就要知道停了
+TEST(RideEstimator, Latency)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    s.ride(4.5);
+    s.wait(1.5);
+    expect_ride(s, 1, 4.5, 0.3);
+}
+
+TEST(RideEstimator, OnlyImu)
+{
+    RideSimulator s;
+    s.fail_baro();
+    s.wait(12.0);
+    EXPECT_EQ(s.estimator.get_source(), "imu");
+    s.ride(8.1);
+    s.wait(10.0);
+    expect_ride(s, 1, 8.1, 0.6);
+}
+
+TEST(RideEstimator, OnlyBarometer)
+{
+    RideSimulator s;
+    s.fail_imu();
+    s.wait(12.0);
+    EXPECT_EQ(s.estimator.get_source(), "barometer");
+    s.ride(3.6);
+    s.wait(4.0);
+    expect_ride(s, 1, 3.6, 0.5);
+    s.wait(6.0);
+    s.ride(-8.1);
+    s.wait(10.0);
+    expect_ride(s, 2, -8.1, 0.5);
+}
+
+// 坐到一半 IMU 坏了，不管坏在加速、匀速还是减速段，气压计都要接上
+TEST(RideEstimator, ImuFailsDuringRide)
+{
+    for (double when = 0.3; when < 9.0; when += 0.7)
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        const double start = s.time;
+        s.on_step = [&s, start, when](double t)
+        {
+            if (s.imu_alive && t > start + when)
+            {
+                s.fail_imu();
+            }
+        };
+        s.ride(8.1);
+        s.wait(10.0);
+        SCOPED_TRACE(when);
+        expect_ride(s, 1, 8.1, 0.6);
+    }
+}
+
+TEST(RideEstimator, BarometerFailsDuringRide)
+{
+    for (double when = 0.3; when < 9.0; when += 0.7)
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        const double start = s.time;
+        s.on_step = [&s, start, when](double t)
+        {
+            if (s.baro_alive && t > start + when)
+            {
+                s.fail_baro();
+            }
+        };
+        s.ride(-8.1);
+        s.wait(10.0);
+        SCOPED_TRACE(when);
+        expect_ride(s, 1, -8.1, 0.6);
+    }
+}
+
+// 都坏了：判断不了；坐到一半坏的，要报告这一趟不可信
+TEST(RideEstimator, BothFail)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    const double start = s.time;
+    s.on_step = [&s, start](double t)
+    {
+        if (s.imu_alive && t > start + 3.0)
+        {
+            s.fail_imu();
+            s.fail_baro();
+        }
+    };
+    s.ride(8.1);
+    s.wait(5.0);
+    EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::UNKNOWN);
+    EXPECT_EQ(s.estimator.get_source(), "none");
+    EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+    EXPECT_NE(s.estimator.get_result().note, "");
+}
+
+// 车还在轿厢里转身，电梯就走了：IMU 不算数，由气压计补上
+// IMU 先坏，过一会儿气压计也坏了，不管什么时候坏，这一趟都不能漏掉
+TEST(RideEstimator, FailOneAfterAnother)
+{
+    for (double when = 1.0; when < 6.0; when += 0.5)
+    {
+        for (const double gap : {0.0, 0.3, 1.0})
+        {
+            RideSimulator s;
+            s.wait(12.0);
+            const double start = s.time;
+            s.on_step = [&s, start, when, gap](double t)
+            {
+                if (s.imu_alive && t > start + when)
+                {
+                    s.fail_imu();
+                }
+                if (s.baro_alive && t > start + when + gap)
+                {
+                    s.fail_baro();
+                }
+            };
+            s.ride(-8.1);
+            s.wait(10.0);
+            SCOPED_TRACE(when);
+            EXPECT_EQ(s.estimator.get_ride_count(), 1U) << gap;
+            EXPECT_NE(s.estimator.get_result().note, "") << gap;
+            EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::UNKNOWN);
+        }
+    }
+}
+
+// 只是晃了一下 IMU 就坏了，气压没有变，过几秒就知道没有动
+TEST(RideEstimator, FalseStartThenImuFails)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    const double start = s.time;
+    s.on_step = [&s, start](double t)
+    {
+        if (s.imu_alive && t > start + 1.2)
+        {
+            s.fail_imu();
+        }
+    };
+    s.wait(8.0);
+    EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::STILL);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+}
+
+TEST(RideEstimator, RobotMoving)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    s.stationary = false;
+    s.ride(4.5);
+    s.wait(5.0);
+    s.stationary = true;
+    s.wait(5.0);
+    expect_ride(s, 1, 4.5, 0.5);
+}
+
+// 开关门、空调让气压跳了 20 Pa，相当于 1.7 m，电梯没有动
+TEST(RideEstimator, PressureJump)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    s.drift = -20.0;
+    s.wait(10.0);
+    s.drift = 0.0;
+    s.wait(10.0);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+    EXPECT_LT(s.max_state, RIDING);
+}
+
+// 天气变化：半小时变 200 Pa
+TEST(RideEstimator, SlowDrift)
+{
+    RideSimulator s;
+    s.drift_rate = 0.11;
+    s.wait(300.0);
+    EXPECT_LT(s.max_state, RIDING);
+    s.ride(4.5);
+    s.wait(10.0);
+    expect_ride(s, 1, 4.5, 0.5);
+}
+
+// 乘梯时气压计漂移得很厉害，和 IMU 对不上：两个高度都给出来，标记为不可信
+TEST(RideEstimator, Disagree)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    s.drift_rate = 5.0;
+    s.ride(8.1);
+    s.drift_rate = 0.0;
+    s.wait(10.0);
+    EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+    EXPECT_EQ(s.estimator.get_result().note, "baro_disagree");
+    EXPECT_NEAR(s.estimator.get_result().height_imu, 8.1, 0.6);
+    EXPECT_LT(s.estimator.get_result().height_baro, 5.5);
+}
+
+// 电梯停了以后气压计还在漂：不能以为电梯一直在走，也不能在车出门时以为又开动了
+TEST(RideEstimator, KeepDrifting)
+{
+    for (const double rate : {-8.0, -5.0, -2.5, 2.5, 5.0, 8.0})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        s.drift_rate = rate;
+        s.ride(-8.1);
+        s.wait(4.0);
+        SCOPED_TRACE(rate);
+        EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+        EXPECT_NEAR(s.estimator.get_result().height_imu, -8.1, 0.6);
+        s.wait(20.0);
+        s.stationary = false; // 车开出去
+        s.wait(20.0);
+        EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+        EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+        EXPECT_EQ(s.estimator.get_source(), "imu");
+        // 不漂了，过一会儿重新启用
+        s.stationary = true;
+        s.drift_rate = 0.0;
+        s.wait(20.0);
+        EXPECT_EQ(s.estimator.get_source(), "imu+barometer");
+        s.ride(4.5);
+        s.wait(10.0);
+        EXPECT_EQ(s.estimator.get_ride_count(), 2U);
+        EXPECT_NEAR(s.estimator.get_result().height, 4.5, 0.4);
+    }
+}
+
+// 有人在轿厢里跳：加速度很大，但是上下抵消
+TEST(RideEstimator, Jump)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    for (int i = 0; i < 5; ++i)
+    {
+        s.run(0.4, [](double t) { return t < 0.1 ? 3.0 : t < 0.3 ? 0.0 : -3.0; });
+        s.run(0.4, [](double t) { return t < 0.1 ? -3.0 : t < 0.3 ? 0.0 : 3.0; });
+        s.velocity = 0.0;
+        s.height = 0.0;
+        s.wait(1.0);
+    }
+    s.wait(5.0);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+}
+
+// 没有在轿厢里就不算乘梯，比如坐在货车上过坎
+TEST(RideEstimator, OutsideCabin)
+{
+    RideSimulator s;
+    s.in_cabin = false;
+    s.wait(12.0);
+    s.ride(4.5);
+    s.wait(10.0);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+}
+
+// 不同的速度、加速度、层数、噪声，各种传感器组合，统计能不能判断出正确的楼层
+TEST(RideEstimator, RandomRides)
+{
+    const double heights[] = {0.0, 4.5, 8.1, 11.7, 15.3};
+    int wrong[3] = {0, 0, 0};
+    std::mt19937 random(7);
+    std::uniform_real_distribution<double> uniform(0.0, 1.0);
+    for (int i = 0; i < 300; ++i)
+    {
+        RideSimulator s(100 + i);
+        s.imu_bias = 0.2 * (uniform(random) - 0.5);
+        const int mode = i % 3;
+        if (mode == 1)
+        {
+            s.fail_baro();
+        }
+        if (mode == 2)
+        {
+            s.fail_imu();
+        }
+        const int from = static_cast<int>(uniform(random) * 5.0);
+        const int to = (from + 1 + static_cast<int>(uniform(random) * 4.0)) % 5;
+        s.wait(12.0 + 5.0 * uniform(random));
+        const double speed = 0.6 + 1.9 * uniform(random);
+        s.ride(heights[to] - heights[from], speed, 0.4 + 0.8 * uniform(random));
+        s.wait(10.0);
+        const bool good = s.estimator.get_ride_count() == 1 && s.estimator.get_result().note.empty() &&
+                          std::fabs(s.estimator.get_result().height - (heights[to] - heights[from])) < 1.2;
+        wrong[mode] += good ? 0 : 1;
+    }
+    EXPECT_EQ(wrong[0], 0) << "imu + barometer";
+    EXPECT_LE(wrong[1], 1) << "imu";
+    EXPECT_LE(wrong[2], 1) << "barometer";
+}

@@ -1,0 +1,110 @@
+# 电梯场景的 Gazebo 与 ROS 2 话题对应关系
+# 传感器的原始数据都放在 sim/ 下面，经过 sensor_fault_node 再发给机器人，这样可以模拟传感器故障
+- ros_topic_name: "clock"
+  gz_topic_name: "clock"
+  ros_type_name: "rosgraph_msgs/msg/Clock"
+  gz_type_name: "gz.msgs.Clock"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "cmd_vel"
+  gz_topic_name: "cmd_vel"
+  ros_type_name: "geometry_msgs/msg/Twist"
+  gz_type_name: "gz.msgs.Twist"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "joint_states"
+  gz_topic_name: "joint_states"
+  ros_type_name: "sensor_msgs/msg/JointState"
+  gz_type_name: "gz.msgs.Model"
+  direction: GZ_TO_ROS
+
+# 轮式里程计，机器人用这个
+- ros_topic_name: "sim/wheel_odom"
+  gz_topic_name: "wheel_odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+# 真实位置，只给仿真里的调度员、乘客和测试脚本用
+- ros_topic_name: "sim/odom"
+  gz_topic_name: "odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "sim/imu"
+  gz_topic_name: "imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "sim/air_pressure"
+  gz_topic_name: "air_pressure"
+  ros_type_name: "sensor_msgs/msg/FluidPressure"
+  gz_type_name: "gz.msgs.FluidPressure"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "sim/scan"
+  gz_topic_name: "scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "sim/vlp_points"
+  gz_topic_name: "vlp_points/points"
+  ros_type_name: "sensor_msgs/msg/PointCloud2"
+  gz_type_name: "gz.msgs.PointCloudPacked"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "sim/ultra_left_front"
+  gz_topic_name: "ultra_left_front"
+  ros_type_name: "sensor_msgs/msg/Range"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "sim/ultra_left_back"
+  gz_topic_name: "ultra_left_back"
+  ros_type_name: "sensor_msgs/msg/Range"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "sim/ultra_right_back"
+  gz_topic_name: "ultra_right_back"
+  ros_type_name: "sensor_msgs/msg/Range"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+  lazy: true
+
+- ros_topic_name: "sim/ultra_right_front"
+  gz_topic_name: "ultra_right_front"
+  ros_type_name: "sensor_msgs/msg/Range"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+  lazy: true
+
+# 电梯：按楼层、按开门、按关门，以及状态
+- ros_topic_name: "elevator_sim/press"
+  gz_topic_name: "elevator_sim/press"
+  ros_type_name: "std_msgs/msg/Int32"
+  gz_type_name: "gz.msgs.Int32"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "elevator_sim/open_door"
+  gz_topic_name: "elevator_sim/open_door"
+  ros_type_name: "std_msgs/msg/Empty"
+  gz_type_name: "gz.msgs.Empty"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "elevator_sim/close_door"
+  gz_topic_name: "elevator_sim/close_door"
+  ros_type_name: "std_msgs/msg/Empty"
+  gz_type_name: "gz.msgs.Empty"
+  direction: ROS_TO_GZ
+
+- ros_topic_name: "elevator_sim/state"
+  gz_topic_name: "elevator_sim/state"
+  ros_type_name: "ros_gz_interfaces/msg/Float32Array"
+  gz_type_name: "gz.msgs.Float_V"
+  direction: GZ_TO_ROS

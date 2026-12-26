@@ -1,0 +1,10 @@
+# 去某一层的某个位置，不在同一层就乘电梯
+string floor                  # 楼层名，和配置里的一致
+bool use_pose                 # false 时到了那一层、出了电梯就结束
+XjuPose pose                 # 那一层地图里的位置，朝向单位 rad
+---
+bool success
+string message
+---
+string stage                  # 现在在做什么，见 elevator_coordinator_node 的说明
+string floor                  # 现在在几楼
