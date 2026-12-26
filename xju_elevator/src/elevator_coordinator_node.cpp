@@ -569,10 +569,16 @@ private:
         }
         // Nav2 换目标时，偶尔会把上一个目标的“到了”当成这一个的，所以看一下是不是真的到了，不是就再发一次
         Pose2D base;
-        if (get_pose(base_frame, base) && std::hypot(base.x - move_goal.x, base.y - move_goal.y) > 0.6)
+        if (!get_pose(base_frame, base))
         {
-            RCLCPP_WARN(this->get_logger(), "Navigation says it arrived, but it is %.2f m away.",
-                        std::hypot(base.x - move_goal.x, base.y - move_goal.y));
+            return RideCoordinator::MoveResult::SUCCEEDED;
+        }
+        const double distance = std::hypot(base.x - move_goal.x, base.y - move_goal.y);
+        const double turn = std::fabs(normalize_angle(base.yaw - move_goal.yaw));
+        if (distance > 0.6 || turn > 0.6)
+        {
+            RCLCPP_WARN(this->get_logger(), "Navigation says it arrived, but it is %.2f m and %.2f rad away.", distance,
+                        turn);
             if (++resends > 3)
             {
                 return RideCoordinator::MoveResult::FAILED;

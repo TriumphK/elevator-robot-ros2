@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: g_near, run: "near", env: "CASES='via_in leaving'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: g_near1, run: "near", env: "CASES='via_in' MERGE='via_in leaving' CAMPOSE='6.97 -7.5 2.3 0.2 1.5708'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: g_near2, run: "near", env: "CASES='arm' SIMARGS='arm:=true' CAMPOSE='3.2 -3.6 2.3 0.3 0.62'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:
       run:
         shell: bash

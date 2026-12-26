@@ -574,6 +574,7 @@ private:
     {
         panel_inside = inside;
         hold_time = 0.0;
+        turn_time = 0.0; // 按完要转回来朝着门，不用等
         enter(State::GO_PANEL);
         out.move = inside ? Move::TO_CABIN_PANEL : Move::TO_HALL_PANEL;
     }

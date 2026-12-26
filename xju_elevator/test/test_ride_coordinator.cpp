@@ -365,19 +365,25 @@ TEST_F(CoordinatorTest, ArmTakesOver)
     EXPECT_EQ(presses, std::vector<Press>{Press::CALL});
 }
 
-// 到站以后门没有开，用机械臂再按一次这一层
+// 到站以后门没有开，用机械臂再按一次这一层，按完马上转过来朝着门
 TEST_F(CoordinatorTest, ArmOpensDoor)
 {
     in.control = Control::ARM;
     enter_cabin();
     in.door = DoorState::CLOSED;
-    run(6.0);
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
     in.riding = true;
     run(8.0);
     in.riding = false;
     in.floor = 2;
-    run(20.0);
+    run_until(State::PRESS);
+    run_until(State::WAIT_DOOR);
     EXPECT_EQ(presses, (std::vector<Press>{Press::CALL, Press::TARGET, Press::TARGET}));
+    EXPECT_EQ(moves.back(), Move::TO_CABIN_PANEL);
+    run(0.5);
+    EXPECT_EQ(moves.back(), Move::TO_CABIN);
+    EXPECT_EQ(options.back(), -1);
     in.door = DoorState::OPEN;
     run_until(State::DONE);
 }
