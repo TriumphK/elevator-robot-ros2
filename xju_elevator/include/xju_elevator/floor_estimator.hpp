@@ -12,8 +12,9 @@ namespace xju_elevator
     综合几种证据判断在哪一层，每一层有一个概率
     ---高度：从出发的楼层升降了多少，由 IMU 和气压计给出
     ---标签：电梯门开着时看到的楼层标签
-    ---激光：从门口看出去的轮廓和每一层地图的吻合程度
-    ---每种证据都留了一点出错的余地，所以一种传感器错了，另外两种能把它纠正过来
+    ---激光：从门口看出去的轮廓和每一层地图的吻合程度。布置一样的楼层，激光分不出来
+    ---电梯：能通信时，电梯自己报告的楼层
+    ---每种证据都留了一点出错的余地，所以有一种错了，另外几种能把它纠正过来
 */
 class FloorEstimator
 {
@@ -26,6 +27,7 @@ public:
         int max_tags = 3;            // 同一次停靠最多算几次标签，避免重复计算同样的证据
         double match_gain = 12.0;    // 激光得分差 0.1，概率大约差 e^1.2 = 3.3 倍
         int max_matches = 3;
+        double elevator_error = 0.02; // 电梯报告错的概率
     };
 
     FloorEstimator() = default;
@@ -135,6 +137,20 @@ public:
         add(likelihood, "laser");
     }
 
+    // 电梯自己报告的楼层。每次停靠只算一次，报告多少遍都是同一个证据
+    void add_elevator(int floor)
+    {
+        if (elevator_used || floor < 0 || floor >= static_cast<int>(heights.size()))
+        {
+            return;
+        }
+        elevator_used = true;
+        const double other = params.elevator_error / std::max<double>(1.0, static_cast<double>(heights.size()) - 1.0);
+        std::vector<double> likelihood(heights.size(), other);
+        likelihood[floor] = 1.0 - params.elevator_error;
+        add(likelihood, "elevator");
+    }
+
     int get_best() const
     {
         return static_cast<int>(std::max_element(logs.begin(), logs.end()) - logs.begin());
@@ -168,11 +184,17 @@ public:
         return match_count >= params.max_matches;
     }
 
-    // 换了一个停靠点，标签和激光可以重新算
+    bool is_elevator_used() const
+    {
+        return elevator_used;
+    }
+
+    // 换了一个停靠点，几种证据可以重新算
     void clear_stop()
     {
         tag_count = 0;
         match_count = 0;
+        elevator_used = false;
     }
 
 private:
@@ -196,5 +218,6 @@ private:
     std::string source = "none";
     int tag_count = 0;
     int match_count = 0;
+    bool elevator_used = false;
 };
 } // namespace xju_elevator

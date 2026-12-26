@@ -21,6 +21,7 @@
 #include "xju_elevator/floor_estimator.hpp"
 #include "xju_elevator/floor_table.hpp"
 #include "xju_elevator/scan_matcher.hpp"
+#include "xju_interfaces/msg/elevator_car.hpp"
 #include "xju_interfaces/msg/floor_state.hpp"
 #include "xju_interfaces/msg/ride_state.hpp"
 #include "xju_interfaces/msg/sensor_health.hpp"
@@ -29,6 +30,7 @@
 using namespace std::chrono_literals;
 using namespace xju_elevator;
 using ClearEntireCostmap = nav2_msgs::srv::ClearEntireCostmap;
+using ElevatorCar = xju_interfaces::msg::ElevatorCar;
 using FloorState = xju_interfaces::msg::FloorState;
 using LoadMap = nav2_msgs::srv::LoadMap;
 using RideState = xju_interfaces::msg::RideState;
@@ -37,9 +39,10 @@ using SetFloor = xju_interfaces::srv::SetFloor;
 
 /*
     楼层管理：判断在哪一层，换地图，保证换图以后定位是对的
-    ---电梯停稳，按高度变化判断楼层；门开了，再用楼层标签和激光核对，几种证据合在一起算概率
+    ---电梯停稳，按高度变化判断楼层；能和电梯通信时，和它报告的楼层互相核对
+       门开了，再用楼层标签和激光核对，几种证据合在一起算概率
     ---概率够高就换地图：map_server 换图，用激光在轿厢里对准位姿，发 initialpose 给 AMCL，清空代价地图
-    ---IMU 和气压计都坏了，就等门开了用标签和激光判断；还判断不出来就问人
+    ---IMU 和气压计都坏了，就用电梯报告的楼层；通信也断了，就等门开了用标签和激光判断
     ---平时一直检查激光和地图吻不吻合，定位跑偏了用激光重新对准
 */
 class FloorManager: public rclcpp::Node
@@ -55,7 +58,7 @@ public:
         camera_frame = this->declare_parameter("camera_frame", "camera_front_link");
         inside_margin = this->declare_parameter("inside_margin", 0.25);
         min_probability = this->declare_parameter("min_probability", 0.95);
-        ask_delay = this->declare_parameter("ask_delay", 5.0);
+        check_duration = this->declare_parameter("check_duration", 5.0);
         min_trip_time = this->declare_parameter("min_trip_time", 4.0);
         load_timeout = this->declare_parameter("load_timeout", 5.0);
         load_retries = this->declare_parameter("load_retries", 3);
@@ -63,6 +66,7 @@ public:
         tag_distance = this->declare_parameter("tag_distance", 5.0);
         use_tag = this->declare_parameter("use_tag", true);
         use_laser = this->declare_parameter("use_laser", true);
+        use_elevator = this->declare_parameter("use_elevator", true);
         lost_score = this->declare_parameter("lost_score", 0.4);
 
         current = find_floor(floors, this->declare_parameter("initial_floor", floors.front().name));
@@ -91,6 +95,8 @@ public:
             "elevator/ride_state", latched, std::bind(&FloorManager::ride_cb, this, std::placeholders::_1));
         door_sub_ = this->create_subscription<std_msgs::msg::String>(
             "elevator/door", latched, std::bind(&FloorManager::door_cb, this, std::placeholders::_1));
+        car_sub_ = this->create_subscription<ElevatorCar>(
+            "elevator/car_state", latched, std::bind(&FloorManager::car_cb, this, std::placeholders::_1));
         health_sub_ = this->create_subscription<SensorHealth>(
             "sensor_health", latched, std::bind(&FloorManager::health_cb, this, std::placeholders::_1));
         scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
@@ -161,6 +167,7 @@ private:
         }
         ride_unfinished = false;
         moved = true;
+        car_moved = false;
         // 升降检测只在机器人进了轿厢以后才会开始，所以不用再看位置
         ride_count = msg->ride_count;
         std::vector<double> changes;
@@ -222,6 +229,57 @@ private:
         {
             estimator.doubt(0.03);
             begin_stop();
+        }
+    }
+
+    void car_cb(const ElevatorCar::ConstSharedPtr msg)
+    {
+        const bool stopped = car.connected && msg->connected && car.moving && !msg->moving;
+        car = *msg;
+        if (stopped)
+        {
+            car_stop_time = get_time();
+            car_moved = true;
+        }
+    }
+
+    // 电梯报告的楼层。要等自己的传感器先给出高度变化，它的结果会把以前的证据都清掉
+    void check_elevator(double time)
+    {
+        if (!use_elevator || !car.connected || car.moving || car.floor < 0 || !in_cabin || riding ||
+            status == FloorState::SWITCHING)
+        {
+            return;
+        }
+        if (car_moved && !can_feel)
+        {
+            // 自己感觉不到升降，全靠电梯说
+            car_moved = false;
+            moved = true;
+            estimator.move({}, 1.0);
+            begin_stop();
+        }
+        else if (car_moved && time - car_stop_time > 6.0)
+        {
+            // 电梯说走过了，自己却一直没有给出结果
+            car_moved = false;
+            if (!moved && car.floor != current)
+            {
+                RCLCPP_WARN(this->get_logger(), "The elevator says it is at %s, but I did not feel it move.",
+                            car.name.c_str());
+                estimator.doubt(0.3); // 光凭电梯说的还不够，要标签或者激光也同意
+                begin_stop();
+            }
+        }
+        if (checking && !estimator.is_elevator_used())
+        {
+            estimator.add_elevator(car.floor);
+            if (car.floor != estimator.get_best())
+            {
+                RCLCPP_WARN(this->get_logger(), "The elevator says it is at %s, but I think it is %s.",
+                            car.name.c_str(), floors[estimator.get_best()].name.c_str());
+            }
+            decide();
         }
     }
 
@@ -312,8 +370,9 @@ private:
             }
             check_localization(time);
         }
+        check_elevator(time);
         check_camera(time);
-        check_ask(time);
+        check_unknown(time);
         publish();
     }
 
@@ -391,17 +450,18 @@ private:
             match_time = time;
             match_floors();
         }
-        if (status == FloorState::OK && time - check_time > ask_delay)
+        if (status == FloorState::OK && time - check_time > check_duration)
         {
             checking = false; // 核对过了，没有矛盾
         }
     }
 
-    // 门开着的时间加起来超过 ask_delay 还判断不出来，就问人。门开一会儿就会关，所以要把几次的时间加在一起
-    void check_ask(double time)
+    // 门开着的时间加起来超过 check_duration 还判断不出来，就说明现有的办法都不行
+    // 门开一会儿就会关，所以要把几次的时间加在一起
+    void check_unknown(double time)
     {
-        const double dt = std::clamp(time - ask_check_time, 0.0, 0.5);
-        ask_check_time = time;
+        const double dt = std::clamp(time - unknown_check_time, 0.0, 0.5);
+        unknown_check_time = time;
         if (status == FloorState::OK)
         {
             uncertain_time = 0.0;
@@ -409,10 +469,10 @@ private:
         else if (status == FloorState::UNCERTAIN && in_cabin && door == "open")
         {
             uncertain_time += dt;
-            if (uncertain_time > ask_delay)
+            if (uncertain_time > check_duration)
             {
-                status = FloorState::ASK_PERSON;
-                RCLCPP_WARN(this->get_logger(), "Cannot tell the floor, ask a person.");
+                status = FloorState::UNKNOWN;
+                RCLCPP_WARN(this->get_logger(), "Cannot tell the floor.");
             }
         }
     }
@@ -502,7 +562,7 @@ private:
                 RCLCPP_WARN(this->get_logger(), "Not sure about the floor, %s, probability %.2f.",
                             floors[best].name.c_str(), estimator.get_probability(best));
             }
-            status = status == FloorState::ASK_PERSON ? status : FloorState::UNCERTAIN;
+            status = status == FloorState::UNKNOWN ? status : FloorState::UNCERTAIN;
             return;
         }
         if (best != current)
@@ -809,7 +869,7 @@ private:
     std::string camera_frame;
     double inside_margin;
     double min_probability;
-    double ask_delay;
+    double check_duration;
     double min_trip_time;
     double load_timeout;
     int load_retries;
@@ -817,6 +877,7 @@ private:
     double tag_distance;
     bool use_tag;
     bool use_laser;
+    bool use_elevator;
     double lost_score;
 
     // 楼层
@@ -829,7 +890,7 @@ private:
     bool checking = false;       // 正在用标签和激光核对楼层
     double check_time = -1.0;    // 核对从什么时候开始，等门开
     double uncertain_time = 0.0; // 不确定在几楼，而且门开着，加起来多久了
-    double ask_check_time = 0.0;
+    double unknown_check_time = 0.0;
     double tag_time = 0.0;
     double match_time = 0.0;
 
@@ -870,8 +931,11 @@ private:
     bool has_ride = false;
     unsigned int ride_count = 0;
     std::string door = "unknown";
-    double door_time = -1e9; // 门的状态上次是什么时候变的
-    double close_time = 0.0; // 门上次是什么时候关上的，或者从什么时候开始看不到
+    double door_time = -1e9;    // 门的状态上次是什么时候变的
+    double close_time = 0.0;    // 门上次是什么时候关上的，或者从什么时候开始看不到
+    ElevatorCar car;            // 电梯自己报告的状态
+    bool car_moved = false;     // 电梯说走过了，还没有处理
+    double car_stop_time = 0.0; // 电梯说什么时候停的
     bool camera_ok = false;
     bool tag_trusted = true;
     double tag_since = 0.0;    // 门关着时，标签从什么时候开始一直看得到
@@ -886,6 +950,7 @@ private:
     rclcpp::Client<ClearEntireCostmap>::SharedPtr clear_local_client_;
     rclcpp::Subscription<RideState>::SharedPtr ride_sub_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr door_sub_;
+    rclcpp::Subscription<ElevatorCar>::SharedPtr car_sub_;
     rclcpp::Subscription<SensorHealth>::SharedPtr health_sub_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;

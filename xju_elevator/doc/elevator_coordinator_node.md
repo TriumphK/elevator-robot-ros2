@@ -1,5 +1,5 @@
 ## elevator_coordinator_node
-乘梯流程，提供动作 `/go_to_floor`：去某一层的某个位置，不在同一层就乘电梯。
+乘梯流程，提供动作 `/go_to_floor`：去某一层的某个位置，不在同一层就乘电梯。叫电梯、选楼层、按住门都由机器人自己做。
 
 ### 运行
 [elevator_launch.py](elevator_launch.md) 已经启动它。单独运行要带上配置：
@@ -12,7 +12,7 @@ ros2 run xju_elevator elevator_coordinator_node --ros-args -p use_sim_time:=true
 ### 动作 `/go_to_floor`
 
 ```bash
-ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3, use_pose: true, pose: {x: 0.0, y: 0.0, yaw: 0.0}}"
+ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F5, use_pose: true, pose: {x: 0.0, y: 0.0, yaw: 0.0}}"
 ```
 
 | 字段 | 说明 |
@@ -21,33 +21,51 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `use_pose` | `false` 时到了那一层、出了电梯就结束 |
 | `pose` | 那一层地图里的位置，朝向单位 rad |
 
-已经在这一层，就直接走过去。在轿厢里发目标也可以，会从“请人按楼层”开始，车头没有朝着门的话先掉头，不然看不到门。取消目标，机器人停在原地。
+已经在这一层，就直接走过去。在轿厢里发目标也可以，会从选楼层开始，车头没有朝着门的话先掉头，不然看不到门。取消目标，机器人停在原地。
 
 ### 流程
 反馈里的 `stage`，也发到 `/elevator/stage`：
 
 | 阶段 | 在做什么 | 什么时候到下一步 |
 | --- | --- | --- |
-| `GO_WAITING` | 去候梯点。它在门的侧面，不挡别人出来 | 到了 |
-| `WAIT_CALL` | 请人叫电梯，每 8 s 说一次 | 门开了 |
-| `YIELD_ENTER` | 让里面的人先出来 | 没有人在动，路也通 |
-| `ENTERING` | 进轿厢，掉头朝着门 | 到了。被挡住就退回候梯点重来 |
-| `WAIT_FLOOR` | 请人按楼层 | 电梯动了 |
+| `GO_WAITING` | 去候梯点。它在门的侧面，不挡别人出来。站着人就换一个 | 到了 |
+| `WAIT_CALL` | 叫电梯，等它来 | 门开了 |
+| `YIELD_ENTER` | 按住门，让里面的人先出来，再看哪里有位置 | 没有人在动，有位置 |
+| `LOOK` | 从候梯点看不全，到门前面看一眼 | 看过了 |
+| `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门 | 到了。位置被占了就换一个，被挡住就退回去重来 |
+| `WAIT_FLOOR` | 选目标楼层，放开门 | 电梯动了 |
 | `RIDING` | 电梯在动 | 停稳了。不是目标楼层就回到 `WAIT_FLOOR`，留在里面 |
-| `IDENTIFY` | 停了，但是不确定是几楼 | 楼层管理判断出来了，或者人告诉它了 |
-| `WAIT_DOOR` | 到了，等门开。6 s 还没开就请人按开门键 | 门开了 |
-| `YIELD_EXIT` | 让人先走 | 没有人在动，路也通 |
+| `IDENTIFY` | 停了，但是不确定是几楼，按住门看标签和激光 | 楼层管理判断出来了 |
+| `WAIT_DOOR` | 到了，等门开 | 门开了 |
+| `YIELD_EXIT` | 按住门，让人先走 | 没有人在动，路也通 |
 | `EXITING` | 出电梯，走到出梯点 | 到了 |
 | `GO_GOAL` | 去目标位置 | 到了，动作结束 |
-| `PAUSED` | 传感器坏到不能走了，停在原地求助 | 恢复了，按当时的情况接着走 |
+
+下面几个阶段遇到了才有：
+
+| 阶段 | 在做什么 |
+| --- | --- |
+| `STEP_OUT` | 停靠时挡着要出去的人，先出来让他；或者进来以后没法选楼层，出来等 |
+| `LET_GO` | 里面满了，或者一直出不去，放电梯走，过一会儿再来 |
+| `GO_PANEL`、`PRESS` | 用机械臂时，走到按钮面板前面，按按钮 |
+| `PAUSED` | 传感器坏到不能走了，停在原地求助。恢复了按当时的情况接着走 |
+
+### 怎么操作电梯
+按 `controls` 的顺序，用第一个现在能用的办法，中途随时会换：
+
+- **`link` 通信**：把要求发到 `/elevator/command`，由 [elevator_link_node](elevator_link_node.md) 转给电梯。在厅外要电梯来这一层并按住门；进了轿厢改成目标楼层，放开门；到了再按住门，出去以后就不用了。一次最多按住 `hold_timeout` 秒
+- **`arm` 机械臂**：走到面板前面，发动作 [/press_button](../../xju_simu/doc/button_arm_node.md)。没有人按住门，所以在门的正前方等，门一开就进去；有人要出来就马上退开。没赶上就再按一次。面板前面有人就等他走开
+- **`person` 请人代按**：用语音请人叫电梯、按楼层、按开门键
+- **都用不了**：还没进去就在外面等；已经选好楼层就接着坐；进去了还没选上，趁门开着出来
 
 ### 人优先
-- 轿厢里和门口，除了墙以外的激光点都当作人。有人在走动就一直等；站着不动的，等 4 s，路通才走
-- 路不通只提示，不硬挤：进不去说“麻烦给我留个位置”，出不来说“麻烦让一下”
-- 说“我要进电梯了”“我要出电梯了”时请人挡一下门
+- 轿厢里和门口，除了墙和门以外的激光点都当作人。有人在走动就一直等；站着不动的，等 4 s，路通才走
+- 路不通只提示，不硬挤
+- 出不去时，等 30 s 就放电梯走，跟着坐一程再回来，最多 5 趟
+- 停在边上，不挡门口；去的位置离别人太近就换一个
 
 ### 对人说的话
-发到 `/elevator/prompt`（`xju_interfaces/ElevatorPrompt`）。`text` 接语音播报或者屏幕，`type` 给程序用。同一句 8 s 重复一次。
+发到 `/elevator/prompt`（`xju_interfaces/ElevatorPrompt`）。`text` 接语音播报或者屏幕，`type` 给程序用。同一句 8 s 重复一次。平时只有礼让和告知的话，比如“您先请”“我要进电梯了，请注意”“您先走，我等下一趟”；`person` 才会请人帮忙按电梯。
 
 ```bash
 ros2 topic echo /elevator/prompt --field text
@@ -59,16 +77,20 @@ ros2 topic echo /elevator/prompt --field text
 | --- | --- | --- |
 | `global_frame` | `map` | 地图坐标系 |
 | `base_frame` | `base_link` | 车体坐标系 |
-| `inside_margin` | 0.25 | 离轿厢壁多远才算在轿厢里 m |
-| `park_pose` | `[-0.15, 0.0, 0.0]` | 在轿厢里停在哪里，电梯坐标系 |
+| `controls` | `[link, arm]` | 操作电梯的办法，排在前面的先用 |
+| `park_spots` | 见配置 | 轿厢里可以停的位置 `[x1, y1, x2, y2, ...]`，电梯坐标系，从前往后找第一个空着的 |
+| `cabin_panel_pose` | `[0.15, -0.32, -1.5708]` | 用机械臂按轿厢里的按钮时停在哪里，电梯坐标系 |
+| `person_margin` | 0.3 | 候梯时离别人至少多远 m |
 | `yield_time` | 1.5 | 周围没有人时，等多久就可以走 s |
 | `person_delay` | 4.0 | 有人但是站着不动，等多久 s |
-| `ask_open_time` | 6.0 | 到站以后门多久没开，就请人按开门键 s |
+| `hold_timeout` | 30.0 | 一次最多按住门多久 s |
+| `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
+| `ask_open_time` | 6.0 | 用机械臂或者请人代按时，到站以后门多久没开就再按一次 s |
 | `prompt_period` | 8.0 | 同一句话隔多久重复 s |
 | `call_timeout` | 900.0 | 一直等不到电梯，多久以后放弃 s |
-| `ride_timeout` | 300.0 | 在轿厢里电梯一直不动，多久以后放弃 s |
+| `ride_timeout` | 300.0 | 在轿厢里电梯一直不动，也出不去，多久以后放弃 s |
 | `help_timeout` | 600.0 | 求助以后多久没有恢复就放弃 s |
-| `max_retries` | 3 | 去候梯点、进电梯、出电梯，各允许失败几次 |
+| `max_retries` | 3 | 去候梯点、进电梯、出电梯、按按钮，各允许失败几次 |
 | `move_timeout` | 90.0 | 进出电梯、去候梯点，每次最多走多久 s |
 | `goal_timeout` | 300.0 | 去目标位置最多走多久 s |
 | `goal_retries` | 3 | 去目标位置允许失败几次 |
@@ -76,6 +98,6 @@ ros2 topic echo /elevator/prompt --field text
 楼层表、电梯尺寸、候梯点的参数见 [config/elevator.yaml](../config/elevator.yaml) 里的注释。
 
 ### 话题
-- 订阅 `/scan`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、TF
-- 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/door`（`open`、`closed`、`unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
-- 用 Nav2 的动作 `/navigate_to_pose` 走路
+- 订阅 `/scan`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
+- 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/command`、`/elevator/door`（激光看到的门：`open`、`closed`、`unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
+- 用 Nav2 的动作 `/navigate_to_pose` 走路，用动作 `/press_button` 按按钮

@@ -1,0 +1,8 @@
+# 用机械臂按电梯的按钮。机器人先停到面板前面，再发这个动作
+
+string button         # 厅外的 up、down，轿厢里的 open、close，或者楼层名
+---
+bool success
+string message
+---
+string stage          # extend 伸出，press 按下，retract 收回

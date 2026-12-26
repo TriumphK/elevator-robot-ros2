@@ -3,7 +3,7 @@
 <package format="3">
   <name>xju_elevator</name>
   <version>0.1.0</version>
-  <description>机器人乘电梯：升降检测、楼层判断和地图切换、人机协同流程、传感器故障时的备用方案</description>
+  <description>机器人自己乘电梯：控制电梯、升降检测、楼层判断和地图切换、避让乘客、传感器故障时的备用方案</description>
   <maintainer email="1327935436@qq.com">zk</maintainer>
   <license>GPL-3.0-only</license>
 
@@ -16,6 +16,7 @@
   <depend>nav2_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>rclcpp_action</depend>
+  <depend>rmf_lift_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
   <depend>tf2</depend>

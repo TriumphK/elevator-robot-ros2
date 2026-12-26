@@ -16,6 +16,8 @@ find_package(rclcpp REQUIRED)
 find_package(ackermann_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(rclcpp_action REQUIRED)
+find_package(rmf_lift_msgs REQUIRED)
 find_package(ros_gz_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
@@ -23,6 +25,7 @@ find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(xju_interfaces REQUIRED)
+find_package(yaml-cpp REQUIRED)
 
 # 里程计转发
 add_executable(xju_bridge_node src/xju_bridge_node.cpp)
@@ -70,8 +73,33 @@ ament_target_dependencies(
   "rclcpp"
   "geometry_msgs"
   "nav_msgs"
+  "rmf_lift_msgs"
   "sensor_msgs"
   "tf2_ros"
+  "xju_interfaces"
+)
+
+# 仿真里电梯的通信接口
+add_executable(elevator_server_node src/elevator_server_node.cpp)
+ament_target_dependencies(
+  elevator_server_node
+  "rclcpp"
+  "rmf_lift_msgs"
+  "ros_gz_interfaces"
+  "std_msgs"
+)
+
+# 仿真里代替机械臂按电梯按钮
+add_executable(button_arm_node src/button_arm_node.cpp)
+ament_target_dependencies(
+  button_arm_node
+  "rclcpp"
+  "geometry_msgs"
+  "nav_msgs"
+  "rclcpp_action"
+  "std_msgs"
+  "tf2"
+  "tf2_geometry_msgs"
   "xju_interfaces"
 )
 
@@ -91,10 +119,12 @@ add_executable(elevator_passenger_node src/elevator_passenger_node.cpp)
 ament_target_dependencies(
   elevator_passenger_node
   "rclcpp"
+  "geometry_msgs"
   "nav_msgs"
   "ros_gz_interfaces"
   "std_msgs"
 )
+target_link_libraries(elevator_passenger_node yaml-cpp::yaml-cpp)
 
 install(TARGETS
   xju_bridge_node
@@ -102,6 +132,8 @@ install(TARGETS
   servo_commands
   teleop_key
   sensor_fault_node
+  elevator_server_node
+  button_arm_node
   elevator_attendant_node
   elevator_passenger_node
   DESTINATION lib/${PROJECT_NAME})

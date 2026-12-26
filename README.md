@@ -1,7 +1,7 @@
 ## elevator-robot-ros2
 会自己乘电梯的移动机器人，ROS 2 仿真和导航工程。
 
-- **乘电梯**：给一个目标楼层和位置，机器人自己去候梯点、请人按电梯、让人先走、进出电梯、换地图，再走到目标位置。激光、相机、IMU、气压计坏了自动换备用的办法，实在走不了就停下求助，见 [xju_elevator](xju_elevator/README.md)
+- **乘电梯**：给一个目标楼层和位置，机器人自己叫电梯、选楼层、进出电梯、换地图，再走到目标位置，不需要人帮忙。操作电梯靠和电梯通信，或者用机械臂按按钮；电梯里有人就让人先走、挑空着的地方停、满了等下一趟。传感器或者通信坏了自动换备用的办法，实在走不了就停下求助，见 [xju_elevator](xju_elevator/README.md)
 - **建图、定位、导航、覆盖清扫、感知**：把 ROS 1 工程 [xju-robot](https://github.com/TriumphK/xju-robot) 的全部功能按 ROS 2 的规范重新写了一遍
 
 代码写法参照 [Learning_ROS2_Foxy_FromZXZ](https://github.com/TriumphK/Learning_ROS2_Foxy_FromZXZ)。每个 launch 和可执行程序都有一份 md 说明，放在各功能包的 `doc/` 目录下。
@@ -61,12 +61,12 @@ ros2 service call /xju_task xju_interfaces/srv/XjuTask "{type: 0, command: 0, pa
 乘电梯，换成下面三条：
 
 ```bash
-# 终端 1：三层楼、电梯、替机器人按按钮的人、乘客
+# 终端 1：五层楼、电梯、乘客
 ros2 launch xju_simu elevator_world_launch.py
 # 终端 2：定位 + 导航 + 乘电梯
 ros2 launch xju_elevator elevator_launch.py
-# 终端 3：去三楼
-ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3}"
+# 终端 3：去五楼
+ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F5}"
 ```
 
 ### 想做什么，运行什么
@@ -87,7 +87,8 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 三轮车导航 | `xju_simu tricycle_launch.py teleop:=false` | `xju_pnc nav2_tricycle_launch.py` | [md](xju_pnc/doc/nav2_tricycle_launch.md) |
 | 动态目标跟踪 | `xju_simu bigscene_launch.py` | `xju_pnc dynamic_objects_launch.py`、`xju_perception perception_launch.py` | [md](xju_perception/doc/perception_launch.md) |
 | 乘电梯 | `xju_simu elevator_world_launch.py` | `xju_elevator elevator_launch.py` | [md](xju_elevator/doc/elevator_launch.md) |
-| 传感器坏了还能不能乘电梯 | 同上 | 同上，加 `ros2 run xju_elevator elevator_trial.py` | [md](xju_elevator/doc/elevator_trial.md) |
+| 用机械臂按电梯 | `xju_simu elevator_world_launch.py arm:=true` | 同上 | [md](xju_simu/doc/button_arm_node.md) |
+| 有人、传感器坏了、通信断了还能不能乘电梯 | `xju_simu elevator_world_launch.py` | 同上，加 `ros2 run xju_elevator elevator_trial.py` | [md](xju_elevator/doc/elevator_trial.md) |
 | 视觉 SLAM | `xju_simu vslam_world_launch.py` | `xju_slam xju_rtabmap_launch.py` | [md](xju_slam/doc/xju_rtabmap_launch.md) |
 
 除了写明 `ros2 run` 的，命令都是 `ros2 launch 包名 文件名`。
@@ -108,7 +109,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 功能包 | 作用 | 原来 |
 | --- | --- | --- |
 | [xju_interfaces](xju_interfaces/README.md) | 消息、服务和动作 | 分散在各个包里 |
-| [xju_elevator](xju_elevator/README.md) | 乘电梯：流程、楼层判断、传感器监视和备用方案 | 无 |
+| [xju_elevator](xju_elevator/README.md) | 乘电梯：和电梯通信、流程、礼让、楼层判断、传感器监视和备用方案 | 无 |
 | [xju_gz_plugins](xju_gz_plugins/README.md) | 能载人载车的电梯，Gazebo 插件 | 无 |
 | [xju_simu](xju_simu/README.md) | 场景、三种车型、遥控 | `simu` |
 | [xju_slam](xju_slam/README.md) | 建图、定位、地图 | `slam` |
@@ -126,10 +127,11 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 - [验证情况](doc/verification.md)
 
 ### 下一步
-乘电梯现在只在仿真里跑通了，真车和真的电梯还没有试过。建议按这个顺序：
+乘电梯现在只在仿真里跑通了，真车、真的电梯和真的机械臂都还没有试过。建议按这个顺序：
 1. 只装 IMU 和气压计，让人推着或者抱着坐几趟，看升降和楼层判断得准不准，[做法](xju_elevator/doc/elevator_launch.md#换成自己的楼)
 2. 每一层建图、贴标签、写配置，让机器人在大厅里走一走，看定位和看门对不对
-3. 有人陪着，走完整的流程。`/elevator/prompt` 接上语音播报
+3. 问物业和电梯厂家能不能开通接口，把它转成机器人用的消息，[要做什么](xju_elevator/doc/elevator_link_node.md#接真的电梯)。没有接口就等装上机械臂，[要做什么](xju_simu/doc/button_arm_node.md#换成真的机械臂)
+4. 有人陪着，走完整的流程。`/elevator/prompt` 接上语音播报
 
 ### 来源和许可
 本仓库使用 GPL-3.0，和 xju-robot 相同，见 [LICENSE](LICENSE)。用到的其他代码保留各自的许可：

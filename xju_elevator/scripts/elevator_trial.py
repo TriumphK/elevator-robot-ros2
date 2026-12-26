@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-    乘梯自动测试: 在仿真里让机器人一趟一趟地坐电梯, 每一趟让不同的传感器出故障, 最后列一张表
+    乘梯自动测试: 在仿真里让机器人一趟一趟地坐电梯, 每一趟安排不同的乘客, 或者让不同的传感器出故障, 最后列一张表
     ---先启动 xju_simu 的 elevator_world_launch.py 和 xju_elevator 的 elevator_launch.py
     ---机器人从一楼出发, 每个项目都从现在所在的楼层开始, 所以可以任意组合
 """
@@ -14,6 +14,7 @@ import rclpy
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from action_msgs.msg import GoalStatus
+from geometry_msgs.msg import PoseArray
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -22,48 +23,95 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from ros_gz_interfaces.msg import Float32Array
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
-from xju_interfaces.action import GoToFloor
+from xju_interfaces.action import GoToFloor, PressButton
 from xju_interfaces.msg import ElevatorPrompt, FloorState, SensorHealth
 from xju_interfaces.srv import SetFault
 
 # 每一层的目标位置, 世界坐标 x, y, 朝向(度)
-GOALS = {"F1": (0.0, 0.0, 0.0), "F2": (0.5, 0.0, 180.0), "F3": (-0.5, -3.0, 90.0)}
+GOALS = {"F1": (0.0, 0.0, 0.0), "F2": (0.5, 0.0, 180.0), "F3": (-0.5, -3.0, 90.0), "F4": (2.6, 2.2, -90.0), "F5": (0.5, 0.0, 180.0)}
 
-# 项目: 说明, 目标楼层, 故障。目标楼层写 far 表示离现在最远的那一层
+# 项目: 说明, 目标楼层, 乘客的场面, 故障
+# 目标楼层写 far 表示离现在最远的那一层。场面见 xju_simu 的 elevator_passengers.yaml
 # 故障: (什么时候, 过几秒, 传感器, 方式, 数值)。时候是 start 或者流程里的一个阶段, 见 elevator_coordinator_node 的说明
+LIFT_LOST = ("RIDING", 1, "lift", "drop", 0)
 CASES = {
-    "up": ("正常, 去三楼", "F3", []),
-    "down": ("正常, 去一楼", "F1", []),
-    "middle": ("正常, 去二楼", "F2", []),
-    "laser_lost": ("二维激光从头就没有数据", "far", [("start", 0, "laser", "drop", 0)]),
-    "laser_frozen": ("在轿厢里时二维激光卡死", "far", [("WAIT_FLOOR", 1, "laser", "freeze", 0)]),
-    "laser_blocked": ("在轿厢里时二维激光被挡住", "far", [("WAIT_FLOOR", 1, "laser", "block", 0)]),
-    "lidar3d_lost": ("三维激光从头就没有数据", "far", [("start", 0, "lidar3d", "drop", 0)]),
-    "lidars_lost": ("在轿厢里时二维、三维激光都坏了", "far", [("WAIT_FLOOR", 1, "laser", "drop", 0), ("WAIT_FLOOR", 1, "lidar3d", "drop", 0)]),
-    "lidars_lost_all": ("二维、三维激光从头就没有数据", "far", [("start", 0, "laser", "drop", 0), ("start", 0, "lidar3d", "drop", 0)]),
-    "imu_lost": ("IMU 从头就没有数据", "far", [("start", 0, "imu", "drop", 0)]),
-    "imu_lost_riding": ("电梯走到一半 IMU 坏了", "far", [("RIDING", 2, "imu", "drop", 0)]),
-    "imu_frozen": ("在轿厢里时 IMU 卡死", "far", [("WAIT_FLOOR", 1, "imu", "freeze", 0)]),
-    "imu_bias": ("在轿厢里时 IMU 读数偏了 3 m/s2", "far", [("WAIT_FLOOR", 1, "imu", "bias", 3.0)]),
-    "barometer_lost": ("气压计从头就没有数据", "far", [("start", 0, "barometer", "drop", 0)]),
-    "barometer_lost_riding": ("电梯走到一半气压计坏了", "far", [("RIDING", 2, "barometer", "drop", 0)]),
-    "barometer_drift": ("乘梯时气压计每秒漂 5 Pa", "far", [("RIDING", 0, "barometer", "drift", 5.0)]),
-    "imu_barometer_lost": ("IMU 和气压计从头就没有数据", "far", [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0)]),
-    "imu_barometer_lost_riding": ("电梯走到一半 IMU 和气压计都坏了", "far", [("RIDING", 2, "imu", "drop", 0), ("RIDING", 2, "barometer", "drop", 0)]),
-    "imu_barometer_camera_lost": ("IMU、气压计、相机从头就没有数据", "far",
-                                  [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), ("start", 0, "camera", "drop", 0)]),
-    "camera_lost": ("相机从头就没有数据", "far", [("start", 0, "camera", "drop", 0)]),
-    "camera_frozen": ("IMU、气压计坏了, 相机又卡在看得到这一层标签的画面上", "far",
-                      [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), ("WAIT_FLOOR", 0, "camera", "freeze", 0)]),
-    "ranging_lost": ("候梯时三种测距传感器全坏 20 s", "far",
+    # 正常
+    "up": ("正常, 去五楼", "F5", "empty", []),
+    "down": ("正常, 去一楼", "F1", "empty", []),
+    "middle": ("正常, 去三楼", "F3", "empty", []),
+    "standard": ("正常, 去四楼, 和三楼布置一样", "F4", "empty", []),
+    # 有人
+    "everyday": ("平常的样子, 三个人在各层之间来来往往", "far", "everyday", []),
+    "rider": ("有人一直站在轿厢的角上", "far", "rider", []),
+    "leaving": ("里面的两个人正要出来", "far", "leaving", []),
+    "via_in": ("中途有人上来, 到同一层下", "far", "via_in", []),
+    "via_out": ("里面的人中途要下", "far", "via_out", []),
+    "step_out": ("里面的人中途要下, 机器人正好挡着", "far", "step_out", []),
+    "full": ("轿厢满了, 等下一趟", "far", "full", []),
+    "blocker": ("到站时有人站在门口, 过一会儿才让开", "far", "blocker", []),
+    "stubborn": ("到站时有人站在门口一直不走", "far", "stubborn", []),
+    "crowd": ("到站时外面的人抢着进来", "far", "crowd", []),
+    "spot_taken": ("候梯点站着人", "far", "spot_taken", []),
+    "queue": ("门两边都有人在等, 排在他们后面", "far", "queue", []),
+    "rush": ("正要进去时有人抢先进去", "far", "rush", []),
+    "walker": ("有人在大厅里走来走去", "far", "walker", []),
+    # 和电梯的通信
+    "link_lost_call": ("等电梯时通信断了 30 s", "far", "empty", [("WAIT_CALL", 1, "lift", "drop", 0), ("WAIT_CALL", 31, "lift", "none", 0)]),
+    "link_lost_enter": ("刚进轿厢通信就断了 60 s, 还没来得及选楼层", "far", "empty", [("ENTERING", 2, "lift", "drop", 0), ("ENTERING", 62, "lift", "none", 0)]),
+    "link_lost_riding": ("电梯走到一半通信断了", "far", "empty", [LIFT_LOST]),
+    "link_frozen": ("电梯走到一半通信卡住, 一直是旧的状态", "far", "empty", [("RIDING", 1, "lift", "freeze", 0)]),
+    "link_wrong": ("电梯报告的楼层一直差一层", "far", "empty", [("start", 0, "lift", "bias", 1)]),
+    # 用机械臂按按钮, 启动仿真时要加 arm:=true
+    "arm": ("一直没有通信, 全用机械臂按", "far", "empty", [("start", 0, "lift", "drop", 0)]),
+    "arm_rider": ("用机械臂, 有人一直站在轿厢的角上", "far", "rider", [("start", 0, "lift", "drop", 0)]),
+    "arm_leaving": ("用机械臂, 里面的两个人正要出来", "far", "leaving", [("start", 0, "lift", "drop", 0)]),
+    "arm_via_in": ("用机械臂, 中途有人上来", "far", "via_in", [("start", 0, "lift", "drop", 0)]),
+    "arm_panel": ("用机械臂, 有人站在呼梯面板前面", "far", "panel", [("start", 0, "lift", "drop", 0)]),
+    "arm_takeover": ("刚进轿厢通信就断了, 换成机械臂按", "far", "empty", [("ENTERING", 2, "lift", "drop", 0)]),
+    # 激光、相机
+    "laser_lost": ("二维激光从头就没有数据", "far", "empty", [("start", 0, "laser", "drop", 0)]),
+    "laser_frozen": ("在轿厢里时二维激光卡死", "far", "empty", [("WAIT_FLOOR", 1, "laser", "freeze", 0)]),
+    "laser_blocked": ("在轿厢里时二维激光被挡住", "far", "empty", [("WAIT_FLOOR", 1, "laser", "block", 0)]),
+    "lidar3d_lost": ("三维激光从头就没有数据", "far", "empty", [("start", 0, "lidar3d", "drop", 0)]),
+    "lidars_lost": ("在轿厢里时二维、三维激光都坏了", "far", "empty", [("WAIT_FLOOR", 1, "laser", "drop", 0), ("WAIT_FLOOR", 1, "lidar3d", "drop", 0)]),
+    "lidars_lost_all": ("二维、三维激光从头就没有数据", "far", "empty", [("start", 0, "laser", "drop", 0), ("start", 0, "lidar3d", "drop", 0)]),
+    "camera_lost": ("相机从头就没有数据", "far", "empty", [("start", 0, "camera", "drop", 0)]),
+    # IMU、气压计
+    "imu_lost": ("IMU 从头就没有数据", "far", "empty", [("start", 0, "imu", "drop", 0)]),
+    "imu_lost_riding": ("电梯走到一半 IMU 坏了", "far", "empty", [("RIDING", 2, "imu", "drop", 0)]),
+    "imu_frozen": ("在轿厢里时 IMU 卡死", "far", "empty", [("WAIT_FLOOR", 1, "imu", "freeze", 0)]),
+    "imu_bias": ("在轿厢里时 IMU 读数偏了 3 m/s2", "far", "empty", [("WAIT_FLOOR", 1, "imu", "bias", 3.0)]),
+    "barometer_lost": ("气压计从头就没有数据", "far", "empty", [("start", 0, "barometer", "drop", 0)]),
+    "barometer_lost_riding": ("电梯走到一半气压计坏了", "far", "empty", [("RIDING", 2, "barometer", "drop", 0)]),
+    "barometer_drift": ("乘梯时气压计每秒漂 5 Pa", "far", "empty", [("RIDING", 0, "barometer", "drift", 5.0)]),
+    "imu_barometer_lost": ("IMU 和气压计从头就没有数据", "far", "empty", [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0)]),
+    # 几样一起坏
+    "imu_barometer_link_lost": ("IMU、气压计坏了, 走到一半通信也断了", "far", "empty",
+                                [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), LIFT_LOST]),
+    "only_laser": ("IMU、气压计、相机坏了, 走到一半通信也断了", "far", "empty",
+                   [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), ("start", 0, "camera", "drop", 0), LIFT_LOST]),
+    "camera_frozen": ("IMU、气压计坏了, 相机卡在看得到这一层标签的画面上, 通信也断了", "far", "empty",
+                      [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), ("WAIT_FLOOR", 0, "camera", "freeze", 0), LIFT_LOST]),
+    "drift_link_wrong": ("气压计漂移, 电梯报告的楼层又差一层", "far", "empty", [("RIDING", 0, "barometer", "drift", 5.0), ("start", 0, "lift", "bias", 1)]),
+    # 走不了, 停下来等恢复
+    "ranging_lost": ("候梯时三种测距传感器全坏 20 s", "far", "empty",
                      [("WAIT_CALL", 1, "laser", "drop", 0), ("WAIT_CALL", 1, "lidar3d", "drop", 0), ("WAIT_CALL", 1, "camera", "drop", 0),
                       ("WAIT_CALL", 21, "all", "none", 0)]),
-    "ranging_lost_cabin": ("在轿厢里时三种测距传感器全坏 30 s", "far",
+    "ranging_lost_cabin": ("在轿厢里时三种测距传感器全坏 30 s", "far", "empty",
                            [("RIDING", 1, "laser", "drop", 0), ("RIDING", 1, "lidar3d", "drop", 0), ("RIDING", 1, "camera", "drop", 0),
                             ("RIDING", 31, "all", "none", 0)]),
-    "odom_lost": ("出电梯时里程计断了 15 s", "far", [("EXITING", 1, "odom", "drop", 0), ("EXITING", 16, "all", "none", 0)]),
-    "odom_frozen": ("去候梯点的路上里程计卡死 15 s", "far", [("GO_WAITING", 4, "odom", "freeze", 0), ("GO_WAITING", 19, "all", "none", 0)]),
+    "odom_lost": ("出电梯时里程计断了 15 s", "far", "empty", [("EXITING", 1, "odom", "drop", 0), ("EXITING", 16, "all", "none", 0)]),
+    "odom_frozen": ("去候梯点的路上里程计卡死 15 s", "far", "empty", [("GO_WAITING", 4, "odom", "freeze", 0), ("GO_WAITING", 19, "all", "none", 0)]),
 }
+
+# 这些项目必须真的经过某个阶段, 否则到了也不算, 说明没有检查到想检查的事
+EXPECTED = {"step_out": "STEP_OUT", "full": "LET_GO", "stubborn": "LET_GO", "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED",
+            "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
+EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
+
+# 车体的范围, base_link 坐标系: x 从 -0.1 到 0.3, y 从 -0.2 到 0.2。乘客按半径 0.18 m 的圆算
+BODY = (-0.1, 0.3, 0.2)
+PERSON_RADIUS = 0.18
 
 
 def get_yaw(q):
@@ -84,23 +132,30 @@ class ElevatorTrial(Node):
         self.cabin = building["elevator"]["pose"]
         self.robot = None
         self.elevator_floor = 0
+        self.height = 0.0
+        self.elevator_height = None    # 机器人在轿厢里时, 轿厢的高度
         self.robot_floor = 0
         self.stage = ""
+        self.stages = set()    # 这一趟经过了哪些阶段
         self.floor_state = None
         self.health = None
         self.prompts = []
         self.faults = []
+        self.gap = math.inf
         latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Odometry, "sim/odom", self.odom_cb, qos_profile_sensor_data)
         self.create_subscription(Float32Array, "elevator_sim/state", self.elevator_cb, 10)
+        self.create_subscription(PoseArray, "elevator_sim/people", self.people_cb, 10)
         self.create_subscription(String, "elevator/stage", self.stage_cb, latched)
         self.create_subscription(ElevatorPrompt, "elevator/prompt", self.prompt_cb, 10)
         self.create_subscription(FloorState, "elevator/floor_state", lambda msg: setattr(self, "floor_state", msg), latched)
         self.create_subscription(SensorHealth, "sensor_health", lambda msg: setattr(self, "health", msg), latched)
+        self.scene_pub = self.create_publisher(String, "elevator_sim/scene", 10)
         self.fault_client = self.create_client(SetFault, "set_fault")
         self.buffer = Buffer()
         self.listener = TransformListener(self.buffer, self)
         self.action_client = ActionClient(self, GoToFloor, "go_to_floor")
+        self.arm = ActionClient(self, PressButton, "press_button")
         self.create_timer(0.1, self.on_timer)
         self.start_time = 0.0
 
@@ -111,14 +166,33 @@ class ElevatorTrial(Node):
     def odom_cb(self, msg):
         p = msg.pose.pose
         self.robot = (p.position.x, p.position.y, get_yaw(p.orientation))
-        if max(abs(p.position.x - self.cabin[0]), abs(p.position.y - self.cabin[1])) < 0.8:
+        inside = max(abs(p.position.x - self.cabin[0]), abs(p.position.y - self.cabin[1])) < 0.8
+        if inside:
             self.robot_floor = self.elevator_floor
+        self.elevator_height = self.height if inside else None
 
     def elevator_cb(self, msg):
+        self.height = msg.data[0]
         self.elevator_floor = int(round(msg.data[3]))
+
+    def people_cb(self, msg):
+        """这一趟里离人最近的时候, 车体和人之间还有多远"""
+        if self.robot is None:
+            return
+        height = self.floors[self.names[self.robot_floor]]["height"] if self.elevator_height is None else self.elevator_height
+        for pose in msg.poses:
+            if abs(pose.position.z - height) > 1.5:
+                continue
+            dx, dy = pose.position.x - self.robot[0], pose.position.y - self.robot[1]
+            x = dx * math.cos(self.robot[2]) + dy * math.sin(self.robot[2])
+            y = -dx * math.sin(self.robot[2]) + dy * math.cos(self.robot[2])
+            gap = math.hypot(max(BODY[0] - x, 0.0, x - BODY[1]), max(abs(y) - BODY[2], 0.0)) - PERSON_RADIUS
+            if gap < self.gap:
+                self.gap = gap
 
     def stage_cb(self, msg):
         self.stage = msg.data
+        self.stages.add(msg.data)
         try:
             error = self.get_localization_error()
             self.log(f"阶段 {msg.data}, 定位误差 {error[0]:.3f} m {error[1]:.1f} 度")
@@ -182,16 +256,22 @@ class ElevatorTrial(Node):
         return max(self.names, key=lambda name: abs(self.names.index(name) - here))
 
     def run(self, name, timeout):
-        description, floor, faults = CASES[name]
+        description, floor, scene, faults = CASES[name]
         self.start_time = self.get_time()
         self.prompts.clear()
+        self.stages.clear()
         floor = self.get_target(floor)
         origin = self.names[self.robot_floor]
         print(f"\n===== {name}: {description}, {origin} -> {floor}", flush=True)
         self.set_fault("all", "none")
         if not self.wait(self.all_sensors_ok, 20.0):
             print("  有传感器一直没有恢复:", self.health.names, list(self.health.states), flush=True)
+        # 途经的楼层取中间那一层
+        names = self.names
+        via = names[(names.index(origin) + names.index(floor)) // 2]
+        self.scene_pub.publish(String(data=f"{scene} {origin} {via} {floor}"))
         self.start_time = self.get_time()
+        self.gap = math.inf
         self.faults = [{"when": when, "delay": delay, "args": (sensor, mode, value), "done": False,
                         "time": self.get_time() + delay if when == "start" else None} for when, delay, sensor, mode, value in faults]
         # 一开始就坏的, 等监视节点发现了再出发
@@ -219,11 +299,19 @@ class ElevatorTrial(Node):
         right_floor = self.names[self.robot_floor] == floor
         # 再和真实位置核对一次, 不能只听机器人自己说
         ok = success and right_floor and error < 0.35 and angle < 20.0
-        asked = "问过楼层 " if ElevatorPrompt.TELL_FLOOR in self.prompts else ""
-        helped = "求助过 " if ElevatorPrompt.HELP in self.prompts else ""
-        message = f"{origin}->{floor} 离目标 {error:.2f} m {angle:.0f} 度, 定位误差 {self.get_localization_error()[0]:.2f} m {asked}{helped}"
+        notes = [text for kind, text in ((ElevatorPrompt.WAIT_NEXT, "等了下一趟"), (ElevatorPrompt.TELL_FLOOR, "问过楼层"), (ElevatorPrompt.HELP, "停下求助过"))
+                 if kind in self.prompts]
+        if "STEP_OUT" in self.stages:
+            notes.append("中途出来让过")
+        if name in EXPECTED and EXPECTED[name] not in self.stages:
+            notes.append(f"没有经过 {EXPECTED[name]}")
+            ok = False
+        if self.gap < 1.5:
+            notes.append(f"离人最近 {self.gap:.2f} m")
+            ok = ok and self.gap > 0.0
+        message = ", ".join([f"{origin}->{floor} 离目标 {error:.2f} m {angle:.0f} 度", f"定位误差 {self.get_localization_error()[0]:.2f} m"] + notes)
         if not ok:
-            message += f"{reply.result.message}, 实际在 {self.names[self.robot_floor]}"
+            message += f", {reply.result.message}, 实际在 {self.names[self.robot_floor]}"
         return {"name": name, "ok": ok, "message": message, "time": used}
 
 
@@ -231,7 +319,7 @@ def main():
     parser = argparse.ArgumentParser(description="乘梯自动测试", formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog="\n".join(f"  {name:28s}{case[0]}" for name, case in CASES.items()))
     parser.add_argument("cases", nargs="*", default=["up", "down"], help="要跑的项目, all 表示全部, 默认 up down")
-    parser.add_argument("--timeout", type=float, default=420.0, help="每个项目最多多少秒(仿真时间)")
+    parser.add_argument("--timeout", type=float, default=600.0, help="每个项目最多多少秒(仿真时间)")
     args = parser.parse_args(rclpy.utilities.remove_ros_args(sys.argv)[1:])
     cases = list(CASES) if args.cases == ["all"] else args.cases
     for name in cases:
@@ -249,6 +337,11 @@ def main():
             os._exit(1)
         time.sleep(0.5)
     trial.wait(lambda: False, 5.0)
+    if not trial.arm.server_is_ready():
+        skipped = [name for name in cases if name.startswith("arm")]
+        cases = [name for name in cases if name not in skipped]
+        if skipped:
+            print("没有机械臂, 跳过:", " ".join(skipped), " 启动仿真时加上 arm:=true 才能跑", flush=True)
 
     results = []
     for name in cases:

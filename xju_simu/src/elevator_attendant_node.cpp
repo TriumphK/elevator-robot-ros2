@@ -25,7 +25,7 @@ public:
     ElevatorAttendant(const std::string& name): Node(name)
     {
         RCLCPP_INFO(this->get_logger(), "This is a ElevatorAttendant.");
-        this->declare_parameter("floors", std::vector<std::string>{"F1", "F2", "F3"});
+        this->declare_parameter("floors", std::vector<std::string>{"F1", "F2", "F3", "F4", "F5"});
         this->declare_parameter("reaction_time", 2.0);
         this->declare_parameter("cabin_center", std::vector<double>{8.0, 0.0});
         this->declare_parameter("cabin_size", 1.6);

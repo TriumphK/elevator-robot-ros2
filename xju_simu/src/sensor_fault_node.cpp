@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <memory>
@@ -10,6 +11,8 @@
 #include "rclcpp/rclcpp.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "rmf_lift_msgs/msg/lift_request.hpp"
+#include "rmf_lift_msgs/msg/lift_state.hpp"
 #include "sensor_msgs/msg/camera_info.hpp"
 #include "sensor_msgs/msg/fluid_pressure.hpp"
 #include "sensor_msgs/msg/image.hpp"
@@ -22,6 +25,8 @@
 #include "xju_interfaces/srv/set_fault.hpp"
 
 using namespace std::chrono_literals;
+using LiftRequest = rmf_lift_msgs::msg::LiftRequest;
+using LiftState = rmf_lift_msgs::msg::LiftState;
 using SetFault = xju_interfaces::srv::SetFault;
 
 /*
@@ -30,6 +35,7 @@ using SetFault = xju_interfaces::srv::SetFault;
     ---里程计的 TF 也由它发布，里程计断了以后 TF 跟着断，和真车一样
     ---Gazebo 的深度图没有噪声，停着时一直一模一样，这里加一点，和真的深度相机一样
     ---相机这样的大话题，没有人订阅时不转发，Gazebo 也就不渲染
+    ---和电梯的通信也经过这里：电梯的状态、机器人的请求，可以断掉、卡住、报错楼层
 */
 class SensorFault: public rclcpp::Node
 {
@@ -64,7 +70,7 @@ public:
         {
             scale = static_cast<float>(1.0 + get_error("noise", depth_noise));
         }
-        for (const auto& sensor : {"laser", "lidar3d", "camera", "imu", "barometer", "odom", "ultrasonic"})
+        for (const auto& sensor : {"laser", "lidar3d", "camera", "imu", "barometer", "odom", "ultrasonic", "lift"})
         {
             faults[sensor] = Fault();
         }
@@ -85,6 +91,12 @@ public:
             add_channel(*ultrasonics.back(), "ultrasonic", std::string("sim/ultra_") + side,
                         std::string("ultra_") + side, true);
         }
+        lift_state_pub_ = this->create_publisher<LiftState>("lift_states", 10);
+        lift_request_pub_ = this->create_publisher<LiftRequest>("sim/lift_requests", 10);
+        lift_state_sub_ = this->create_subscription<LiftState>(
+            "sim/lift_states", 10, std::bind(&SensorFault::lift_state_cb, this, std::placeholders::_1));
+        lift_request_sub_ = this->create_subscription<LiftRequest>(
+            "lift_requests", 10, std::bind(&SensorFault::lift_request_cb, this, std::placeholders::_1));
         timer_ = this->create_wall_timer(500ms, std::bind(&SensorFault::on_timer, this));
         service_ = this->create_service<SetFault>(
             "set_fault", std::bind(&SensorFault::handle_set_fault, this, std::placeholders::_1, std::placeholders::_2));
@@ -276,6 +288,39 @@ private:
         tf_broadcaster_->sendTransform(ts);
     }
 
+    // ---------- 和电梯的通信 ----------
+    void lift_state_cb(const LiftState::ConstSharedPtr msg)
+    {
+        const Fault& fault = faults["lift"];
+        if (fault.mode == "drop")
+        {
+            return;
+        }
+        if (fault.mode != "freeze" || lift_state.lift_name.empty())
+        {
+            lift_state = *msg; // 卡住时连时间都不变，一直是最后一条
+        }
+        LiftState state = lift_state;
+        if (fault.mode == "bias")
+        {
+            // 报告的楼层差几层
+            const auto& names = state.available_floors;
+            const auto it = std::find(names.begin(), names.end(), state.current_floor);
+            const auto index = std::clamp<int64_t>(it - names.begin() + std::lround(fault.value), 0,
+                                                   static_cast<int64_t>(names.size()) - 1);
+            state.current_floor = names[static_cast<size_t>(index)];
+        }
+        lift_state_pub_->publish(state);
+    }
+
+    void lift_request_cb(const LiftRequest::ConstSharedPtr msg)
+    {
+        if (faults["lift"].mode != "drop" && faults["lift"].mode != "freeze")
+        {
+            lift_request_pub_->publish(*msg);
+        }
+    }
+
     void handle_set_fault(const SetFault::Request::SharedPtr request, SetFault::Response::SharedPtr response)
     {
         static const std::vector<std::string> modes{"none", "drop", "freeze", "block", "bias", "drift", "noise"};
@@ -320,6 +365,11 @@ private:
     Channel<sensor_msgs::msg::Image> depth;
     Channel<sensor_msgs::msg::CameraInfo> info;
     std::vector<std::shared_ptr<Channel<sensor_msgs::msg::Range>>> ultrasonics;
+    LiftState lift_state; // 最近一条
+    rclcpp::Publisher<LiftState>::SharedPtr lift_state_pub_;
+    rclcpp::Publisher<LiftRequest>::SharedPtr lift_request_pub_;
+    rclcpp::Subscription<LiftState>::SharedPtr lift_state_sub_;
+    rclcpp::Subscription<LiftRequest>::SharedPtr lift_request_sub_;
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
     rclcpp::Service<SetFault>::SharedPtr service_;
     rclcpp::TimerBase::SharedPtr timer_;

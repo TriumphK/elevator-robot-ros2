@@ -1,5 +1,5 @@
 ## sensor_fault_node
-传感器故障注入。仿真的原始数据在 `/sim/` 下面，经过这个节点再发给机器人，平时照样转发，需要时让某个传感器坏掉。
+故障注入。仿真的传感器数据、和电梯的通信都在 `/sim/` 下面，经过这个节点再到机器人，平时照样转发，需要时让某一样坏掉。
 
 ### 运行
 [elevator_world_launch.py](elevator_world_launch.md) 已经启动它。单独运行：
@@ -15,19 +15,23 @@ ros2 run xju_simu sensor_fault_node --ros-args -p use_sim_time:=true
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: laser, mode: drop}"
 # 气压计每秒漂 5 Pa
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: barometer, mode: drift, value: 5.0}"
+# 和电梯的通信断开
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: drop}"
+# 电梯报告的楼层一直高一层
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: bias, value: 1.0}"
 # 全部恢复
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: none}"
 ```
 
-`sensor`：`laser`、`lidar3d`、`camera`、`imu`、`barometer`、`odom`、`ultrasonic`，`all` 表示全部。可以同时让几个传感器坏掉。
+`sensor`：`laser`、`lidar3d`、`camera`、`imu`、`barometer`、`odom`、`ultrasonic`，还有 `lift` 是和电梯的通信，`all` 表示全部。可以同时让几样坏掉。
 
 | `mode` | 效果 |
 | --- | --- |
 | `none` | 恢复正常 |
-| `drop` | 不再有数据。里程计的 TF 也跟着断 |
-| `freeze` | 一直重复最后一帧，时间戳照常更新，驱动卡死时就是这样 |
+| `drop` | 不再有数据。里程计的 TF 也跟着断；`lift` 是两个方向都断 |
+| `freeze` | 一直重复最后一帧，时间戳照常更新，驱动卡死时就是这样。`lift` 里面的 `lift_time` 也不变 |
 | `block` | 被挡住：激光全是 0.05 m，点云是空的，图像全黑 |
-| `bias` | 读数加上 `value`：激光、超声波是距离，IMU 是竖直方向的加速度，气压计是气压，里程计是线速度 |
+| `bias` | 读数加上 `value`：激光、超声波是距离，IMU 是竖直方向的加速度，气压计是气压，里程计是线速度，`lift` 是报告的楼层 |
 | `drift` | 读数每秒加 `value`，越来越大 |
 | `noise` | 加上标准差为 `value` 的噪声 |
 

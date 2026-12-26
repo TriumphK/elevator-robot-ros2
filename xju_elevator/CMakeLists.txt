@@ -19,6 +19,7 @@ find_package(nav2_map_server REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rclcpp_action REQUIRED)
+find_package(rmf_lift_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2 REQUIRED)
@@ -74,6 +75,15 @@ ament_target_dependencies(
   "xju_interfaces"
 )
 
+# 和电梯通信
+add_executable(elevator_link_node src/elevator_link_node.cpp)
+ament_target_dependencies(
+  elevator_link_node
+  "rclcpp"
+  "rmf_lift_msgs"
+  "xju_interfaces"
+)
+
 # 乘梯流程
 add_executable(elevator_coordinator_node src/elevator_coordinator_node.cpp)
 ament_target_dependencies(
@@ -96,6 +106,7 @@ install(TARGETS
   sensor_guard_node
   ride_detector_node
   floor_manager_node
+  elevator_link_node
   elevator_coordinator_node
   DESTINATION lib/${PROJECT_NAME})
 
@@ -112,6 +123,8 @@ install(DIRECTORY
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_ride_estimator test/test_ride_estimator.cpp)
+
+  ament_add_gtest(test_link_monitor test/test_link_monitor.cpp)
 
   ament_add_gtest(test_sensor_monitor test/test_sensor_monitor.cpp)
 

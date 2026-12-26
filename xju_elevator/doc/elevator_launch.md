@@ -4,7 +4,7 @@
 ### 运行前
 
 ```bash
-sudo apt install ros-jazzy-apriltag-ros
+sudo apt install ros-jazzy-apriltag-ros ros-jazzy-rmf-lift-msgs
 ```
 
 ### 运行
@@ -19,22 +19,23 @@ ros2 launch xju_elevator elevator_launch.py
 终端 2 里出现 `Sensor ... is ok` 和 `Managed nodes are active` 就可以发目标了：
 
 ```bash
-# 去二楼，走到那一层地图的 (0, 0)
-ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F2, use_pose: true, pose: {x: 0.0, y: 0.0, yaw: 0.0}}"
+# 去五楼，走到那一层地图的 (0, 0)
+ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F5, use_pose: true, pose: {x: 0.0, y: 0.0, yaw: 0.0}}"
 # 只到三楼，出了电梯就结束
 ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3}"
 ```
 
 ![RViz 里看到的乘梯过程](../../doc/images/elevator_rviz.jpg)
 
-RViz 里画出了轿厢、门（绿色开着，红色关着，灰色看不清）、候梯点、停车点、出梯点，旁边写着现在的楼层和阶段。
+RViz 里画出了轿厢、门（绿色开着，红色关着，灰色看不清）、候梯点、轿厢里几个可以停的位置、出梯点，旁边写着现在的楼层和阶段。
 
-`F1`、`F2`、`F3` 是 `config/elevator.yaml` 里的楼层名。在同一层里走动，也可以直接用 RViz 的 2D Goal Pose。
+`F1` 到 `F5` 是 `config/elevator.yaml` 里的楼层名。在同一层里走动，也可以直接用 RViz 的 2D Goal Pose。
 
 路上看它在做什么：
 
 ```bash
 ros2 topic echo /elevator/stage          # 现在在哪一步
+ros2 topic echo /elevator/car_state      # 电梯报告的楼层和门，通信好不好
 ros2 topic echo /elevator/prompt         # 对人说的话
 ros2 topic echo /elevator/floor_state    # 在几楼，怎么判断的
 ros2 topic echo /sensor_health           # 每个传感器好不好
@@ -45,13 +46,33 @@ ros2 topic echo /sensor_health           # 每个传感器好不好
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `use_sim_time` | `true` | 真车上改成 `false` |
-| `params_file` | `config/elevator.yaml` | 楼层和电梯的配置，四个节点共用 |
+| `params_file` | `config/elevator.yaml` | 楼层和电梯的配置，几个节点共用 |
 | `initial_floor` | `F1` | 启动时在哪一层 |
 | `map` | `elevator_f1.yaml` | 启动时那一层的地图，要和 `initial_floor` 对应。`xju_slam/map` 目录下的文件名，或者完整路径 |
 | `tag` | `true` | 是否识别楼层标签。没有贴标签、没有相机时用 `false` |
 | `rviz` | `true` | 是否打开 RViz |
 
 AMCL 从地图的 (0, 0) 开始定位。启动时小车不在那里，就在 RViz 里用 2D Pose Estimate 指定一下。
+
+### 操作电梯的办法
+`config/elevator.yaml` 里的 `controls` 决定用哪些办法，排在前面的先用，用不了自动换后面的：
+
+| 办法 | 什么时候能用 | 怎么试 |
+| --- | --- | --- |
+| `link` | 收得到电梯的状态，电梯不在消防、检修模式 | 仿真默认就是它 |
+| `arm` | 有节点提供动作 `/press_button` | 启动仿真时加 `arm:=true`，再让通信断开 |
+| `person` | 一直能用，靠说话请人帮忙 | 把 `controls` 改成 `["person"]`，启动仿真时加 `attendant:=true` |
+
+默认是 `["link", "arm"]`：平时靠通信，断了就用机械臂，两样都没有就等通信恢复，不会找人帮忙。想让人兜底，就改成 `["link", "arm", "person"]`。
+
+让通信断开，看它怎么办：
+
+```bash
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: drop}"
+```
+
+- 通信怎么接到真的电梯上：[elevator_link_node](elevator_link_node.md#接真的电梯)
+- 机械臂要做什么：[button_arm_node](../../xju_simu/doc/button_arm_node.md#换成真的机械臂)
 
 ### 让一个传感器出故障
 仿真里可以随时让传感器坏掉，看它怎么换备用的，见 [sensor_fault_node](../../xju_simu/doc/sensor_fault_node.md)：
@@ -64,7 +85,7 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: no
 
 ### 启动的节点
 - [navigation_launch.py](../../xju_pnc/doc/navigation_launch.md) 里的 AMCL、Nav2、RViz，另外叠加了 `config/elevator_nav.yaml`
-- `sensor_guard`、`ride_detector`、`floor_manager`、`elevator_coordinator`，见 [elevator_nodes_launch.py](elevator_nodes_launch.md)
+- `sensor_guard`、`ride_detector`、`elevator_link`、`floor_manager`、`elevator_coordinator`，见 [elevator_nodes_launch.py](elevator_nodes_launch.md)
 - `apriltag`：识别楼层标签
 
 Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再发到 `/cmd_vel`。
@@ -80,17 +101,16 @@ Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再
    | `elevator_pose` | 轿厢中心在这一层地图里的位姿。RViz 里打开地图，用 Publish Point 点轿厢的四个角，取中间；朝向是从轿厢里朝门外看 |
    | `tag_frame` | 这一层标签的名字，没有就写 `""` |
    | 电梯尺寸 | 卷尺量轿厢内部和门宽，`door_outer` 从轿厢内壁量到厅门门套外侧 |
-   | `park_pose`、`waiting_offset`、`exit_offset` | 停车点、候梯点、出梯点，一般不用改。候梯点那里有东西，就给那一层单独写 `waiting_pose` |
+   | `park_spots` | 轿厢里可以停的位置，从前往后找第一个空着的。轿厢大小不一样时要改，离墙至少 0.45 m，不然掉不了头 |
+   | `waiting_offsets`、`look_offset`、`exit_offset` | 候梯点、门前面、出梯点，一般不用改。候梯点那里有东西，就给那一层单独写 `waiting_poses` |
+   | `lift_floor` | 电梯那边怎么叫这一层，和楼层名一样就不用写 |
+   | `panel_offset`、`cabin_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙 |
    | `pa_per_meter` | 真实环境 20 °C 左右是 11.8，仿真是 12.0 |
 
-3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 3 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断
-4. **接传感器**：话题名对不上就在 `elevator_nodes_launch.py` 里加 `remappings`。要哪些话题见 [sensor_guard_node](sensor_guard_node.md#话题)。没有气压计也能用，它会一直报 `barometer` 没有数据
-5. **接提示**：把 `/elevator/prompt` 里的 `text` 交给语音播报或者屏幕
-6. **接回答**：机器人问“现在是几楼”时，让人在屏幕上点，再调用服务 `/elevator/set_floor`
-
-   ```bash
-   ros2 service call /elevator/set_floor xju_interfaces/srv/SetFloor "{floor: F2}"
-   ```
+3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 5 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断
+4. **接电梯**：通信还是机械臂，见[上面](#操作电梯的办法)
+5. **接传感器**：话题名对不上就在 `elevator_nodes_launch.py` 里加 `remappings`。要哪些话题见 [sensor_guard_node](sensor_guard_node.md#话题)。没有气压计也能用，它会一直报 `barometer` 没有数据
+6. **接语音**：把 `/elevator/prompt` 里的 `text` 交给语音播报或者屏幕，“您先请”“我要出电梯了”这些话要让人听得到
 
 启动时写上自己的配置：
 
@@ -101,7 +121,8 @@ ros2 launch xju_elevator elevator_launch.py use_sim_time:=false params_file:=/ho
 先让机器人在轿厢里跟着坐几趟，看 `/elevator/ride_state` 的高度和 `/elevator/floor_state` 的楼层对不对，再让它自己走。
 
 ### 常见问题
-- **一直提示“请帮我按一下电梯”，没有人按**：仿真里是 `xju_simu` 的 `elevator_attendant_node` 在按，看它有没有启动。想自己按：`ros2 topic pub --once /elevator_sim/press std_msgs/msg/Int32 "{data: 0}"`，0 是最低一层
+- **一直停在 `WAIT_CALL`，电梯不来**：看 `/elevator/car_state` 的 `connected`。是 `false` 就看 `detail` 写的原因；仿真里是 `xju_simu` 的 `elevator_server_node` 在收发，看它有没有启动。是 `true` 就看 `destination` 是不是机器人现在这一层
 - **门开了却不进去**：看 RViz 里轿厢的框和激光有没有对上。差得多，是 `elevator_pose` 或者电梯尺寸不对；`/elevator/door` 一直是 `closed`，多半是 `door_outer` 太大
-- **提示“电梯里位置不够”**：激光在进去的路上看到了东西，RViz 里能看到是什么
+- **里面有位置，它却说“我等下一趟”**：激光在那个位置或者去的路上看到了东西，RViz 里能看到是什么。轿厢小，就把 `park_spots` 改成合适的位置
+- **用机械臂时总是赶不上，门先关了**：量一下门开着多久。按钮离门远、机器人转得慢，都会来不及。可以请物业把开门时间调长，或者把 `elevator_nav.yaml` 里的转速调快
 - **目标没有被接受**：终端里有原因，一般是楼层名写错了，或者上一个目标还没有结束

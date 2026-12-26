@@ -20,13 +20,14 @@ ros2 run xju_simu make_elevator_world.py --config xju_simu/config/elevator_build
 | `--map-dir` | 当前目录 | 地图放在哪里，每层一个 `.pgm` 和一个 `.yaml` |
 
 ### 改楼的布置
-`elevator_building.yaml` 里都有注释：每层的高度、隔墙、柱子和家具、标签的位置，电梯的尺寸、速度，乘客站在哪里。改完以后还要改这几处：
+`elevator_building.yaml` 里都有注释：每层的高度、隔墙、柱子和家具、标签的位置，电梯的尺寸、速度、按钮面板的位置，有几位乘客。改完以后还要改这几处：
 
 | 改了什么 | 还要改 |
 | --- | --- |
-| 楼层高度 | `xju_elevator/config/elevator.yaml` 的 `height` |
+| 楼层数、楼层高度 | `xju_elevator/config/elevator.yaml` 的 `floors`、`height`，仿真里几个节点的参数 `floors`、`floor_heights` |
 | 电梯位置、`map_origin` | 同一个文件里的 `elevator_pose`，脚本运行完会打印出来 |
 | 电梯尺寸 | 同一个文件里的 `cabin_length`、`door_width` 等 |
-| 乘客的起点、楼层高度 | `elevator_passenger_node` 里的路线和 `floor_heights` |
+| 按钮面板的位置 | [button_arm_node](button_arm_node.md) 的 `hall_panel`、`cabin_panel`，`elevator.yaml` 的 `panel_offset`、`cabin_panel_pose` |
+| 乘客的人数 | [elevator_passenger_node](elevator_passenger_node.md) 的 `count` |
 
 地图里电梯门是开着的，轿厢停在这一层，相当于开着门建图。

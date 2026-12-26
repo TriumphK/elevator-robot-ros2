@@ -1,61 +1,109 @@
 ## elevator_trial.py
-乘梯自动测试：在仿真里让机器人一趟一趟地坐电梯，每一趟让不同的传感器出故障，最后列一张表。只能在仿真里用。
+乘梯自动测试：在仿真里让机器人一趟一趟地坐电梯，每一趟安排不同的乘客，或者让不同的传感器、通信出故障，最后列一张表。只能在仿真里用。
 
 ### 运行
 
 ```bash
 # 终端 1
-ros2 launch xju_simu elevator_world_launch.py gui:=false
+ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty
 # 终端 2
 ros2 launch xju_elevator elevator_launch.py
 # 终端 3：先跑正常情况
 ros2 run xju_elevator elevator_trial.py up down
-# 再跑几种故障
-ros2 run xju_elevator elevator_trial.py laser_lost imu_barometer_lost
-# 全部，要一个多小时
+# 再跑有人的、出故障的
+ros2 run xju_elevator elevator_trial.py full blocker laser_lost link_lost_riding
+# 全部，要两个多小时
 ros2 run xju_elevator elevator_trial.py all
 ```
 
-机器人从一楼出发，每个项目都从它现在所在的楼层开始，所以可以任意组合、任意顺序。
+机器人从一楼出发，每个项目都从它现在所在的楼层开始，去离得最远的那一层，所以可以任意组合、任意顺序。
+
+用机械臂的项目，启动仿真时要加上 `arm:=true`，不加就跳过。让它偶尔按空，检查会不会重试：
+
+```bash
+ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true miss_every:=4
+```
 
 ### 参数
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| 项目 | `up down` | 要跑的项目，可以写多个，`all` 表示全部 |
-| `--timeout` | 420 | 每个项目最多多少秒，仿真时间 |
+| 项目 | `up down` | 要跑的项目，可以写多个，`all` 表示全部。`-h` 列出每个项目的说明 |
+| `--timeout` | 600 | 每个项目最多多少秒，仿真时间 |
 
 ### 项目
+**正常情况**
 
 | 项目 | 内容 |
 | --- | --- |
-| `up`、`down`、`middle` | 正常情况，去三楼、一楼、二楼 |
+| `up`、`down`、`middle` | 去五楼、一楼、三楼 |
+| `standard` | 去四楼。它和三楼布置完全一样，激光分不出来，要靠高度、标签或者电梯报告的楼层 |
+
+**有人**，乘客怎么走见 [elevator_passenger_node](../../xju_simu/doc/elevator_passenger_node.md)
+
+| 项目 | 内容 | 机器人应该 |
+| --- | --- | --- |
+| `everyday` | 平常的样子，三个人在各层之间来来往往 | 和他们一起坐，互相避让 |
+| `leaving` | 门一开，里面的两个人正要出来 | 等他们出来再进 |
+| `rider` | 有人一直站在轿厢的角上 | 停到另一边 |
+| `full` | 轿厢满了 | 放电梯走，等下一趟 |
+| `rush` | 正要进去，有人抢先进去占了位置 | 退回来，换个位置再进 |
+| `queue` | 门两边都有人在等 | 排在他们后面，让他们先进 |
+| `spot_taken` | 候梯点站着人 | 换一个候梯点 |
+| `via_in`、`via_out` | 中途有人上来、有人下去 | 留在原地 |
+| `step_out` | 中途有人要下，自己正好挡着 | 先出来让他，再进去 |
+| `blocker` | 到站时有人站在门口，过一会儿才让开 | 提示，等他让开 |
+| `stubborn` | 到站时有人站在门口一直不走 | 跟着坐一程，回来再出去 |
+| `crowd` | 到站时外面的人抢着进来 | 等他们进来再出去 |
+| `walker` | 有人在大厅里走来走去 | 绕开他 |
+
+**和电梯的通信**
+
+| 项目 | 内容 |
+| --- | --- |
+| `link_lost_call`、`link_lost_enter`、`link_lost_riding` | 通信断了：等电梯时、刚进轿厢时、走到一半时 |
+| `link_frozen` | 通信卡住，一直是旧的状态 |
+| `link_wrong` | 电梯报告的楼层一直差一层 |
+
+**用机械臂**
+
+| 项目 | 内容 |
+| --- | --- |
+| `arm` | 一直没有通信，全用机械臂按 |
+| `arm_takeover` | 刚进轿厢通信断了，换成机械臂 |
+| `arm_panel` | 有人站在呼梯面板前面 |
+| `arm_leaving`、`arm_rider`、`arm_via_in` | 用机械臂，同时有人出来、有人站在里面、中途有人上来 |
+
+**传感器**
+
+| 项目 | 内容 |
+| --- | --- |
 | `laser_lost`、`laser_frozen`、`laser_blocked` | 二维激光断流、卡死、被挡住 |
 | `lidar3d_lost` | 三维激光断流 |
 | `lidars_lost`、`lidars_lost_all` | 两种激光都断流：在轿厢里时、从头开始 |
+| `camera_lost` | 相机断流 |
 | `imu_lost`、`imu_lost_riding`、`imu_frozen`、`imu_bias` | IMU 断流、坐到一半时断流、卡死、读数偏了 3 m/s² |
 | `barometer_lost`、`barometer_lost_riding`、`barometer_drift` | 气压计断流、坐到一半时断流、每秒漂 5 Pa |
-| `imu_barometer_lost`、`imu_barometer_lost_riding` | IMU 和气压计都断流：从头开始、坐到一半时 |
-| `imu_barometer_camera_lost` | IMU、气压计、相机都断流 |
-| `camera_lost`、`camera_frozen` | 相机断流；相机卡在看得到标签的画面上，同时 IMU、气压计断流 |
+| `imu_barometer_lost` | IMU 和气压计都断流 |
 | `ranging_lost`、`ranging_lost_cabin` | 三种测距传感器全坏一阵子：候梯时、在轿厢里时 |
 | `odom_lost`、`odom_frozen` | 里程计断流、卡死一阵子 |
 
+**几样一起坏**
+
+| 项目 | 内容 |
+| --- | --- |
+| `imu_barometer_link_lost` | IMU、气压计坏了，走到一半通信也断了 |
+| `only_laser` | 再加上相机，只剩激光能判断楼层 |
+| `camera_frozen` | IMU、气压计坏了，通信断了，相机还卡在看得到旧标签的画面上 |
+| `drift_link_wrong` | 气压计在漂，电梯报告的楼层又差一层 |
+
 故障由 [sensor_fault_node](../../xju_simu/doc/sensor_fault_node.md) 制造。
 
-### 测试“问人”
-几种办法都判断不出楼层时，机器人会问人。仿真里标签和激光总能认出来，要让它问人，就把这两样关掉：
-
-```bash
-# 复制一份配置，在 initial_floor 下面加上 use_tag: false 和 use_laser: false
-cp $(ros2 pkg prefix --share xju_elevator)/config/elevator.yaml ~/ask.yaml
-ros2 launch xju_elevator elevator_launch.py params_file:=$HOME/ask.yaml
-ros2 run xju_elevator elevator_trial.py imu_barometer_lost
-```
-
-备注里会多一句“问过楼层”。
-
 ### 怎么算通过
-动作返回成功，而且用仿真里的真实位置核对：在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°。每走到一个阶段也会打印这时的定位误差。
+动作返回成功，而且用仿真里的真实位置核对：
 
-有失败的项目时，程序的返回值是 1，可以放进自动测试。
+- 在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°
+- 从头到尾没有碰到人。人按半径 0.18 m 的圆算，备注里写着最近的时候车体离人多远
+- 有的项目还要求真的经过某个阶段，比如 `full` 要放电梯走过（`LET_GO`），`step_out` 要出来让过人（`STEP_OUT`）
+
+每走到一个阶段也会打印这时的定位误差。有失败的项目时，程序的返回值是 1，可以放进自动测试。
