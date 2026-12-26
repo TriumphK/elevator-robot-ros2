@@ -8,7 +8,9 @@ while not nav.wait_for_server(1.0): pass
 c.wait_sim(5); g = NavigateToPose.Goal(); g.pose.header.frame_id = 'map'; g.pose.pose.position.x, g.pose.pose.position.y = 8.0, 7.9; g.pose.pose.orientation.z = g.pose.pose.orientation.w = math.sqrt(.5)
 while True:
     f = nav.send_goal_async(g)
-    while not f.done(): time.sleep(.02)
+    w = time.time()
+    while not f.done() and time.time() - w < 10: time.sleep(.02)
+    if not f.done(): print("   没有答复，重发", flush=True); continue
     if f.result().accepted: break
     time.sleep(3)
 r = f.result().get_result_async(); w0 = time.time()

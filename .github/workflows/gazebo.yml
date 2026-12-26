@@ -16,24 +16,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: r_udp1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
-          - {name: r_udp2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
-          - {name: r_udp3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
-          - {name: r_udp4, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
-          - {name: r_udp5, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 FASTDDS_BUILTIN_TRANSPORTS=UDPv4"}
-          - {name: r_cyc1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: r_cyc2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: r_cyc3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: r_cyc4, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: r_cyc5, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: r_def1, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
-          - {name: r_def2, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
-          - {name: r_def3, run: "diag", env: "L=nav2_lattice_launch.py NLOOP=25 STRESS=2"}
-          - {name: c_rate, run: "rate sensors", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: c_nav, run: "nav zone", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: c_maps, run: "mapping explore", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: c_vis, run: "rtabmap dock percep", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
-          - {name: c_3d, run: "loc3d big3d", env: "RMW_IMPLEMENTATION=rmw_cyclonedds_cpp"}
+          - {name: g_sensors, run: "sensors lag worlds", env: "A=1"}
+          - {name: g_nav, run: "nav lattice", env: "A=1"}
+          - {name: g_big, run: "apartment bigscene", env: "A=1"}
+          - {name: g_ack, run: "ackermann", env: "A=1"}
+          - {name: g_tri, run: "tricycle", env: "A=1"}
+          - {name: g_traffic, run: "traffic zone", env: "A=1"}
+          - {name: g_maps, run: "mapping carto explore", env: "A=1"}
+          - {name: g_3d, run: "loc3d big3d", env: "A=1"}
+          - {name: g_vis, run: "rtabmap dock percep", env: "A=1"}
+          - {name: g_misc, run: "misc rate", env: "A=1"}
     defaults:
       run:
         shell: bash

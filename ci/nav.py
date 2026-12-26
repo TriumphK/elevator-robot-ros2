@@ -25,8 +25,9 @@ def goto(x, y, a, lim=180):
     g = NavigateToPose.Goal(); g.pose.header.frame_id = 'map'; g.pose.pose.position.x, g.pose.pose.position.y = float(x), float(y)
     g.pose.pose.orientation.z, g.pose.pose.orientation.w = math.sin(a / 2), math.cos(a / 2)
     for k in range(20):
-        f = nav.send_goal_async(g)
-        while not f.done(): time.sleep(0.02)
+        f = nav.send_goal_async(g); w = time.time()
+        while not f.done() and time.time() - w < 10: time.sleep(0.02)
+        if not f.done(): print('   发目标没有收到答复，重发', flush=True); continue
         h = f.result()
         if h.accepted: break
         time.sleep(3)
