@@ -626,7 +626,8 @@ private:
             pressed = true;
             if (panel_inside)
             {
-                enter(State::WAIT_FLOOR);
+                // 就在目标楼层，按了是为了开门，门几秒就关，马上转过去等着
+                enter(in.floor_known && in.floor == target && !in.riding ? State::WAIT_DOOR : State::WAIT_FLOOR);
             }
             else
             {

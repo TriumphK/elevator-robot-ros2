@@ -97,6 +97,7 @@ ament_target_dependencies(
   "geometry_msgs"
   "nav_msgs"
   "rclcpp_action"
+  "ros_gz_interfaces"
   "std_msgs"
   "tf2"
   "tf2_geometry_msgs"

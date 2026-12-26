@@ -302,7 +302,7 @@ class ElevatorTrial(Node):
         notes = [text for kind, text in ((ElevatorPrompt.WAIT_NEXT, "等了下一趟"), (ElevatorPrompt.TELL_FLOOR, "问过楼层"), (ElevatorPrompt.HELP, "停下求助过"))
                  if kind in self.prompts]
         if "STEP_OUT" in self.stages:
-            notes.append("中途出来让过")
+            notes.append("中途出来过")
         if name in EXPECTED and EXPECTED[name] not in self.stages:
             notes.append(f"没有经过 {EXPECTED[name]}")
             ok = False

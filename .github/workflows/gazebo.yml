@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - {name: g_gui, run: "gui", env: "CASES='via_in'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: g_near, run: "near", env: "CASES='via_in'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_normal, run: "trip", env: "CASES='up down middle standard down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_people1, run: "trip", env: "CASES='leaving rider full rush'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_people2, run: "trip", env: "CASES='queue spot_taken via_in via_out'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
@@ -25,6 +26,7 @@ jobs:
           - {name: t_link, run: "trip", env: "CASES='link_lost_call link_lost_enter link_lost_riding link_frozen link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_arm1, run: "trip", env: "CASES='arm arm arm_panel arm_takeover' SIMARGS='arm:=true miss_every:=4'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_arm2, run: "trip", env: "CASES='arm_leaving arm_rider arm_via_in arm' SIMARGS='arm:=true'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_arm3, run: "trip", env: "CASES='arm arm_panel arm arm_via_in' SIMARGS='arm:=true miss_every:=3'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_laser, run: "trip", env: "CASES='laser_lost laser_frozen laser_blocked lidar3d_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_lidars, run: "trip", env: "CASES='lidars_lost lidars_lost_all camera_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
           - {name: t_imu, run: "trip", env: "CASES='imu_lost imu_lost_riding imu_frozen imu_bias'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}

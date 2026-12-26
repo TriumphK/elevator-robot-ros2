@@ -223,21 +223,9 @@ private:
             seen_floor = floor.index;
             return;
         }
-        // 要去的地方有没有站着人
-        const auto& waiting = floors[floor.index].waiting;
-        waiting_taken.resize(waiting.size());
-        for (size_t i = 0; i < waiting.size(); ++i)
-        {
-            waiting_taken[i] =
-                is_place_taken(*msg, laser, base, waiting[i], size.robot_radius + person_margin, size.robot_radius);
-        }
-        // 下面两个离墙近，范围要小一些，免得把墙当成人
-        const Pose2D panel =
-            floor.in_cabin ? compose(floors[floor.index].elevator, cabin_panel) : floors[floor.index].panel;
-        goal_taken = is_place_taken(*msg, laser, base, move_goal, size.robot_radius + 0.1, size.robot_radius);
-        panel_taken = is_place_taken(*msg, laser, base, panel, size.robot_radius + 0.1, size.robot_radius);
         const Pose2D& elevator = floors[floor.index].elevator;
         robot = relative_to(elevator, base);
+        check_places(*msg, relative_to(elevator, laser));
         if (std::fabs(robot.x) > 4.0 || std::fabs(robot.y) > 3.0)
         {
             doorway.reset(); // 离得远或者角度太偏，看不准门
@@ -245,6 +233,22 @@ private:
         }
         doorway.update(*msg, relative_to(elevator, laser), robot, this->now().seconds());
         scan_time = this->now().seconds();
+    }
+
+    // 要去的地方有没有站着人
+    void check_places(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser)
+    {
+        const Floor& here = floors[floor.index];
+        const auto is_taken = [&](const Pose2D& place, double radius)
+        { return doorway.is_place_taken(scan, laser, robot, place, radius); };
+        waiting_taken.resize(here.waiting.size());
+        for (size_t i = 0; i < here.waiting.size(); ++i)
+        {
+            waiting_taken[i] = is_taken(relative_to(here.elevator, here.waiting[i]), size.robot_radius + person_margin);
+        }
+        const Pose2D panel = floor.in_cabin ? cabin_panel : relative_to(here.elevator, here.panel);
+        panel_taken = is_taken(panel, size.robot_radius + 0.1);
+        goal_taken = is_taken(relative_to(here.elevator, move_goal), size.robot_radius + 0.1);
     }
 
     // ---------- 主循环 ----------
@@ -514,6 +518,15 @@ private:
     // ---------- 导航 ----------
     void send_goal(const Pose2D& pose, double timeout)
     {
+        move_goal = pose;
+        move_deadline = this->now().seconds() + timeout;
+        resends = 0;
+        start_navigation();
+    }
+
+    void start_navigation()
+    {
+        const Pose2D& pose = move_goal;
         NavigateToPose::Goal goal;
         goal.pose.header.frame_id = global_frame;
         goal.pose.header.stamp = this->now();
@@ -523,8 +536,6 @@ private:
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
         navigator.send_goal(goal);
         navigating = true;
-        move_goal = pose;
-        move_deadline = this->now().seconds() + timeout;
         RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f.", pose.x, pose.y, pose.yaw);
     }
 
@@ -556,13 +567,18 @@ private:
         {
             return RideCoordinator::MoveResult::FAILED;
         }
-        // Nav2 换目标时，偶尔会把上一个目标的“到了”当成这一个的，所以看一下是不是真的到了
+        // Nav2 换目标时，偶尔会把上一个目标的“到了”当成这一个的，所以看一下是不是真的到了，不是就再发一次
         Pose2D base;
         if (get_pose(base_frame, base) && std::hypot(base.x - move_goal.x, base.y - move_goal.y) > 0.6)
         {
             RCLCPP_WARN(this->get_logger(), "Navigation says it arrived, but it is %.2f m away.",
                         std::hypot(base.x - move_goal.x, base.y - move_goal.y));
-            return RideCoordinator::MoveResult::FAILED;
+            if (++resends > 3)
+            {
+                return RideCoordinator::MoveResult::FAILED;
+            }
+            start_navigation();
+            return RideCoordinator::MoveResult::NONE;
         }
         return RideCoordinator::MoveResult::SUCCEEDED;
     }
@@ -814,6 +830,7 @@ private:
     bool navigating = false;
     double move_deadline = 0.0;
     Pose2D move_goal;
+    int resends = 0;                 // 同一个目标重发了几次
     std::vector<bool> waiting_taken; // 每个候梯点有没有站着人
     bool goal_taken = false;         // 要去的地方有没有站着人
     bool panel_taken = false;        // 按钮面板前面有没有站着人

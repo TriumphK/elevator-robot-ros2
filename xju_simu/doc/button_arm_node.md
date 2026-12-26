@@ -73,5 +73,5 @@ ros2 action send_goal /go_to_floor xju_interfaces/action/GoToFloor "{floor: F3}"
 | `miss_every` | 0 | 每隔几次按空一次，用来检查重试，0 是不会按空。launch 里也有同名的参数 |
 
 ### 话题
-- 订阅 `/sim/odom`、`/elevator_sim/people`
+- 订阅 `/sim/odom`、`/elevator_sim/state`、`/elevator_sim/people`
 - 发布 `/elevator_sim/press`、`/elevator_sim/open_door`、`/elevator_sim/close_door`

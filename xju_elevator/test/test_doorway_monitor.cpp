@@ -318,14 +318,19 @@ TEST_F(DoorwayTest, PlaceTaken)
 {
     const Pose2D robot{3.5, -0.5, 3.0};
     const Pose2D laser = compose(robot, {0.29, 0.0, 0.0});
-    const auto is_taken = [&](const Pose2D& place)
-    { return is_place_taken(scene.scan(laser), laser, robot, place, 0.6, 0.3); };
+    const auto is_taken = [&](const Pose2D& place, double radius = 0.6)
+    { return monitor.is_place_taken(scene.scan(laser), laser, robot, place, radius); };
     EXPECT_FALSE(is_taken(WAITING));
     scene.people = {{2.3, 1.1}};
     EXPECT_TRUE(is_taken(WAITING));
     EXPECT_FALSE(is_taken({2.2, -0.9, 0.0}));
     // 自己已经站在那里了
-    EXPECT_FALSE(is_place_taken(scene.scan(laser), laser, robot, robot, 0.6, 0.3));
+    EXPECT_FALSE(is_taken(robot));
+    // 按钮面板前面离墙近，墙不能当成人
+    scene.people.clear();
+    EXPECT_FALSE(is_taken({1.6, 0.45, 3.1416}, 0.6));
+    scene.people = {{1.6, 0.65}};
+    EXPECT_TRUE(is_taken({1.6, 0.45, 3.1416}, 0.4));
 }
 
 // 出电梯时门口站着人

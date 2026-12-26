@@ -9,6 +9,7 @@
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "geometry_msgs/msg/pose_array.hpp"
 #include "nav_msgs/msg/odometry.hpp"
+#include "ros_gz_interfaces/msg/float32_array.hpp"
 #include "std_msgs/msg/empty.hpp"
 #include "std_msgs/msg/int32.hpp"
 #include "tf2/utils.h"
@@ -59,6 +60,8 @@ public:
         close_pub_ = this->create_publisher<std_msgs::msg::Empty>("elevator_sim/close_door", 10);
         odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
             "sim/odom", 10, std::bind(&ButtonArm::odom_cb, this, std::placeholders::_1));
+        state_sub_ = this->create_subscription<ros_gz_interfaces::msg::Float32Array>(
+            "elevator_sim/state", 10, std::bind(&ButtonArm::state_cb, this, std::placeholders::_1));
         people_sub_ = this->create_subscription<geometry_msgs::msg::PoseArray>(
             "elevator_sim/people", 10, std::bind(&ButtonArm::people_cb, this, std::placeholders::_1));
         server_ = rclcpp_action::create_server<PressButton>(
@@ -197,7 +200,7 @@ private:
         else if (is_hall_button(button))
         {
             // 仿真的电梯不分上下，呼梯就是让它来这一层
-            floor.data = get_floor();
+            floor.data = robot_floor;
             press_pub_->publish(floor);
         }
         else
@@ -212,14 +215,9 @@ private:
     {
         const bool hall = is_hall_button(button);
         const Point panel = hall ? Point{hall_panel[0], hall_panel[1]} : Point{cabin_panel[0], cabin_panel[1]};
-        const bool in_cabin = std::max(std::fabs(robot.x), std::fabs(robot.y)) < cabin_size / 2.0;
-        if (hall == in_cabin)
+        if (hall == is_in_cabin())
         {
             return hall ? "the robot is in the cabin" : "the robot is not in the cabin";
-        }
-        if (hall && get_floor() < 0)
-        {
-            return "the robot is not on any floor";
         }
         // 正对着墙停：沿墙的法线离墙多远，左右偏多少，车头偏多少
         const Point normal = hall ? Point{1.0, 0.0} : Point{0.0, panel.y < 0.0 ? 1.0 : -1.0};
@@ -266,17 +264,37 @@ private:
         return {c * dx + s * dy, -s * dx + c * dy};
     }
 
+    bool is_in_cabin() const
+    {
+        return std::max(std::fabs(robot.x), std::fabs(robot.y)) < cabin_size / 2.0;
+    }
+
+    // 只有平面上的位置，没有高度：在轿厢里就是电梯所在的楼层，出去以后不变
     void odom_cb(const nav_msgs::msg::Odometry::ConstSharedPtr msg)
     {
         const auto& pose = msg->pose.pose;
         robot = to_elevator(pose.position.x, pose.position.y);
         yaw = tf2::getYaw(pose.orientation) - elevator_pose[2];
-        height = pose.position.z;
         speed = std::hypot(msg->twist.twist.linear.x, msg->twist.twist.linear.y);
+        if (is_in_cabin())
+        {
+            robot_floor = elevator_floor;
+        }
+    }
+
+    void state_cb(const ros_gz_interfaces::msg::Float32Array::ConstSharedPtr msg)
+    {
+        if (msg->data.size() >= 4)
+        {
+            cabin_height = msg->data[0];
+            elevator_floor =
+                std::clamp(static_cast<int>(std::lround(msg->data[3])), 0, static_cast<int>(heights.size()) - 1);
+        }
     }
 
     void people_cb(const geometry_msgs::msg::PoseArray::ConstSharedPtr msg)
     {
+        const double height = is_in_cabin() ? cabin_height : heights[robot_floor];
         people.clear();
         for (const auto& pose : msg->poses)
         {
@@ -285,19 +303,6 @@ private:
                 people.push_back(to_elevator(pose.position.x, pose.position.y));
             }
         }
-    }
-
-    // 机器人站在哪一层，都不是返回 -1
-    int get_floor() const
-    {
-        for (size_t i = 0; i < heights.size(); ++i)
-        {
-            if (std::fabs(height - heights[i]) < 0.5)
-            {
-                return static_cast<int>(i);
-            }
-        }
-        return -1;
     }
 
     std::vector<std::string> floors;
@@ -318,8 +323,10 @@ private:
     // 机器人和乘客，电梯坐标系
     Point robot;
     double yaw = 0.0;
-    double height = 0.0;
     double speed = 0.0;
+    int robot_floor = 0;
+    int elevator_floor = 0;
+    double cabin_height = 0.0;
     std::vector<Point> people;
 
     std::shared_ptr<GoalHandle> goal_handle;
@@ -334,6 +341,7 @@ private:
     rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr open_pub_;
     rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr close_pub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;
+    rclcpp::Subscription<ros_gz_interfaces::msg::Float32Array>::SharedPtr state_sub_;
     rclcpp::Subscription<geometry_msgs::msg::PoseArray>::SharedPtr people_sub_;
     rclcpp_action::Server<PressButton>::SharedPtr server_;
     rclcpp::TimerBase::SharedPtr timer_;

@@ -62,33 +62,6 @@ enum class SpotState
 };
 
 /*
-    某个要去的位置有没有站着人或放着东西：radius
-   以内有好几个激光点就算。几个位姿在同一个坐标系里就行，机器人自己身上的点不算
-*/
-inline bool is_place_taken(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot,
-                           const Pose2D& place, double radius, double robot_radius, int min_points = 3)
-{
-    if (std::hypot(robot.x - place.x, robot.y - place.y) < robot_radius)
-    {
-        return false; // 自己已经站在那里了
-    }
-    int count = 0;
-    for (size_t i = 0; i < scan.ranges.size(); ++i)
-    {
-        const double range = scan.ranges[i];
-        if (!std::isfinite(range) || range < scan.range_min || range > scan.range_max)
-        {
-            continue;
-        }
-        const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
-        const double x = laser.x + range * std::cos(angle);
-        const double y = laser.y + range * std::sin(angle);
-        count += std::hypot(x - place.x, y - place.y) < radius && std::hypot(x - robot.x, y - robot.y) > robot_radius;
-    }
-    return count >= min_points;
-}
-
-/*
     用激光看门、看人、看路
     ---门：激光能穿过门洞就是开着，在门的位置打到一个够宽的平面就是关着。有人站在门中间不会当成门
        被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断
@@ -233,6 +206,30 @@ public:
         exit_clear = is_clear(points, {robot.x, robot.y}, door_point, half_path) && door_clear;
     }
 
+    // 某个要去的位置有没有站着人或放着东西：radius 以内有好几个激光点就算。墙和机器人自己身上的点不算
+    bool is_place_taken(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot,
+                        const Pose2D& place, double radius) const
+    {
+        if (std::hypot(robot.x - place.x, robot.y - place.y) < size.robot_radius)
+        {
+            return false; // 自己已经站在那里了
+        }
+        int count = 0;
+        for (size_t i = 0; i < scan.ranges.size(); ++i)
+        {
+            const double range = scan.ranges[i];
+            if (!std::isfinite(range) || range < scan.range_min || range > scan.range_max)
+            {
+                continue;
+            }
+            const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
+            const Point2D point{laser.x + range * std::cos(angle), laser.y + range * std::sin(angle)};
+            count += std::hypot(point.x - place.x, point.y - place.y) < radius &&
+                     std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius && !is_wall_area(point);
+        }
+        return count >= params.min_points;
+    }
+
     DoorState get_door() const
     {
         return door;
@@ -286,14 +283,24 @@ private:
         return std::clamp(static_cast<int>((y + size.door_width / 2.0) / size.door_width * bins), 0, bins - 1);
     }
 
+    // 紧挨着轿厢壁、厅门那面墙的地方，激光点多半是墙
+    bool is_wall_area(const Point2D& point) const
+    {
+        if (point.x < size.get_door_x() - size.door_inner)
+        {
+            return std::fabs(point.x) > size.cabin_length / 2.0 - size.wall_margin ||
+                   std::fabs(point.y) > size.cabin_width / 2.0 - size.wall_margin;
+        }
+        return point.x < size.get_door_x() + size.door_outer + size.wall_margin;
+    }
+
     // 轿厢里、门槛上、门外的门口，墙和门套不算
     bool is_people_area(const Point2D& point) const
     {
         const double door_x = size.get_door_x();
         if (point.x < door_x - size.door_inner)
         {
-            return std::fabs(point.x) < size.cabin_length / 2.0 - size.wall_margin &&
-                   std::fabs(point.y) < size.cabin_width / 2.0 - size.wall_margin;
+            return !is_wall_area(point);
         }
         if (point.x < door_x + size.door_outer + size.wall_margin)
         {
