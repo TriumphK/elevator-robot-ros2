@@ -199,6 +199,44 @@ TEST(ScanMatcher, LocateInCabin)
     }
 }
 
+// 有人站在车前面，挡住了三成多的激光，也不能对歪
+TEST(ScanMatcher, PersonInView)
+{
+    std::mt19937 random(7);
+    std::uniform_real_distribution<double> uniform(-1.0, 1.0);
+    for (int i = 0; i < 30; ++i)
+    {
+        const int floor = i % 3;
+        const auto map = load_map(floor);
+        const ScanMatcher matcher(map);
+        const Pose2D truth = compose(ELEVATORS[floor], {-0.15, 0.05 * uniform(random), 0.05 * uniform(random)});
+        const Point2D person{0.75 + 0.15 * uniform(random), 0.35 * uniform(random)};
+        std::vector<Point2D> points;
+        int hits = 0;
+        for (const auto& point : cast_rays(map, truth, random))
+        {
+            // 光线先碰到人的，点落在人身上
+            const double range = std::hypot(point.x, point.y);
+            const double along = (point.x * person.x + point.y * person.y) / range;
+            const double side2 = person.x * person.x + person.y * person.y - along * along;
+            const bool hit = along > 0.0 && side2 < 0.2 * 0.2 && along - std::sqrt(0.04 - side2) < range;
+            const double scale = hit ? (along - std::sqrt(0.04 - side2)) / range : 1.0;
+            hits += hit;
+            // 人这一面的点多算一份，相当于视野窄的深度相机
+            points.push_back({point.x * scale, point.y * scale});
+            if (hit)
+            {
+                points.push_back(points.back());
+            }
+        }
+        const Pose2D guess{truth.x + 0.05 * uniform(random), truth.y + 0.05 * uniform(random),
+                           truth.yaw + 0.03 * uniform(random)};
+        const auto match = matcher.search(points, guess, 0.1, 0.1);
+        EXPECT_LT(std::hypot(match.pose.x - truth.x, match.pose.y - truth.y), 0.06) << i << " " << hits;
+        EXPECT_LT(std::fabs(normalize_angle(match.pose.yaw - truth.yaw)), 0.05) << i;
+    }
+}
+
 // 从门口看出去，和哪一层的地图最像
 TEST(ScanMatcher, TellFloor)
 {

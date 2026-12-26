@@ -29,6 +29,7 @@ public:
     // extra 是地图上没有、另外补上去的障碍物，地图坐标，比如关着的电梯门
     explicit ScanMatcher(const nav_msgs::msg::OccupancyGrid& map, const std::vector<Point2D>& extra = {},
                          double sigma = 0.1):
+        sigma(sigma),
         width(map.info.width),
         height(map.info.height),
         resolution(map.info.resolution),
@@ -112,14 +113,16 @@ public:
     }
 
     /*
-        在 center 附近找得分最高的位姿，先粗后细
+        在 center 附近找得分最高的位姿，先粗后细，离 center 不超过 range 和 yaw_range
         ---离 center 越远扣一点分，最多扣 0.03。只看得到一面墙时，沿着墙挪得分都一样，这时候应该留在原地
+        ---离墙太远的点多半打在人身上，找的时候不用它们，免得对歪。返回的得分还是按全部的点算
     */
     Match search(const std::vector<Point2D>& points, const Pose2D& center, double range, double yaw_range) const
     {
         const double max_range = range;
         const double max_yaw = yaw_range;
-        Match best{center, get_score(points, center)};
+        const std::vector<Point2D> used = get_wall_points(points, center, max_range + 0.15);
+        Match best{center, get_score(used, center)};
         double best_value = best.score;
         double step = 0.1;
         double yaw_step = 0.1;
@@ -136,9 +139,13 @@ public:
                     {
                         const Pose2D pose{middle.x + j * step, middle.y + k * step,
                                           normalize_angle(middle.yaw + i * yaw_step)};
-                        const double score = get_score(points, pose);
                         const double shift = std::hypot(pose.x - center.x, pose.y - center.y) / max_range;
                         const double turn = normalize_angle(pose.yaw - center.yaw) / max_yaw;
+                        if (shift > 1.001 || std::fabs(turn) > 1.001)
+                        {
+                            continue;
+                        }
+                        const double score = get_score(used, pose);
                         const double value = score - 0.015 * (shift * shift + turn * turn);
                         if (value > best_value)
                         {
@@ -154,10 +161,26 @@ public:
             step /= 3.0;
             yaw_step /= 3.0;
         }
+        best.score = get_score(points, best.pose);
         return best;
     }
 
 private:
+    // 离障碍物表面不超过 distance 的点。剩下不到一半时，可能是 pose 差得远，就全部都用
+    std::vector<Point2D> get_wall_points(const std::vector<Point2D>& points, const Pose2D& pose, double distance) const
+    {
+        const double limit = std::exp(-0.5 * distance * distance / (sigma * sigma));
+        std::vector<Point2D> result;
+        for (const auto& point : points)
+        {
+            if (get_score({point}, pose) > limit)
+            {
+                result.push_back(point);
+            }
+        }
+        return result.size() * 2 < points.size() ? points : result;
+    }
+
     // 障碍物的表面：自己是障碍物，周围 8 格里有空地
     static bool is_surface(const nav_msgs::msg::OccupancyGrid& map, int x, int y)
     {
@@ -221,6 +244,7 @@ private:
         return ((value[q] + static_cast<double>(q) * q) - (value[v] + static_cast<double>(v) * v)) / (2.0 * (q - v));
     }
 
+    double sigma = 0.1; // 离障碍物表面这么远时，得分是 0.6 m
     int width = 0;
     int height = 0;
     double resolution = 0.05;

@@ -6,12 +6,25 @@
 | 环境 | 说明 |
 | --- | --- |
 | Gazebo | GitHub 的服务器，干净的 `ros:jazzy` 容器，按 `package.xml` 装依赖、编译，再运行 Gazebo Harmonic 和 RViz。没有显卡，用软件渲染，实时率 0.4 到 1。脚本读话题、发目标、发服务请求，再对照截图检查 |
-| 本地闭环 | 没有 Gazebo 的机器，用一个简单程序代替小车：在地图里投射激光（线数、角度、安装位置和仿真车相同，带 1 cm 噪声），按 `/cmd_vel` 移动，统计碰撞。定位、规划、控制用的是真正的 AMCL 和 Nav2 1.3.14 |
+| 本地闭环 | 没有 Gazebo 的机器，用一个简单程序代替小车：在地图里投射激光（线数、角度、安装位置和仿真车相同，带 1 cm 噪声），按 `/cmd_vel` 移动，统计碰撞。乘电梯时再加上会升降的轿厢、门、乘客、IMU、气压计。定位、规划、控制用的是真正的 AMCL 和 Nav2 1.3.14 |
 
 ### 编译和单元测试
-- 11 个功能包全部编译通过，打开了 `-Wall -Wextra -Wpedantic`
-- 64 个单元测试全部通过
+- 13 个功能包全部编译通过，打开了 `-Wall -Wextra -Wpedantic`
+- 129 个单元测试全部通过
 - 每次推送到 `main`，[build](../.github/workflows/build.yml) 会在干净的容器里重新装依赖、编译、测试一遍
+
+### 乘电梯
+在 Gazebo 里用 [elevator_trial.py](../xju_elevator/doc/elevator_trial.md) 跑的。机器人从一层的某个位置出发，乘电梯到另一层的某个位置，每一趟都和仿真里的真实位置核对：在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°。
+
+@TABLE@
+
+- NN 趟全部到达，中途没有人帮忙以外的干预。帮忙的是仿真里替它按电梯的“调度员”
+- 停在轿厢里时，定位误差一般不到 0.05 m，只用深度相机时不到 0.15 m
+- 换地图：停稳后不到 1 s 判断出楼层，再过 1 s 左右换好地图、对准位姿
+
+本地闭环里，上面的每一种情况也都跑过，两边合起来发现并改掉的问题，单元测试里都加了对应的检查。
+
+轿厢能不能带着车走，单独查过：车停在轿厢里从三楼到一楼、二楼，没有滑动；IMU 测到的竖直加速度在 9.1 到 10.5 m/s² 之间，没有尖峰；气压变化和高度对得上。
 
 ### 在 Gazebo 里跑过的
 
@@ -89,7 +102,7 @@
 - 三维定位的概率栅格：和原来逐点查找的结果相同，相对误差小于 0.02%
 
 ### 没有验证过的
-- **真车**
+- **真车和真的电梯**。真实电梯的振动、镜面和玻璃轿厢、人挤满的情况，仿真里都没有
 - **GPS 融合**：`module_navsat_launch.py` 能启动，但是仿真里没有 GPS 数据，没有检查融合结果
 - **行人跟踪**：`people_tracking_launch.py` 能启动、能输出，但是仿真场景里没有人，没有检查识别得准不准
 
@@ -101,5 +114,6 @@ LIO-SAM、ORB-SLAM3、lidar_localization_ros2 没有 Jazzy 的安装包，是按
 3. `ros2 launch xju_slam localization_launch.py`，看激光和地图的墙是否重合
 4. `ros2 launch xju_pnc nav2_launch.py`，发一个目标点
 5. `ros2 launch xju_pnc nav2_task_launch.py`，走一条录好的路径
+6. 乘电梯：`ros2 launch xju_simu elevator_world_launch.py`、`ros2 launch xju_elevator elevator_launch.py`，再运行 `ros2 run xju_elevator elevator_trial.py up down`
 
 哪一步不对，先看那个 launch 的 md 里“常见问题”，再往后走。

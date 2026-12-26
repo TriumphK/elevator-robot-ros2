@@ -244,6 +244,7 @@ private:
         {
             motion_time = get_time();
             moved_since_good = true;
+            ride_pose_valid = false;
         }
     }
 
@@ -523,6 +524,7 @@ private:
                     estimator.get_source().c_str(), estimator.get_probability(floor));
         status = FloorState::SWITCHING;
         ride_pose = in_elevator;
+        ride_pose_valid = in_cabin;
         next = floor;
         switch_step = 0;
         tries = 0;
@@ -697,7 +699,7 @@ private:
             return;
         }
         // 门开到一半时和哪份地图都对不上，等它停下来
-        if (!aligned && time - door_time >= 1.5)
+        if (time - door_time >= 1.5 && (!aligned || (score < 0.9 && time - align_time > 2.0)))
         {
             align_pose();
         }
@@ -752,19 +754,31 @@ private:
     }
 
     // 每次停下来用激光对准一次。AMCL 有几厘米的误差，门只有 0.9 m 宽，看门、看路需要更准的位姿
+    // 吻合得不够好时，过一会儿还会再来，可能刚才有人挡着
     void align_pose()
     {
+        const double min_gain = aligned ? 0.05 : 0.02;
         aligned = true;
-        // 先在附近找，对不准再找远一点。深度相机视野窄，走一段路误差会大一些。在轿厢里位置差不了多少，不找远的
-        auto match = match_map(robot, 0.15, 0.1);
+        align_time = get_time();
+        ScanMatcher::Match match;
+        if (in_cabin && ride_pose_valid)
+        {
+            // 乘梯以前对准过，之后没有动过，只在那附近找
+            match = match_map(compose(floors[current].elevator, ride_pose), 0.1, 0.1);
+        }
+        else
+        {
+            match = match_map(robot, 0.15, 0.15);
+        }
         if (match.score < 0.8 && !in_cabin)
         {
+            // 深度相机视野窄，走一段路误差会大一些，对不准再找远一点。在轿厢里位置差不了多少，不找远的
             const auto wide = match_map(robot, 0.5, 0.25);
             match = wide.score > match.score + 0.1 ? wide : match;
         }
         const double shift = std::hypot(match.pose.x - robot.x, match.pose.y - robot.y);
         const double turn = std::fabs(normalize_angle(match.pose.yaw - robot.yaw));
-        if (match.score > 0.6 && match.score > score + 0.02 && (shift > 0.02 || turn > 0.01))
+        if (match.score > 0.6 && match.score > score + min_gain && (shift > 0.02 || turn > 0.01))
         {
             RCLCPP_INFO(this->get_logger(), "Align the pose, %.3f m, %.1f deg, score %.2f to %.2f.", shift,
                         turn * 180.0 / M_PI, score, match.score);
@@ -832,8 +846,9 @@ private:
 
     // 位置和传感器
     Pose2D robot;
-    Pose2D in_elevator; // 最近一次在轿厢里时，相对轿厢的位姿
-    Pose2D ride_pose;   // 这一趟乘梯时，相对轿厢的位姿
+    Pose2D in_elevator;           // 最近一次在轿厢里时，相对轿厢的位姿
+    Pose2D ride_pose;             // 这一趟乘梯时，相对轿厢的位姿
+    bool ride_pose_valid = false; // 换图以后没有动过，ride_pose 还算数
     Pose2D good_pose;
     bool has_good_pose = false;
     bool in_cabin = false;
@@ -842,6 +857,7 @@ private:
     double scan_time = -1e9;
     double score = std::numeric_limits<double>::quiet_NaN();
     double score_time = 0.0;
+    double align_time = 0.0;
     double lost_time = -1.0;
     bool aligned = false;          // 这次停下来以后对准过了
     bool moved_since_good = false; // 上次确认定位正确以后又动过
