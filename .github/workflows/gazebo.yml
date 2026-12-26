@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: e_ride, run: "ride", env: "PASS=false", pkgs: "xju_simu xju_gz_plugins"}
-          - {name: e_gui, run: "gui", env: "A=1", pkgs: "xju_simu xju_gz_plugins"}
+          - {name: t_up_down, run: "trip", env: "CASES='up down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_laser, run: "trip", env: "CASES='laser_lost imu_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:
       run:
         shell: bash
@@ -29,8 +29,7 @@ jobs:
         run: |
           apt-get update
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
-          cd src/elevator-robot-ros2; P=""; for p in ${{ matrix.pkgs }} xju_interfaces; do P="$P $p"; done
-          rosdep install --from-paths $P --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
           apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-numpy gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
@@ -38,4 +37,4 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --packages-up-to ${{ matrix.pkgs }} --cmake-args -DCMAKE_BUILD_TYPE=Release
       - name: run
-        run: env ${{ matrix.env }} bash src/elevator-robot-ros2/ci/elev.sh ${{ matrix.run }}
+        run: ${{ matrix.env }} bash src/elevator-robot-ros2/ci/elev.sh ${{ matrix.run }}

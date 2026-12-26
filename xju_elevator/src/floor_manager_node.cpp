@@ -602,8 +602,16 @@ private:
             has_good_pose = true;
         }
         // 停着的时候才检查，走动时激光和位姿差几十毫秒，得分本来就低一些
+        if (time - motion_time < 1.0)
+        {
+            aligned = false;
+        }
         if (score >= lost_score || time - motion_time < 1.0 || status != FloorState::OK)
         {
+            if (!aligned && time - motion_time >= 1.0 && status == FloorState::OK)
+            {
+                align_pose();
+            }
             lost_time = -1.0;
             return;
         }
@@ -636,6 +644,21 @@ private:
         {
             set_pose(best.pose, true);
             clear_costmaps();
+        }
+    }
+
+    // 每次停下来用激光对准一次。AMCL 有几厘米的误差，门只有 0.9 m 宽，看门、看路需要更准的位姿
+    void align_pose()
+    {
+        aligned = true;
+        const auto match = matchers[current].search(points, robot, 0.15, 0.1);
+        const double shift = std::hypot(match.pose.x - robot.x, match.pose.y - robot.y);
+        const double turn = std::fabs(normalize_angle(match.pose.yaw - robot.yaw));
+        if (match.score > 0.6 && match.score > score + 0.02 && (shift > 0.02 || turn > 0.01))
+        {
+            RCLCPP_INFO(this->get_logger(), "Align the pose, %.3f m, %.1f deg, score %.2f to %.2f.", shift,
+                        turn * 180.0 / M_PI, score, match.score);
+            set_pose(match.pose, true);
         }
     }
 
@@ -701,6 +724,7 @@ private:
     double score = std::numeric_limits<double>::quiet_NaN();
     double score_time = 0.0;
     double lost_time = -1.0;
+    bool aligned = false;    // 这次停下来以后对准过了
     double motion_time = 0.0;
     bool can_feel = false;
     bool riding = false;

@@ -196,7 +196,7 @@ class Building:
       </link>
       <joint name="{name}" type="prismatic">
         <parent>{parent}</parent><child>{name}_panel</child>
-        <axis><xyz>0 {sign:.0f} 0</xyz><limit><lower>-0.01</lower><upper>{width + 0.02:.3f}</upper></limit></axis>
+        <axis><xyz>0 {sign:.0f} 0</xyz><limit><lower>-0.01</lower><upper>{width + 0.02:.3f}</upper><effort>1e6</effort></limit></axis>
       </joint>"""
 
     def elevator_sdf(self):
@@ -222,7 +222,7 @@ class Building:
       </link>
       <joint name="lift" type="prismatic">
         <parent>world</parent><child>cabin</child>
-        <axis><xyz>0 0 1</xyz><limit><lower>-0.1</lower><upper>{travel + 0.1:.2f}</upper></limit></axis>
+        <axis><xyz>0 0 1</xyz><limit><lower>-0.1</lower><upper>{travel + 0.1:.2f}</upper><effort>1e6</effort></limit></axis>
       </joint>{doors}
       <plugin filename="xju_elevator_system" name="xju_gz_plugins::ElevatorSystem">
         <topic>elevator_sim</topic>

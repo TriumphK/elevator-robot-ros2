@@ -142,6 +142,13 @@ public:
         {
             door = DoorState::OPEN;
         }
+        if (door == DoorState::CLOSED)
+        {
+            // 关着的门板不是人
+            points.erase(std::remove_if(points.begin(), points.end(), [&](const Point2D& p)
+                                        { return p.x > door_x - size.door_inner && p.x < door_x + size.door_outer; }),
+                         points.end());
+        }
 
         update_people(points, time);
         const double half_path = size.robot_radius + size.path_margin;

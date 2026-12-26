@@ -1,0 +1,29 @@
+# 乘电梯时的 Nav2 参数，叠加在 xju_pnc 的 nav2.yaml 后面，只写不一样的
+controller_server:
+  ros__parameters:
+    goal_checker:
+      xy_goal_tolerance: 0.12      # 轿厢只有 1.6 m，停准一些
+      yaw_goal_tolerance: 0.15
+    FollowPath:
+      vx_max: 0.6                  # 要过 0.9 m 的门，走慢一些
+      GoalAngleCritic:
+        threshold_to_consider: 0.12    # 不能比 xy_goal_tolerance 大
+
+velocity_smoother:
+  ros__parameters:
+    max_velocity: [0.6, 0.0, 0.5]
+
+# 三维激光的点云先经过 sensor_guard_node 检查，坏掉的不会进代价地图
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      obstacle_layer:
+        laser_3d:
+          topic: /obstacle_points
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      obstacle_layer:
+        laser_3d:
+          topic: /obstacle_points

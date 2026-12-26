@@ -20,7 +20,7 @@ class FloorEstimator
 public:
     struct Params
     {
-        double height_error = 0.02;     // 高度整个算错的概率
+        double height_error = 0.005;    // 高度整个算错的概率
         double min_height_std = 0.3;    // 高度的标准差至少取这么大 m
         double tag_error = 0.03;        // 看错标签的概率
         int max_tags = 3;               // 同一次停靠最多算几次标签，避免重复计算同样的证据

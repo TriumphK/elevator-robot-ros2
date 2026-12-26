@@ -60,7 +60,9 @@ private:
             has_request = true;
             request_time = this->now();
         }
-        holding_door = msg->type == ElevatorPrompt::HOLD_DOOR;
+        // 机器人在等别人先走，或者正在进出，都替它按住开门键
+        holding_door = msg->type == ElevatorPrompt::HOLD_DOOR || msg->type == ElevatorPrompt::GO_FIRST ||
+                       msg->type == ElevatorPrompt::MAKE_WAY;
     }
 
     void state_cb(const ros_gz_interfaces::msg::Float32Array::ConstSharedPtr msg)

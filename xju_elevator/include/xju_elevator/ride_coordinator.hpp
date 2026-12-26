@@ -91,6 +91,7 @@ public:
         // 楼层
         int floor = 0;
         bool floor_known = true;      // 楼层确定，而且地图已经换好
+        bool floor_busy = false;      // 正在换地图，很快就好
         bool floor_ask = false;       // 自己判断不出来，要问人
         // 升降
         bool can_feel = true;         // IMU 和气压计至少有一个能用
@@ -485,7 +486,7 @@ private:
             {
                 // 楼层管理也看着门，给它一点时间重新判断楼层
                 settle_time += in.dt;
-                if (settle_time >= params.settle_time)
+                if (settle_time >= params.settle_time && !in.floor_busy)
                 {
                     in.floor_known ? arrive(in, out) : enter(State::IDENTIFY);
                 }
@@ -512,7 +513,7 @@ private:
         }
         // 停稳了，等楼层判断和换地图
         settle_time += in.dt;
-        if (settle_time < params.settle_time)
+        if (settle_time < params.settle_time || in.floor_busy)
         {
             return;
         }

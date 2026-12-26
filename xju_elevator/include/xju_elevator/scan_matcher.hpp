@@ -11,7 +11,8 @@ namespace xju_elevator
 {
 /*
     激光和地图的吻合程度
-    ---先算好每个栅格到最近障碍物的距离，激光点落在障碍物附近得分高，离得远得分低
+    ---先算好每个栅格到最近的障碍物表面的距离，激光点落在表面附近得分高，离得远得分低
+       只算表面，因为激光打不到墙的里面；墙的内部也算的话，往厚墙里挪几厘米得分不变，位姿就不准
     ---用来判断在哪一层、定位可不可信，以及在轿厢里重新定位
 */
 class ScanMatcher
@@ -32,9 +33,12 @@ public:
         // 两遍一维的距离变换，得到到最近障碍物的距离的平方（单位是栅格）
         const double infinity = 1e12;
         std::vector<double> square(static_cast<size_t>(width) * height);
-        for (size_t i = 0; i < square.size(); ++i)
+        for (int y = 0; y < height; ++y)
         {
-            square[i] = map.data[i] >= 65 ? 0.0 : infinity;
+            for (int x = 0; x < width; ++x)
+            {
+                square[static_cast<size_t>(y) * width + x] = is_surface(map, x, y) ? 0.0 : infinity;
+            }
         }
         std::vector<double> line;
         for (int y = 0; y < height; ++y)
@@ -129,6 +133,29 @@ public:
     }
 
 private:
+    // 障碍物的表面：自己是障碍物，周围 8 格里有空地
+    static bool is_surface(const nav_msgs::msg::OccupancyGrid& map, int x, int y)
+    {
+        const int width = static_cast<int>(map.info.width);
+        const int height = static_cast<int>(map.info.height);
+        if (map.data[static_cast<size_t>(y) * width + x] < 65)
+        {
+            return false;
+        }
+        for (int j = std::max(0, y - 1); j <= std::min(height - 1, y + 1); ++j)
+        {
+            for (int i = std::max(0, x - 1); i <= std::min(width - 1, x + 1); ++i)
+            {
+                const int value = map.data[static_cast<size_t>(j) * width + i];
+                if (value >= 0 && value < 25)
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // 一维距离变换（Felzenszwalb 和 Huttenlocher 的抛物线下包络）
     static void transform_line(std::vector<double>& line)
     {

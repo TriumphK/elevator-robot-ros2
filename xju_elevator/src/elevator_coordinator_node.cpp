@@ -13,6 +13,7 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
+#include "visualization_msgs/msg/marker_array.hpp"
 #include "xju_elevator/doorway_monitor.hpp"
 #include "xju_elevator/floor_table.hpp"
 #include "xju_elevator/ride_coordinator.hpp"
@@ -81,6 +82,7 @@ public:
         prompt_pub_ = this->create_publisher<ElevatorPrompt>("elevator/prompt", 10);
         stage_pub_ = this->create_publisher<std_msgs::msg::String>("elevator/stage", latched);
         door_pub_ = this->create_publisher<std_msgs::msg::String>("elevator/door", latched);
+        marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("elevator/markers", latched);
         scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
             "scan", rclcpp::SensorDataQoS(), std::bind(&ElevatorCoordinator::scan_cb, this, std::placeholders::_1));
         floor_sub_ = this->create_subscription<FloorState>(
@@ -95,6 +97,8 @@ public:
             [](const std::shared_ptr<GoalHandle>) { return rclcpp_action::CancelResponse::ACCEPT; },
             std::bind(&ElevatorCoordinator::handle_accepted, this, std::placeholders::_1));
         timer_ = rclcpp::create_timer(this, this->get_clock(), 100ms, std::bind(&ElevatorCoordinator::on_timer, this));
+        marker_timer_ =
+            rclcpp::create_timer(this, this->get_clock(), 500ms, std::bind(&ElevatorCoordinator::publish_markers, this));
     }
 
 private:
@@ -232,6 +236,7 @@ private:
         in.dt = dt;
         in.floor = floor.index;
         in.floor_known = floor.status == FloorState::OK;
+        in.floor_busy = floor.status == FloorState::SWITCHING;
         in.floor_ask = floor.status == FloorState::ASK_PERSON;
         in.can_feel = ride.state != RideState::UNKNOWN;
         in.riding = ride.state == RideState::RIDING;
@@ -446,6 +451,7 @@ private:
                 return;
         }
         prompt_pub_->publish(msg);
+        last_text = msg.text;
         RCLCPP_INFO(this->get_logger(), "Say: %s", msg.text.c_str());
     }
 
@@ -506,6 +512,75 @@ private:
         }
     }
 
+    // 在 RViz 里画出轿厢、门、几个停车点，以及现在的阶段和说的话
+    void publish_markers()
+    {
+        if (floor.name.empty() || marker_pub_->get_subscription_count() == 0)
+        {
+            return;
+        }
+        const Floor& f = floors[floor.index];
+        const double x = size.get_door_x();
+        const double y = size.cabin_width / 2.0;
+        const double half_door = size.door_width / 2.0;
+        visualization_msgs::msg::MarkerArray array;
+        const auto add_line = [&](const std::vector<Point2D>& line, double width, double r, double g, double b)
+        {
+            auto& marker = add_marker(array, visualization_msgs::msg::Marker::LINE_STRIP, r, g, b);
+            marker.scale.x = width;
+            for (const auto& p : line)
+            {
+                const Point2D q = transform(f.elevator, p);
+                geometry_msgs::msg::Point point;
+                point.x = q.x;
+                point.y = q.y;
+                point.z = 0.05;
+                marker.points.push_back(point);
+            }
+        };
+        add_line({{x, half_door}, {x, y}, {-x, y}, {-x, -y}, {x, -y}, {x, -half_door}}, 0.05, 0.2, 0.5, 1.0);
+        // 门：绿色开着，红色关着，灰色看不清
+        const bool open = last_door == "open";
+        const bool closed = last_door == "closed";
+        add_line({{x, half_door}, {x, -half_door}}, 0.08, closed ? 1.0 : open ? 0.1 : 0.5, open ? 0.9 : closed ? 0.1 : 0.5,
+                 closed || open ? 0.1 : 0.5);
+        for (const auto& pose : {f.waiting, compose(f.elevator, park), f.exit})
+        {
+            auto& marker = add_marker(array, visualization_msgs::msg::Marker::ARROW, 1.0, 0.7, 0.1);
+            marker.pose.position.x = pose.x;
+            marker.pose.position.y = pose.y;
+            marker.pose.orientation.z = std::sin(pose.yaw / 2.0);
+            marker.pose.orientation.w = std::cos(pose.yaw / 2.0);
+            marker.scale.x = 0.3;
+            marker.scale.y = marker.scale.z = 0.05;
+        }
+        auto& text = add_marker(array, visualization_msgs::msg::Marker::TEXT_VIEW_FACING, 0.1, 0.1, 0.1);
+        const Point2D place = transform(f.elevator, {-1.6, 0.0});
+        text.pose.position.x = place.x;
+        text.pose.position.y = place.y;
+        text.pose.position.z = 1.0;
+        text.scale.z = 0.35;
+        text.text = f.name + "  " + last_stage + "\n" + (stage == Stage::IDLE ? "" : last_text);
+        marker_pub_->publish(array);
+    }
+
+    visualization_msgs::msg::Marker& add_marker(visualization_msgs::msg::MarkerArray& array, int type, double r, double g,
+                                                double b) const
+    {
+        visualization_msgs::msg::Marker marker;
+        marker.header.frame_id = global_frame;
+        marker.ns = "elevator";
+        marker.id = static_cast<int>(array.markers.size());
+        marker.type = type;
+        marker.pose.orientation.w = 1.0;
+        marker.color.r = static_cast<float>(r);
+        marker.color.g = static_cast<float>(g);
+        marker.color.b = static_cast<float>(b);
+        marker.color.a = 1.0F;
+        array.markers.push_back(marker);
+        return array.markers.back();
+    }
+
     // 参数
     ElevatorSize size;
     std::vector<Floor> floors;
@@ -542,6 +617,7 @@ private:
     double last_time = 0.0;
     std::string last_stage;
     std::string last_door;
+    std::string last_text;
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
@@ -552,8 +628,10 @@ private:
     rclcpp::Subscription<FloorState>::SharedPtr floor_sub_;
     rclcpp::Subscription<RideState>::SharedPtr ride_sub_;
     rclcpp::Subscription<SensorHealth>::SharedPtr health_sub_;
+    rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr marker_pub_;
     rclcpp_action::Server<GoToFloor>::SharedPtr server_;
     rclcpp::TimerBase::SharedPtr timer_;
+    rclcpp::TimerBase::SharedPtr marker_timer_;
 };
 
 int main(int argc, char* argv[])
