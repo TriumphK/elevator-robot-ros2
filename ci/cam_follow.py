@@ -3,9 +3,15 @@
 import math,subprocess,sys,rclpy,time,threading
 from rclpy.node import Node
 from nav_msgs.msg import Odometry
+from ros_gz_interfaces.msg import Float32Array
 X,Y,DZ,PITCH,YAW=map(float,sys.argv[1:6])
-z=[0.0]
-rclpy.init();n=Node('cam_follow');n.create_subscription(Odometry,'/sim/odom',lambda m:z.__setitem__(0,m.pose.pose.position.z),10)
+z=[0.0];car=[0.0]
+# /sim/odom 只有平面位置：在轿厢里跟着轿厢的高度，出去以后不变
+def odom(m):
+    p=m.pose.pose.position
+    if max(abs(p.x-8.0),abs(p.y))<0.8:z[0]=car[0]
+rclpy.init();n=Node('cam_follow');n.create_subscription(Odometry,'/sim/odom',odom,10)
+n.create_subscription(Float32Array,'/elevator_sim/state',lambda m:car.__setitem__(0,m.data[0]),10)
 threading.Thread(target=lambda:rclpy.spin(n),daemon=True).start()
 def quat(p,y):
     cy,sy,cp,sp=math.cos(y/2),math.sin(y/2),math.cos(p/2),math.sin(p/2)

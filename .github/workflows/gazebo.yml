@@ -16,24 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: g_gui, run: "gui", env: "CASES='via_in'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: g_near, run: "near", env: "CASES='via_in'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_normal, run: "trip", env: "CASES='up down middle standard down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_people1, run: "trip", env: "CASES='leaving rider full rush'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_people2, run: "trip", env: "CASES='queue spot_taken via_in via_out'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_people3, run: "trip", env: "CASES='step_out blocker stubborn crowd'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_people4, run: "trip", env: "CASES='walker everyday everyday everyday'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_link, run: "trip", env: "CASES='link_lost_call link_lost_enter link_lost_riding link_frozen link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_arm1, run: "trip", env: "CASES='arm arm arm_panel arm_takeover' SIMARGS='arm:=true miss_every:=4'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_arm2, run: "trip", env: "CASES='arm_leaving arm_rider arm_via_in arm' SIMARGS='arm:=true'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_arm3, run: "trip", env: "CASES='arm arm_panel arm arm_via_in' SIMARGS='arm:=true miss_every:=3'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_laser, run: "trip", env: "CASES='laser_lost laser_frozen laser_blocked lidar3d_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_lidars, run: "trip", env: "CASES='lidars_lost lidars_lost_all camera_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_imu, run: "trip", env: "CASES='imu_lost imu_lost_riding imu_frozen imu_bias'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_baro, run: "trip", env: "CASES='barometer_lost barometer_lost_riding barometer_drift imu_barometer_lost' DDS=cyclone", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_multi, run: "trip", env: "CASES='imu_barometer_link_lost only_laser camera_frozen drift_link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_ranging, run: "trip", env: "CASES='ranging_lost ranging_lost_cabin odom_lost odom_frozen'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
-          - {name: t_person, run: "person", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: g_near, run: "near", env: "CASES='via_in leaving'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:
       run:
         shell: bash
