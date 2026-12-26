@@ -23,6 +23,14 @@
 | `dynamic_objects_control_node` | 控制动态障碍物来回移动 | [说明](doc/dynamic_objects_launch.md) |
 | `mprim_to_lattice.py` | 把 SBPL 的运动基元转成 Nav2 的格式 | [说明](doc/mprim_to_lattice.md) |
 
+### 插件
+都只在 Nav2 原有的插件上改了一处，参数和原来相同，`config/planner_lattice.yaml` 里用到。
+
+| 插件 | 原来的插件 | 改了什么 |
+| --- | --- | --- |
+| `xju_pnc::LatticePlanner` | `nav2_smac_planner::SmacPlannerLattice` | 补上路径里缺的点。相邻两点隔得太远时，Nav2 1.3.14 的 `controller_server` 会崩溃 |
+| `xju_pnc::LatticeController` | `RegulatedPurePursuitController` | 前视距离随速度变化时，也能把路径在终点后面延长，停下来时车头更准 |
+
 ### 参数文件
 
 | 文件 | 内容 |
@@ -48,8 +56,8 @@ source install/setup.bash
 | --- | --- |
 | move_base、move_base_flex | Nav2 的 bt_navigator、controller_server、planner_server |
 | global_planner | NavFn |
-| TEB 局部规划器 | 差速小车点到点用 MPPI；录好的路径、状态格子规划出来的路径用 Regulated Pure Pursuit |
-| SBPL lattice planner | Smac 状态格子规划器，外面包了一层 `xju_pnc::LatticePlanner`，补上路径里缺的点 |
+| TEB 局部规划器 | 差速小车点到点用 MPPI，外面加一层 RotationShimController，目标在侧面、后面时先原地转过去；录好的路径、状态格子规划出来的路径用 Regulated Pure Pursuit |
+| SBPL lattice planner | Smac 状态格子规划器 |
 | 作者修改的 costmap_2d（KeepOutLayer） | [xju_costmap_plugins](../xju_costmap_plugins/README.md) |
 
 TEB 没有 Jazzy 的版本。跟线单独用一个控制器，是因为覆盖路径相邻两行只隔 0.35 m，MPPI 会提前拐到下一行。状态格子规划器给出的路径在终点附近常常要前后倒几把，MPPI 处理不好，用纯跟踪照着走更稳。

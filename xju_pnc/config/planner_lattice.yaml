@@ -39,13 +39,17 @@ controller_server:
     # 状态格子规划器给出的路径已经考虑了转弯半径和倒车，用纯跟踪照着走就行；
     # 用 MPPI 时，在终点附近前后倒车摆正有时要花 1 分钟
     FollowPath:
-      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      plugin: "xju_pnc::LatticeController"    # 就是 Nav2 的 RegulatedPurePursuitController，算转弯用的前视距离随速度变化
       desired_linear_vel: 1.0
       lookahead_dist: 0.6
-      min_lookahead_dist: 0.3
+      min_lookahead_dist: 0.25
       max_lookahead_dist: 0.9
       lookahead_time: 0.9
       use_velocity_scaled_lookahead_dist: true
+      # 到了终点附近，把路径沿最后的方向延长出去再算转弯，车头才能转到位。它要求 use_fixed_curvature_lookahead 为 true，
+      # 不过前视距离并不固定，LatticeController 会按速度改，见 lattice_controller.cpp
+      use_fixed_curvature_lookahead: true
+      interpolate_curvature_after_goal: true
       transform_tolerance: 0.1
       min_approach_linear_velocity: 0.05
       approach_velocity_scaling_dist: 1.0
