@@ -1,7 +1,9 @@
 from common import *
 import subprocess, pty
-c = C(); t = time.time()
+rclpy.init(); c = C(); t = time.time()
 while '/odom' not in c.last and time.time() - t < 90: time.sleep(.2)
+if '/odom' not in c.last: print('没有里程计'); os._exit(1)
+time.sleep(3)
 def pose():
     o = c.last['/odom']; p = o.pose.pose; return p.position.x, p.position.y, yaw(p.orientation), o.twist.twist.linear.x, o.twist.twist.angular.z
 def hold(name, s, begin=lambda: None, end=lambda: None):
