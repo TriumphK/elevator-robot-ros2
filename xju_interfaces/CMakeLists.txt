@@ -12,9 +12,16 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/XjuPose.msg"
   "msg/FusionAnalysis.msg"
   "msg/RangePose.msg"
+  "msg/SensorHealth.msg"
+  "msg/RideState.msg"
+  "msg/FloorState.msg"
+  "msg/ElevatorPrompt.msg"
   "srv/XjuTask.srv"
   "srv/KeepOutZone.srv"
   "srv/GetPathInZone.srv"
+  "srv/SetFloor.srv"
+  "srv/SetFault.srv"
+  "action/GoToFloor.action"
   DEPENDENCIES geometry_msgs nav_msgs std_msgs
 )
 

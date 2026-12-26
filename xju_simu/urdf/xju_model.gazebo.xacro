@@ -3,6 +3,7 @@
 <robot name="xju_gazebo" xmlns:xacro="http://ros.org/wiki/xacro">
   <xacro:arg name="laser_visual" default="false"/>
   <xacro:arg name="imu_visual" default="false"/>
+  <xacro:arg name="camera_rate" default="10"/>
 
   <!-- 差速驱动。里程计话题改名为 wheel_odom，避免和下面的真值里程计冲突 -->
   <gazebo>
@@ -30,6 +31,8 @@
   </gazebo>
 
   <xacro:imu_sensor visualize="$(arg imu_visual)"/>
+  <!-- 只有带 air-pressure 插件的场景（elevator.sdf）才有数据 -->
+  <xacro:barometer_sensor/>
   <xacro:laser_sensor samples="1387" half_angle="1.937315" range_min="0.1" visualize="$(arg laser_visual)"/>
   <xacro:vlp16_sensor/>
 
@@ -39,7 +42,7 @@
       <topic>camera_front</topic>
       <gz_frame_id>camera_front_base</gz_frame_id>
       <always_on>1</always_on>
-      <update_rate>10</update_rate>
+      <update_rate>$(arg camera_rate)</update_rate>
       <camera>
         <horizontal_fov>1.2386</horizontal_fov>
         <image>

@@ -16,10 +16,12 @@ find_package(rclcpp REQUIRED)
 find_package(ackermann_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(ros_gz_interfaces REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 find_package(xju_interfaces REQUIRED)
 
 # 里程计转发
@@ -61,16 +63,53 @@ ament_target_dependencies(
   "geometry_msgs"
 )
 
+# 传感器故障注入
+add_executable(sensor_fault_node src/sensor_fault_node.cpp)
+ament_target_dependencies(
+  sensor_fault_node
+  "rclcpp"
+  "geometry_msgs"
+  "nav_msgs"
+  "sensor_msgs"
+  "tf2_ros"
+  "xju_interfaces"
+)
+
+# 仿真里的电梯调度员
+add_executable(elevator_attendant_node src/elevator_attendant_node.cpp)
+ament_target_dependencies(
+  elevator_attendant_node
+  "rclcpp"
+  "nav_msgs"
+  "ros_gz_interfaces"
+  "std_msgs"
+  "xju_interfaces"
+)
+
+# 仿真里的乘客
+add_executable(elevator_passenger_node src/elevator_passenger_node.cpp)
+ament_target_dependencies(
+  elevator_passenger_node
+  "rclcpp"
+  "nav_msgs"
+  "ros_gz_interfaces"
+  "std_msgs"
+)
+
 install(TARGETS
   xju_bridge_node
   twist_to_ackermann
   servo_commands
   teleop_key
+  sensor_fault_node
+  elevator_attendant_node
+  elevator_passenger_node
   DESTINATION lib/${PROJECT_NAME})
 
 install(PROGRAMS
   scripts/ackermann_teleop.py
   scripts/classic_world_to_gz.py
+  scripts/make_elevator_world.py
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY

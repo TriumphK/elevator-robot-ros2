@@ -24,6 +24,7 @@ def generate_launch_description():
     # param
     world = DeclareLaunchArgument(name="world", default_value="simple.sdf", description="worlds 目录下的场景文件")
     model = DeclareLaunchArgument(name="model", default_value="xju_model.urdf.xacro", description="urdf 目录下的车型文件")
+    model_args = DeclareLaunchArgument(name="model_args", default_value="", description="传给车型文件的 xacro 参数, 比如 camera_rate:=5")
     bridge_config = DeclareLaunchArgument(name="bridge_config", default_value="bridge_diff.yaml", description="config 目录下的桥接配置")
     x_pos = DeclareLaunchArgument(name="x_pos", default_value="0.0")
     y_pos = DeclareLaunchArgument(name="y_pos", default_value="0.0")
@@ -48,7 +49,7 @@ def generate_launch_description():
 
     # urdf
     robot_description = ParameterValue(
-        Command(["xacro ", PathJoinSubstitution([simu_dir, "urdf", LaunchConfiguration("model")])]),
+        Command(["xacro ", PathJoinSubstitution([simu_dir, "urdf", LaunchConfiguration("model")]), " ", LaunchConfiguration("model_args")]),
         value_type=str
     )
     state_publisher = Node(
@@ -87,7 +88,7 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration("bridge_node"))
     )
 
-    ld = LaunchDescription([world, model, bridge_config, x_pos, y_pos, z_pos, gui, bridge_node,
+    ld = LaunchDescription([world, model, model_args, bridge_config, x_pos, y_pos, z_pos, gui, bridge_node,
                             gazebo, state_publisher, spawn, gz_bridge, xju_bridge])
 
     return ld
