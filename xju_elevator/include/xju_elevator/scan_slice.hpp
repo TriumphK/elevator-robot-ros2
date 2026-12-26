@@ -17,7 +17,7 @@ namespace xju_elevator
 /*
     把三维激光的点云、深度图切成一层，做成和二维激光一样的 LaserScan，二维激光坏了时顶上
     ---只取离地 min_height 到 max_height 的点，每个方向保留最近的一个
-    ---没有点的方向填 nan，表示不知道，不能当作很远都没有东西
+    ---看得到更远处的方向填 inf，表示 range_max 以内没有东西；一个点都没有的方向填 nan，表示不知道
     ---输出坐标系要求水平
 */
 struct SliceParams
@@ -48,16 +48,20 @@ public:
     {
         const double height = in_base.z() + params.base_height;
         const double range = std::hypot(in_scan.x(), in_scan.y());
-        if (height < params.min_height || height > params.max_height || range < params.range_min ||
-            range > params.range_max)
+        if (height < params.min_height || height > params.max_height || range < params.range_min)
         {
             return;
         }
-        int bin = static_cast<int>(std::lround((std::atan2(in_scan.y(), in_scan.x()) + M_PI) / scan.angle_increment));
-        bin = bin >= params.bins ? 0 : bin;
-        if (!(scan.ranges[bin] <= range))
+        const int index =
+            static_cast<int>(std::lround((std::atan2(in_scan.y(), in_scan.x()) + M_PI) / scan.angle_increment));
+        float& value = scan.ranges[index >= params.bins ? 0 : index];
+        if (range > params.range_max)
         {
-            scan.ranges[bin] = static_cast<float>(range);
+            value = std::isnan(value) ? std::numeric_limits<float>::infinity() : value;
+        }
+        else if (!(value <= range))
+        {
+            value = static_cast<float>(range);
         }
     }
 
@@ -89,11 +93,12 @@ inline sensor_msgs::msg::LaserScan slice_cloud(const sensor_msgs::msg::PointClou
 }
 
 // 深度图，支持 32FC1（m）和 16UC1（mm）。每隔 stride 行、列取一个点
+// 按 REP 118，inf 是太远了没有返回，nan 和 0 是没有测出来
 inline sensor_msgs::msg::LaserScan slice_depth(const sensor_msgs::msg::Image& image,
                                                const sensor_msgs::msg::CameraInfo& info,
                                                const tf2::Transform& optical_to_base,
                                                const tf2::Transform& base_to_scan, const SliceParams& params,
-                                               int stride = 4)
+                                               int stride = 3)
 {
     ScanSlice slice(params);
     const bool is_float = image.encoding == "32FC1";
@@ -116,10 +121,11 @@ inline sensor_msgs::msg::LaserScan slice_depth(const sensor_msgs::msg::Image& im
                 std::memcpy(&value, line + col * pixel_size, pixel_size);
                 depth = value * 0.001;
             }
-            if (!std::isfinite(depth) || depth <= 0.0)
+            if (std::isnan(depth) || depth <= 0.0)
             {
                 continue;
             }
+            depth = std::min(depth, 1.1 * params.range_max);    // inf 当作刚好超出范围
             const tf2::Vector3 point((col - info.k[2]) / info.k[0] * depth, (row - info.k[5]) / info.k[4] * depth,
                                      depth);
             const tf2::Vector3 in_base = optical_to_base * point;

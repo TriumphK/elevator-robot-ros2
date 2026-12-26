@@ -7,7 +7,7 @@ uint8 FROZEN=2       # 数据一直不变，多半是驱动卡死了
 uint8 INVALID=3      # 有数据，但是数值不合理
 
 std_msgs/Header header
-string[] names       # laser lidar3d depth camera imu barometer odom ultrasonic
+string[] names       # laser lidar3d depth camera imu barometer odom
 uint8[] states       # 和 names 一一对应
 string[] details     # 不正常时的说明
 string scan_source   # 现在的 scan 来自哪个传感器：laser / lidar3d / depth / none

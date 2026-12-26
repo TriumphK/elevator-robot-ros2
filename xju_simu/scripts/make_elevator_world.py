@@ -9,11 +9,12 @@ import math
 import os
 import numpy as np
 import yaml
+from ament_index_python.packages import get_package_share_directory
 
 THICKNESS = 0.1        # 隔墙厚度
 CABIN_WALL = 0.05      # 轿厢壁厚度
 RESOLUTION = 0.05      # 地图分辨率
-TAG_PLATE = 0.3        # 标签板的边长, 10 格, 其中黑框占 8 格, 所以标签边长是 0.24
+TAG_PLATE = 0.4        # 标签板的边长, 10 格, 其中黑框占 8 格, 所以标签边长是 0.32
 FREE, OCCUPIED, UNKNOWN = 254, 0, 205
 
 
@@ -178,7 +179,8 @@ class Building:
                 (self.cabin_sill + self.cabin_front, outer, 0.08), color=(0.4, 0.4, 0.42)),
             Box("ceiling", (0.0, 0.0, height + CABIN_WALL / 2.0), (length + 2.0 * CABIN_WALL, outer, CABIN_WALL), color=steel, alpha=0.5),
             Box("back", (-front, 0.0, height / 2.0), (CABIN_WALL, outer, height), color=steel),
-            Box("left", (0.0, width / 2.0 + CABIN_WALL / 2.0, height / 2.0), (length, CABIN_WALL, height), color=steel),
+            # 朝南的这一面半透明, 方便在界面里看到轿厢里面
+            Box("left", (0.0, width / 2.0 + CABIN_WALL / 2.0, height / 2.0), (length, CABIN_WALL, height), color=steel, alpha=0.3),
             Box("right", (0.0, -width / 2.0 - CABIN_WALL / 2.0, height / 2.0), (length, CABIN_WALL, height), color=steel),
             Box("front_left", (front, (self.door_width + side) / 2.0, height / 2.0), (CABIN_WALL, side, height), color=steel),
             Box("front_right", (front, -(self.door_width + side) / 2.0, height / 2.0), (CABIN_WALL, side, height), color=steel),
@@ -362,9 +364,9 @@ class Building:
 
 
 def main():
-    share = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..")
+    config = os.path.join(get_package_share_directory("xju_simu"), "config", "elevator_building.yaml")
     parser = argparse.ArgumentParser(description="生成带电梯的多层楼场景和地图")
-    parser.add_argument("--config", default=os.path.join(share, "config", "elevator_building.yaml"))
+    parser.add_argument("--config", default=config, help="楼的描述")
     parser.add_argument("--world", default="elevator.sdf", help="生成的场景文件")
     parser.add_argument("--map-dir", default=".", help="地图放到哪个目录")
     args = parser.parse_args()

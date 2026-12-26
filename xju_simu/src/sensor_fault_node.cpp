@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -26,6 +28,7 @@ using SetFault = xju_interfaces::srv::SetFault;
     传感器故障注入：仿真的原始数据在 sim/ 下面，经过这个节点再发给机器人
     ---平时原样转发。用服务 set_fault 可以让某个传感器断流、卡死、被挡住、读数偏移、漂移、变吵
     ---里程计的 TF 也由它发布，里程计断了以后 TF 跟着断，和真车一样
+    ---Gazebo 的深度图没有噪声，停着时一直一模一样，这里加一点，和真的深度相机一样
     ---相机这样的大话题，没有人订阅时不转发，Gazebo 也就不渲染
 */
 class SensorFault: public rclcpp::Node
@@ -55,6 +58,12 @@ public:
         this->declare_parameter("base_frame", "base_link");
         odom_frame = this->get_parameter("odom_frame").as_string();
         base_frame = this->get_parameter("base_frame").as_string();
+        this->declare_parameter("depth_noise", 0.003);
+        const double depth_noise = this->get_parameter("depth_noise").as_double();
+        for (auto& scale : depth_scales)
+        {
+            scale = static_cast<float>(1.0 + get_error("noise", depth_noise));
+        }
         for (const auto& sensor : {"laser", "lidar3d", "camera", "imu", "barometer", "odom", "ultrasonic"})
         {
             faults[sensor] = Fault();
@@ -146,6 +155,7 @@ private:
             return;
         }
         channel.last.reset();
+        add_noise(*msg);
         if (fault.mode != "none")
         {
             // 漂移随时间越来越大，其他的固定不变
@@ -155,6 +165,26 @@ private:
         }
         after_publish(*msg);
         channel.pub_->publish(std::move(msg));
+    }
+
+    template <typename MsgT>
+    void add_noise(MsgT&)
+    {
+    }
+
+    // 只处理深度图。噪声事先算好一张表，每帧从不同的地方开始用，比逐个像素生成快得多
+    void add_noise(sensor_msgs::msg::Image& msg)
+    {
+        if (msg.encoding != "32FC1")
+        {
+            return;
+        }
+        auto* depths = reinterpret_cast<float*>(msg.data.data());
+        const size_t start = random();
+        for (size_t i = 0; i < msg.data.size() / sizeof(float); ++i)
+        {
+            depths[i] *= depth_scales[(start + i) % depth_scales.size()];
+        }
     }
 
     // 每个值加上偏移或者噪声
@@ -280,6 +310,7 @@ private:
     std::map<std::string, Fault> faults;
     std::vector<std::function<void()>> lazy_updates;
     std::mt19937 random{1};
+    std::array<float, 8191> depth_scales;
 
     Channel<sensor_msgs::msg::LaserScan> laser;
     Channel<sensor_msgs::msg::PointCloud2> lidar3d;

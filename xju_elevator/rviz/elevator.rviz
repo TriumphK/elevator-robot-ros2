@@ -8,19 +8,6 @@ Panels:
     - /Status1
     Splitter Ratio: 0.5
   Tree Height: 500
-- Class: rviz_common/Selection
-  Name: Selection
-- Class: rviz_common/Tool Properties
-  Expanded:
-  - /2D Goal Pose1
-  - /Publish Point1
-  Name: Tool Properties
-  Splitter Ratio: 0.5886790156364441
-- Class: rviz_common/Views
-  Expanded:
-  - /Current View1
-  Name: Views
-  Splitter Ratio: 0.5
 Visualization Manager:
   Class: ''
   Displays:
@@ -246,16 +233,33 @@ Visualization Manager:
         Reliability Policy: Best Effort
         Value: /particle_cloud
       Value: true
-    - Class: rviz_default_plugins/TF
+    - Class: rviz_default_plugins/RobotModel
+      Alpha: 1
+      Collision Enabled: false
+      Description File: ''
+      Description Source: Topic
+      Description Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /robot_description
       Enabled: true
+      Name: RobotModel
+      TF Prefix: ''
+      Update Interval: 0
+      Value: true
+      Visual Enabled: true
+    - Class: rviz_default_plugins/TF
+      Enabled: false
       Name: TF
       Update Interval: 0
       Frame Timeout: 15
       Show Arrows: true
       Show Axes: true
-      Show Names: true
+      Show Names: false
       Marker Scale: 1
-      Value: true
+      Value: false
     - Class: rviz_default_plugins/Odometry
       Enabled: false
       Name: Odometry
@@ -328,14 +332,14 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 20.0
+      Distance: 13.0
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 4.0
+        X: 0.0
         Y: 0.0
         Z: 0.0
       Focal Shape Fixed Size: true
@@ -343,7 +347,7 @@ Visualization Manager:
       Name: Current View
       Near Clip Distance: 0.009999999776482582
       Pitch: 1.5648000240325928
-      Target Frame: <Fixed Frame>
+      Target Frame: base_link
       Value: Orbit (rviz)
       Yaw: 4.710430145263672
     Saved: ~

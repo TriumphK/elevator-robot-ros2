@@ -192,7 +192,8 @@ private:
         {
             return;
         }
-        aligned = false;    // 门开了能看到更多东西，重新对准一次
+        door_time = get_time();
+        aligned = false;    // 门开了能看到更多东西，等它开完重新对准一次
         if (door == "closed")
         {
             moved = false;
@@ -325,10 +326,23 @@ private:
     // 换图期间 TF 还没有对上，保持原来的判断
     void update_pose()
     {
-        if (status == FloorState::SWITCHING || !get_pose(global_frame, base_frame, robot))
+        Pose2D pose;
+        if ((status == FloorState::SWITCHING && switch_step < 2) || !get_pose(global_frame, base_frame, pose))
         {
             return;
         }
+        // 发给 AMCL 的位姿要等它收到下一帧激光才生效。激光全坏了的时候会等很久，这期间也保持原来的判断
+        if (pose_pending && motion_time < pose_time &&
+            std::hypot(pose.x - sent_pose.x, pose.y - sent_pose.y) > 0.3)
+        {
+            if (get_time() - pose_time > 2.0)
+            {
+                set_pose(sent_pose, sent_precise);
+            }
+            return;
+        }
+        pose_pending = false;
+        robot = pose;
         const Pose2D relative = relative_to(floors[current].elevator, robot);
         in_cabin = size.is_inside(relative, inside_margin);
         if (in_cabin)
@@ -547,6 +561,10 @@ private:
         }
         else if (switch_step == 2 && time - step_time > 0.5)
         {
+            if (pose_pending && time - step_time < 5.0)
+            {
+                return;    // 定位跟上了才算换好
+            }
             clear_costmaps();
             status = FloorState::OK;
             detail.clear();
@@ -591,6 +609,10 @@ private:
 
     void set_pose(const Pose2D& pose, bool precise)
     {
+        sent_pose = pose;
+        sent_precise = precise;
+        pose_time = get_time();
+        pose_pending = true;
         geometry_msgs::msg::PoseWithCovarianceStamped msg;
         msg.header.frame_id = global_frame;
         msg.header.stamp = this->now();
@@ -624,7 +646,7 @@ private:
             return;
         }
         score_time = time;
-        if (time - scan_time > 0.5 || points.size() < MIN_POINTS)
+        if (time - scan_time > 0.5 || points.size() < MIN_POINTS || pose_pending)
         {
             score = std::numeric_limits<double>::quiet_NaN();
             lost_time = -1.0;
@@ -645,7 +667,8 @@ private:
         // 上次确认以后没有动过，定位不会丢。得分变低是因为有人挡着，或者换了视野窄的传感器
         if (score >= lost_score || time - motion_time < 1.0 || status != FloorState::OK || !moved_since_good)
         {
-            if (!aligned && time - motion_time >= 1.0 && status == FloorState::OK)
+            // 门开到一半时和哪份地图都对不上，等它停下来
+            if (!aligned && time - motion_time >= 1.0 && time - door_time >= 1.5 && status == FloorState::OK)
             {
                 align_pose();
             }
@@ -688,9 +711,9 @@ private:
     void align_pose()
     {
         aligned = true;
-        // 先在附近找，对不准再找远一点。深度相机视野窄，走一段路误差会大一些
+        // 先在附近找，对不准再找远一点。深度相机视野窄，走一段路误差会大一些。在轿厢里位置差不了多少，不找远的
         auto match = match_map(robot, 0.15, 0.1);
-        if (match.score < 0.8)
+        if (match.score < 0.8 && !in_cabin)
         {
             const auto wide = match_map(robot, 0.5, 0.25);
             match = wide.score > match.score + 0.1 ? wide : match;
@@ -755,6 +778,10 @@ private:
     int tries = 0;
     int request_id = 0;
     double step_time = 0.0;
+    Pose2D sent_pose;    // 最近一次发给 AMCL 的位姿
+    bool sent_precise = false;
+    bool pose_pending = false;    // AMCL 还没有用上它
+    double pose_time = 0.0;
 
     // 位置和传感器
     Pose2D robot;
@@ -778,6 +805,7 @@ private:
     bool has_ride = false;
     unsigned int ride_count = 0;
     std::string door = "unknown";
+    double door_time = -1e9;    // 门的状态上次是什么时候变的
     bool camera_ok = false;
     bool tag_trusted = true;
     double tag_since = 0.0;    // 门关着时，标签从什么时候开始一直看得到

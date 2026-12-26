@@ -85,7 +85,8 @@ public:
             "vlp_points", qos, std::bind(&SensorGuard::lidar3d_cb, this, std::placeholders::_1));
         // 图像一帧有几百 KB，发布方支持可靠传输时就用可靠传输，否则容易丢
         image_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-            "camera_front/image", rclcpp::BestAvailableQoS().keep_last(2), std::bind(&SensorGuard::image_cb, this, std::placeholders::_1));
+            "camera_front/image", rclcpp::BestAvailableQoS().keep_last(2),
+            std::bind(&SensorGuard::image_cb, this, std::placeholders::_1));
         imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>(
             "imu", qos, std::bind(&SensorGuard::imu_cb, this, std::placeholders::_1));
         baro_sub_ = this->create_subscription<sensor_msgs::msg::FluidPressure>(
@@ -113,16 +114,17 @@ private:
     }
 
     // 收到一帧。reason 是数值不合理的原因，空的表示没有问题
-    // 数据的时间戳太旧也不能用：驱动或者网络堵住时，数据还在来，但已经是很久以前的了
-    void receive(const std::string& name, const std_msgs::msg::Header& header, uint64_t digest, std::string reason = "")
+    // 数据的时间戳太旧也不能用：驱动或者网络堵住时，数据还在来，但已经是很久以前的了。这时返回 false，不要往下传
+    bool receive(const std::string& name, const std_msgs::msg::Header& header, uint64_t digest, std::string reason = "")
     {
         const double time = get_time();
-        const double age = time - rclcpp::Time(header.stamp).seconds();
-        if (reason.empty() && max_age > 0.0 && age > max_age)
+        const bool fresh = max_age <= 0.0 || time - rclcpp::Time(header.stamp).seconds() < max_age;
+        if (!fresh)
         {
             reason = "data is too old";
         }
         monitors[name].add(time, digest, reason.empty(), reason);
+        return fresh;
     }
 
     // ---------- 各个传感器 ----------
@@ -130,9 +132,10 @@ private:
     {
         const auto valid = std::count_if(msg->ranges.begin(), msg->ranges.end(), [&msg](float r)
                                          { return std::isfinite(r) && r >= msg->range_min && r <= msg->range_max; });
-        receive("laser", msg->header, get_digest(msg->ranges.data(), msg->ranges.size() * sizeof(float)),
-                valid < 0.05 * static_cast<double>(msg->ranges.size()) ? "no valid range, covered?" : "");
-        if (source == LASER)
+        const bool fresh =
+            receive("laser", msg->header, get_digest(msg->ranges.data(), msg->ranges.size() * sizeof(float)),
+                    valid < 0.05 * static_cast<double>(msg->ranges.size()) ? "no valid range, covered?" : "");
+        if (source == LASER && fresh)
         {
             scan_pub_->publish(*msg);
         }
@@ -140,8 +143,11 @@ private:
 
     void lidar3d_cb(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
     {
-        receive("lidar3d", msg->header, get_digest(msg->data.data(), msg->data.size(), 7),
-                msg->width * msg->height < 100 ? "too few points, covered?" : "");
+        if (!receive("lidar3d", msg->header, get_digest(msg->data.data(), msg->data.size(), 7),
+                     msg->width * msg->height < 100 ? "too few points, covered?" : ""))
+        {
+            return;
+        }
         if (monitors["lidar3d"].is_ok())
         {
             points_pub_->publish(*msg);    // 代价地图用，坏掉的点云不给它
@@ -172,10 +178,10 @@ private:
         auto scan = slice_depth(*msg, *camera_info, to_base, to_scan, depth_slice);
         scan.header.frame_id = depth_scan_frame;
         const auto valid =
-            std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return std::isfinite(r); });
-        receive("depth", msg->header, get_digest(msg->data.data(), msg->data.size(), 61),
-                valid < 5 ? "too few points" : "");
-        if (source == DEPTH)
+            std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return !std::isnan(r); });
+        const bool fresh = receive("depth", msg->header, get_digest(msg->data.data(), msg->data.size(), 61),
+                                   valid < 5 ? "too few points" : "");
+        if (source == DEPTH && fresh)
         {
             scan_pub_->publish(scan);
         }
@@ -310,10 +316,8 @@ private:
         lidar3d_was_ok = lidar3d_ok;
         update_backup(laser_ok, lidar3d_ok);
         const Source old_source = source;
-        source = laser_ok                                      ? LASER
-                 : lidar3d_ok                                  ? LIDAR3D
-                 : depth_sub_ && monitors["depth"].is_ok() ? DEPTH
-                                                               : NO_SOURCE;
+        const bool depth_ok = depth_sub_ && monitors["depth"].is_ok();
+        source = laser_ok ? LASER : lidar3d_ok ? LIDAR3D : depth_ok ? DEPTH : NO_SOURCE;
         if (source != old_source)
         {
             RCLCPP_WARN(this->get_logger(), "Scan source is %s now.", get_source_name().c_str());
@@ -345,7 +349,8 @@ private:
                 "camera_front/camera_info", qos,
                 [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { camera_info = msg; });
             depth_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-                "camera_front/depth/image", rclcpp::BestAvailableQoS().keep_last(2), std::bind(&SensorGuard::depth_cb, this, std::placeholders::_1));
+                "camera_front/depth/image", rclcpp::BestAvailableQoS().keep_last(2),
+                std::bind(&SensorGuard::depth_cb, this, std::placeholders::_1));
         }
         else if (!need_depth && depth_sub_)
         {

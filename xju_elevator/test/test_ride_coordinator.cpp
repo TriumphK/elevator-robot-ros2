@@ -38,6 +38,7 @@ protected:
             {
                 in.in_cabin = move == Move::TO_CABIN || (in.in_cabin && move != Move::TO_EXIT);
                 in.out_of_door = move == Move::TO_EXIT;
+                in.facing_door = in.facing_door || move == Move::TO_CABIN;
             }
             move = Move::NONE;
         }
@@ -123,6 +124,21 @@ TEST_F(CoordinatorTest, WholeTrip)
     EXPECT_TRUE(said(Prompt::CALL));
     EXPECT_TRUE(said(Prompt::SELECT_FLOOR));
     EXPECT_TRUE(said(Prompt::THANKS));
+}
+
+// 在轿厢里接到任务，车头没有朝着门：先掉头，再看门
+TEST_F(CoordinatorTest, FaceDoor)
+{
+    in.in_cabin = true;
+    in.facing_door = false;
+    coordinator.start(2, true);
+    run(5.0);
+    EXPECT_EQ(std::count(moves.begin(), moves.end(), Move::TO_CABIN), 1);
+    EXPECT_TRUE(in.facing_door);
+    EXPECT_TRUE(said(Prompt::SELECT_FLOOR));
+    ride_to(2);
+    run_until(State::DONE);
+    EXPECT_EQ(std::count(moves.begin(), moves.end(), Move::TO_CABIN), 1);
 }
 
 // 门口有人在走，一直让；站着不动的多等 4 s

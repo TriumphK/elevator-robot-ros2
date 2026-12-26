@@ -1,0 +1,86 @@
+## sensor_guard_node
+监视每个传感器，坏了就换备用的，走不了就停车。定位、导航、看门都只用它发布的 `/scan`，所以换传感器时它们不用改。
+
+### 运行
+[elevator_launch.py](elevator_launch.md) 已经启动它。单独运行：
+
+```bash
+ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
+```
+
+### 怎么算坏了
+
+| 情况 | 判断方法 |
+| --- | --- |
+| 断流 | 超过一段时间没有数据，见下面的 `_timeout` 参数 |
+| 卡死 | 数据还在来，内容却一个字节都不变。真实的传感器都有噪声，不会这样。相机和里程计停着时本来就不变，只在车动的时候检查 |
+| 不合理 | 激光几乎没有有效的点（被挡住了）、IMU 测到的重力差了 1.5 m/s² 以上、气压突然跳变、里程计跳变，或者让车走车却不动 |
+| 太旧 | 时间戳比现在晚了 `max_age` 以上，多半是驱动或者网络堵住了 |
+
+变坏马上生效，恢复要连续正常 2 s。
+
+### 换成什么
+
+| `/scan` 的来源 | 什么时候用 | 限速 |
+| --- | --- | --- |
+| 二维激光 | 平时 | 不限 |
+| 三维激光离地 0.1 到 1.2 m 的一层 | 二维激光坏了 | 0.4 m/s |
+| 深度相机同样高度的一层 | 二维、三维激光都坏了 | 0.25 m/s |
+| 没有 | 三种都坏了 | 停车 |
+
+- 切出来的一层里，能看到更远处的方向填 `inf`，表示前面是空的；没有数据的方向填 `nan`，表示不知道，不会被当成没有障碍
+- 二维激光坏了以后，前面两个超声波小于 `ultrasonic_stop` 就不再往前走
+- 三维激光坏了，给代价地图发一帧空的点云，免得它一直拿最后一帧当真
+- 里程计坏了马上停车。断一小会儿只是停一下，超过 `pause_delay` 才在 `sensor_health` 里报告不能走，由乘梯流程去求助
+
+### 参数
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `base_frame` | `base_link` | 车体坐标系 |
+| `depth_scan_frame` | `laser_link` | 深度相机切出来的一层放在哪个坐标系，要求水平 |
+| `lidar3d_speed` | 0.4 | 用三维激光时最快多少 m/s |
+| `depth_speed` | 0.25 | 用深度相机时最快多少 m/s |
+| `pause_delay` | 3.0 | 不能走多久以后才报告 s |
+| `max_age` | 1.0 | 数据最多晚到多久 s，0 表示不检查。传感器的时钟和电脑没有对准时要设成 0 |
+| `ultrasonic_stop` | 0.1 | 超声波小于它就不再往前走 m |
+| `min_height` | 0.1 | 切哪一层：离地最低 m |
+| `max_height` | 1.2 | 离地最高 m |
+| `base_height` | 0.07 | `base_link` 离地多高 m |
+| `depth_range` | 4.5 | 深度相机最远用到多少 m |
+| `laser_timeout` | 0.5 | 二维激光多久没有数据算断流 s |
+| `lidar3d_timeout` | 0.6 | 三维激光 |
+| `depth_timeout` | 1.5 | 深度图 |
+| `camera_timeout` | 2.0 | 彩色图像 |
+| `imu_timeout` | 0.3 | IMU |
+| `barometer_timeout` | 1.0 | 气压计 |
+| `odom_timeout` | 0.4 | 里程计 |
+
+### 话题
+
+| 话题 | 类型 | 方向 |
+| --- | --- | --- |
+| `/scan_front` | `sensor_msgs/LaserScan`，二维激光 | 订阅 |
+| `/vlp_points` | `sensor_msgs/PointCloud2`，三维激光 | 订阅 |
+| `/camera_front/image` | `sensor_msgs/Image` | 订阅，只看好不好 |
+| `/camera_front/depth/image`、`/camera_front/camera_info` | 深度图和内参 | 两种激光都坏了才订阅 |
+| `/ultra_left_front`、`/ultra_right_front` | `sensor_msgs/Range` | 二维激光坏了才订阅 |
+| `/imu` | `sensor_msgs/Imu` | 订阅，只看好不好 |
+| `/air_pressure` | `sensor_msgs/FluidPressure` | 订阅，只看好不好 |
+| `/odom` | `nav_msgs/Odometry` | 订阅，只看好不好 |
+| `/cmd_vel_smoothed` | `geometry_msgs/Twist`，Nav2 给的速度 | 订阅 |
+| `/scan` | `sensor_msgs/LaserScan`，给定位、导航、看门用 | 发布 |
+| `/obstacle_points` | `sensor_msgs/PointCloud2`，给代价地图用 | 发布 |
+| `/cmd_vel` | `geometry_msgs/Twist`，给底盘 | 发布 |
+| `/speed_limit` | `nav2_msgs/SpeedLimit`，让 Nav2 按限速规划 | 发布 |
+| `/sensor_health` | `xju_interfaces/SensorHealth` | 发布 |
+
+### 试一下
+
+```bash
+ros2 topic echo /sensor_health
+# 另一个终端，让二维激光断流
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: laser, mode: drop}"
+```
+
+终端里先出现 `Sensor laser fails, no data.`，再出现 `Scan source is lidar3d now.`。

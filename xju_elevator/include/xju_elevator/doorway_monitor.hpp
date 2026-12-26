@@ -53,7 +53,8 @@ enum class DoorState
 
 /*
     用激光看门、看人、看路
-    ---门：激光能穿过门洞就是开着，打在门的位置就是关着，被人挡在前面就保持原来的判断
+    ---门：激光能穿过门洞就是开着，打在门的位置就是关着
+       被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断
     ---人：轿厢里和门口除了墙以外的激光点。激光分不出人和东西，所以不动的也当作人
     ---路：进电梯、出电梯的通道上有没有障碍
 */
@@ -62,8 +63,9 @@ class DoorwayMonitor
 public:
     struct Params
     {
-        double open_ratio = 0.5;         // 门洞里这么多的方向能穿过去，是开着
-        double closed_ratio = 0.6;       // 这么多的方向被门挡住，是关着
+        double min_seen = 0.3;           // 门洞至少有这么多看得清，才判断门
+        double open_ratio = 0.5;         // 看得清的方向里，这么多能穿过去，是开着
+        double closed_ratio = 0.6;       // 这么多被门挡住，是关着
         double compare_period = 0.4;     // 隔多久比较一次有没有动 s
         double move_distance = 0.10;     // 中心移动超过它，是在动 m
         int move_count = 4;              // 点数变化超过它，而且
@@ -116,7 +118,7 @@ public:
                     static_cast<int>((cross_y + size.door_width / 2.0) / size.door_width * bins), 0, bins - 1);
                 if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
                 {
-                    blocked[bin] = 1;
+                    blocked[bin] = blocked[bin] || std::fabs(point.y) < size.door_width / 2.0 - 0.08;
                 }
                 else if (no_return || (valid && (inside ? point.x >= door_x + size.door_outer
                                                         : point.x <= door_x - size.door_inner)))
@@ -137,13 +139,12 @@ public:
             blocked_count += blocked[i];
             through_count += !blocked[i] && through[i];
         }
-        if (blocked_count >= params.closed_ratio * bins)
+        const int seen = through_count + blocked_count;
+        if (seen >= params.min_seen * bins)
         {
-            door = DoorState::CLOSED;
-        }
-        else if (through_count >= params.open_ratio * bins)
-        {
-            door = DoorState::OPEN;
+            door = blocked_count >= params.closed_ratio * seen ? DoorState::CLOSED
+                   : through_count >= params.open_ratio * seen ? DoorState::OPEN
+                                                               : door;
         }
         if (door == DoorState::CLOSED)
         {

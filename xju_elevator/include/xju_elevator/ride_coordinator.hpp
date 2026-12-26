@@ -100,6 +100,7 @@ public:
         // 位置
         bool in_cabin = false;        // 整个机器人都在轿厢里
         bool out_of_door = false;     // 已经完全出了电梯门
+        bool facing_door = true;      // 在轿厢里时车头朝着门
         // 看
         bool can_move = true;         // 测距传感器和里程计能用
         DoorState door = DoorState::UNKNOWN;
@@ -258,6 +259,7 @@ public:
                 break;
 
             case State::WAIT_FLOOR:
+                face_door(in, out);
                 if (in.riding)
                 {
                     enter(State::RIDING);
@@ -290,6 +292,7 @@ public:
                 break;
 
             case State::IDENTIFY:
+                face_door(in, out);
                 if (in.riding)
                 {
                     enter(State::RIDING);
@@ -309,6 +312,7 @@ public:
                 break;
 
             case State::WAIT_DOOR:
+                face_door(in, out);
                 if (in.riding)
                 {
                     enter(State::RIDING);    // 没来得及出去，电梯又走了
@@ -401,10 +405,21 @@ private:
         return in.riding && in.in_cabin && door != DoorState::OPEN;
     }
 
+    // 没有朝着门就看不到门（在轿厢里才接到任务，或者出去时被打断），回停车点掉个头。失败了过一会儿再试
+    void face_door(const Input& in, Output& out)
+    {
+        if (in.in_cabin && !in.facing_door && !in.riding && !in.people_moving && state_time > turn_time)
+        {
+            turn_time = state_time + 30.0;
+            out.move = Move::TO_CABIN;
+        }
+    }
+
     void enter(State value)
     {
         state = value;
         state_time = 0.0;
+        turn_time = 1.0;
         calm_time = 0.0;
         settle_time = 0.0;
         if (state != State::RIDING)
@@ -590,6 +605,7 @@ private:
     std::string reason;
     Move next_move = Move::NONE;
     double state_time = 0.0;
+    double turn_time = 1.0;    // 这个阶段过了多久可以掉头
     double calm_time = 0.0;
     double settle_time = 0.0;
     double call_time = 0.0;

@@ -129,6 +129,30 @@ TEST_F(DoorwayTest, DoorFromWaitingPose)
     EXPECT_TRUE(monitor.is_enter_clear());
 }
 
+// 离门很近时，很多方向斜着打在门套的侧面上，不能当成门
+TEST_F(DoorwayTest, DoorNearby)
+{
+    for (const double x : {0.0, 0.1, 0.2, 0.3, 0.4})
+    {
+        scene.door = 0.0;
+        look({x, 0.05, 0.1}, 1.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::CLOSED) << x;
+        scene.door = 1.0;
+        look({x, 0.05, 0.1}, 1.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << x;
+    }
+    // 正对着门、斜着看，从外面走过来
+    for (const Pose2D& pose : {Pose2D{1.6, 0.0, 3.14}, Pose2D{2.4, 0.0, 3.14}, Pose2D{2.0, 1.2, -2.3}, Pose2D{3.5, -1.0, 2.9}})
+    {
+        scene.door = 0.0;
+        look(pose, 1.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::CLOSED) << pose.x;
+        scene.door = 1.0;
+        look(pose, 1.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << pose.x;
+    }
+}
+
 // 有人从轿厢里走出来：一直算在动，走远了才没有人
 TEST_F(DoorwayTest, PersonWalksOut)
 {

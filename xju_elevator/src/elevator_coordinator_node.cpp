@@ -247,6 +247,7 @@ private:
         in.riding = ride.state == RideState::RIDING;
         in.in_cabin = floor.in_cabin;
         in.out_of_door = robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
+        in.facing_door = std::fabs(robot.yaw) < 0.6;
         in.can_move = health.can_move;
         in.door = seeing ? doorway.get_door() : DoorState::UNKNOWN;
         in.people_present = !seeing || doorway.is_people_present();
@@ -558,7 +559,7 @@ private:
             marker.scale.y = marker.scale.z = 0.05;
         }
         auto& text = add_marker(array, visualization_msgs::msg::Marker::TEXT_VIEW_FACING, 0.1, 0.1, 0.1);
-        const Point2D place = transform(f.elevator, {-2.2, 0.0});
+        const Point2D place = transform(f.elevator, {-1.7, 0.0});
         text.pose.position.x = place.x;
         text.pose.position.y = place.y;
         text.pose.position.z = 1.0;

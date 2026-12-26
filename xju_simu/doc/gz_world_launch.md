@@ -20,11 +20,13 @@ ros2 launch xju_simu gz_world_launch.py gui:=false
 | --- | --- | --- |
 | `world` | `simple.sdf` | `worlds` 目录下的文件名 |
 | `model` | `xju_model.urdf.xacro` | `urdf` 目录下的文件名 |
+| `model_args` | 空 | 传给车型文件的 xacro 参数，比如 `camera_rate:=5` |
 | `bridge_config` | `bridge_diff.yaml` | `config` 目录下的桥接配置，要和车型对应 |
 | `x_pos` | `0.0` | 小车初始位置，单位 m |
 | `y_pos` | `0.0` | 同上 |
 | `z_pos` | `0.07` | 轮子半径是 0.07 m，这个高度刚好着地 |
 | `gui` | `true` | `false` 时不开界面，雷达和相机照样有数据 |
+| `gui_config` | 空 | Gazebo 界面配置的完整路径，主要是视角。空的用默认的 |
 | `bridge_node` | `true` | 是否启动 [xju_bridge_node](xju_bridge_node.md) |
 
 车型和桥接配置要一起换：
@@ -34,6 +36,12 @@ ros2 launch xju_simu gz_world_launch.py gui:=false
 | 差速 | `xju_model.urdf.xacro` | `bridge_diff.yaml` |
 | 阿克曼 | `xju_ackermann_model.urdf.xacro` | `bridge_ackermann.yaml` |
 | 三轮 | `xju_tricycle_model.urdf.xacro` | `bridge_tricycle.yaml` |
+
+差速小车能用 `model_args` 改的有 `camera_rate`（帧率，默认 10）、`camera_width`、`camera_height`（默认 1280、720）、`camera_noise`（噪声的标准差，画面最亮是 1，默认 0）：
+
+```bash
+ros2 launch xju_simu gz_world_launch.py model_args:="camera_rate:=5 camera_width:=640 camera_height:=360"
+```
 
 阿克曼和三轮还需要加载控制器，直接用 [ackermann_launch.py](ackermann_launch.md)、[tricycle_launch.py](tricycle_launch.md) 更方便。
 

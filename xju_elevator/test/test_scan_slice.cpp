@@ -65,6 +65,10 @@ TEST(ScanSlice, Cloud)
     EXPECT_NEAR(get_front(scan), 3.9, 0.01);
     // 后面什么都没有，只有地面
     EXPECT_TRUE(std::isnan(scan.ranges[0]));
+    // 墙在能用的距离以外
+    SliceParams near;
+    near.range_max = 3.0;
+    EXPECT_TRUE(std::isinf(get_front(slice_cloud(cloud, to_base, to_base.inverse(), near))));
 }
 
 // 深度相机往下倾斜 10 度，m 和 mm 两种格式结果一样
@@ -107,4 +111,17 @@ TEST(ScanSlice, Depth)
         // 视野两侧看不到的方向没有数据
         EXPECT_TRUE(std::isnan(scan.ranges[scan.ranges.size() / 4]));
     }
+
+    // 前面是空的：深度是 inf，说明能用的距离以内没有东西；深度是 nan 或者 0，说明不知道
+    SliceParams near;
+    near.range_max = 4.5;
+    for (uint32_t i = 0; i < image.width * image.height; ++i)
+    {
+        const float depth = std::numeric_limits<float>::infinity();
+        const uint16_t zero = 0;
+        std::memcpy(&image.data[i * 4], &depth, 4);
+        std::memcpy(&image_mm.data[i * 2], &zero, 2);
+    }
+    EXPECT_TRUE(std::isinf(get_front(slice_depth(image, info, to_base, to_scan, near, 2))));
+    EXPECT_TRUE(std::isnan(get_front(slice_depth(image_mm, info, to_base, to_scan, near, 2))));
 }

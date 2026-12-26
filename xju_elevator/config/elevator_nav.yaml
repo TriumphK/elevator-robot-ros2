@@ -14,12 +14,17 @@ velocity_smoother:
     max_velocity: [0.6, 0.0, 0.5]
 
 # 三维激光的点云先经过 sensor_guard_node 检查，坏掉的不会进代价地图
+# scan 里 inf 的方向也用来清除障碍，否则用深度相机时，电梯门开了以后，关门时留下的障碍清不掉
+# Nav2 把 inf 换成 range_max（深度相机是 4.5 m）处的一个点，obstacle_max_range 要比它小，不然会当成障碍
 global_costmap:
   global_costmap:
     ros__parameters:
       obstacle_layer:
         laser_3d:
           topic: /obstacle_points
+        laser_2d:
+          inf_is_valid: true
+          obstacle_max_range: 4.4
 
 local_costmap:
   local_costmap:
@@ -27,3 +32,6 @@ local_costmap:
       obstacle_layer:
         laser_3d:
           topic: /obstacle_points
+        laser_2d:
+          inf_is_valid: true
+          obstacle_max_range: 4.4
