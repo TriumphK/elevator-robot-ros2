@@ -153,6 +153,24 @@ TEST_F(DoorwayTest, DoorNearby)
     }
 }
 
+// 有人站在门中间、从门口走进来，门还是开着的
+TEST_F(DoorwayTest, PersonInDoorway)
+{
+    for (const Pose2D& robot : {PARK, Pose2D{0.1, 0.0, 0.0}, WAITING, Pose2D{2.0, 0.0, 3.14}})
+    {
+        scene.door = 1.0;
+        scene.people.clear();
+        look(robot, 1.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x;
+        look(robot, 3.0,
+             [&](double t)
+             {
+                 scene.people = {{1.6 - 0.4 * t, 0.15 - 0.1 * t}};
+                 EXPECT_NE(monitor.get_door(), DoorState::CLOSED) << robot.x << " " << t;
+             });
+    }
+}
+
 // 有人从轿厢里走出来：一直算在动，走远了才没有人
 TEST_F(DoorwayTest, PersonWalksOut)
 {

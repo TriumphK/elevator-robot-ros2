@@ -52,6 +52,12 @@ public:
     {
     }
 
+    // 重新订阅以后从头开始判断，收到第一帧就算正常
+    void reset()
+    {
+        *this = SensorMonitor(params);
+    }
+
     void add(double time, uint64_t digest, bool valid = true, const std::string& reason = "")
     {
         if (!received || digest != last_digest)

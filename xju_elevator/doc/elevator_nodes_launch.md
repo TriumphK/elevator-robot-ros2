@@ -28,6 +28,6 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 - 激光用 `/scan`，速度发到 `/cmd_vel_smoothed`。这两个都要经过 `sensor_guard`，否则传感器坏了时不会停车
 - 地图由 `map_server` 发布，定位用 AMCL，能收 `/initialpose`
 - 代价地图里三维激光的话题改成 `/obstacle_points`
-- 到点精度 0.12 m、0.15 rad 左右。轿厢只有 1.6 m，停得太偏会进不去或者掉不了头
+- 到点精度 0.2 m、0.15 rad 左右。轿厢只有 1.6 m，停得太偏会挡住别人，或者掉不了头
 
 `config/elevator_nav.yaml` 就是照这些要求改的，可以参考。

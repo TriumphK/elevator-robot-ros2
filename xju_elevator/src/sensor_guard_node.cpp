@@ -304,16 +304,16 @@ private:
 
         const bool laser_ok = monitors["laser"].is_ok();
         const bool lidar3d_ok = monitors["lidar3d"].is_ok();
-        if (lidar3d_was_ok && !lidar3d_ok)
+        if (!lidar3d_ok && time - empty_time > 0.5)
         {
-            // 代价地图会一直用最后一帧点云，发一帧空的，免得旧数据把新的障碍物清掉
+            // 代价地图会一直用最后一帧点云，换成空的，免得旧数据把新的障碍物清掉
+            empty_time = time;
             sensor_msgs::msg::PointCloud2 empty;
             sensor_msgs::PointCloud2Modifier(empty).setPointCloud2FieldsByString(1, "xyz");
             empty.header.stamp = this->now();
             empty.header.frame_id = base_frame;
             points_pub_->publish(empty);
         }
-        lidar3d_was_ok = lidar3d_ok;
         update_backup(laser_ok, lidar3d_ok);
         const Source old_source = source;
         const bool depth_ok = depth_sub_ && monitors["depth"].is_ok();
@@ -345,6 +345,7 @@ private:
         const bool need_depth = !laser_ok && !lidar3d_ok;
         if (need_depth && !depth_sub_)
         {
+            monitors["depth"].reset();
             info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
                 "camera_front/camera_info", qos,
                 [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { camera_info = msg; });
@@ -462,7 +463,7 @@ private:
     // 状态
     std::map<std::string, SensorMonitor> monitors;
     Source source = NO_SOURCE;
-    bool lidar3d_was_ok = false;
+    double empty_time = 0.0;    // 上次发空点云的时间
     bool stopped = true;
     double speed_limit = 0.0;
     double sent_limit = -1.0;

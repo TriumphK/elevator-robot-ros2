@@ -97,6 +97,18 @@ public:
         new_pressure = pressure;
         const RideEvent event = baro.update(time, pressure);
         check_drift(time);
+        if (riding && by_baro && handover_time >= 0.0)
+        {
+            if (baro.is_riding())
+            {
+                handover_time = -1.0;
+            }
+            else if (time - handover_time > 4.0)
+            {
+                riding = false;    // 气压一直没有变，IMU 坏之前只是晃了一下
+                handover_time = -1.0;
+            }
+        }
         if (event == RideEvent::STARTED && !riding)
         {
             // IMU 正常而且小车一直停着，IMU 又没有感觉到加速，那是开关门、漂移引起的气压变化，不理它
@@ -253,6 +265,7 @@ private:
         result = value;
         riding = false;
         by_baro = false;
+        handover_time = -1.0;
         pure_stop_time = -1.0;
         ++ride_count;
         // 几个检测器都从现在的高度重新开始，避免同一趟算两次
@@ -269,15 +282,11 @@ private:
         {
             return;
         }
-        if (is_baro_usable() && baro.is_riding())
-        {
-            by_baro = true;
-            return;
-        }
         if (is_baro_usable())
         {
-            // 刚起步 IMU 就坏了，气压计还没有反应过来，等它判断
-            riding = false;
+            // 交给气压计。刚起步 IMU 就坏了的话，气压计还没有反应过来，要等它几秒
+            by_baro = true;
+            handover_time = baro.is_riding() ? -1.0 : baro_time;
             return;
         }
         RideResult lost;
@@ -310,6 +319,7 @@ private:
     double steady_since = 0.0;
     bool riding = false;
     bool by_baro = false;    // 这一趟由气压计判断什么时候停
+    double handover_time = -1.0;    // IMU 坏了，什么时候交给气压计的。气压计反应过来以后是 -1
     double pure_stop_time = -1.0;
     double imu_time = std::numeric_limits<double>::quiet_NaN();
     double motion_time = -1e9;

@@ -135,6 +135,55 @@ TEST(RideEstimator, BothFail)
 }
 
 // 车还在轿厢里转身，电梯就走了：IMU 不算数，由气压计补上
+// IMU 先坏，过一会儿气压计也坏了，不管什么时候坏，这一趟都不能漏掉
+TEST(RideEstimator, FailOneAfterAnother)
+{
+    for (double when = 1.0; when < 6.0; when += 0.5)
+    {
+        for (const double gap : {0.0, 0.3, 1.0})
+        {
+            RideSimulator s;
+            s.wait(12.0);
+            const double start = s.time;
+            s.on_step = [&s, start, when, gap](double t)
+            {
+                if (s.imu_alive && t > start + when)
+                {
+                    s.fail_imu();
+                }
+                if (s.baro_alive && t > start + when + gap)
+                {
+                    s.fail_baro();
+                }
+            };
+            s.ride(-8.1);
+            s.wait(10.0);
+            SCOPED_TRACE(when);
+            EXPECT_EQ(s.estimator.get_ride_count(), 1U) << gap;
+            EXPECT_NE(s.estimator.get_result().note, "") << gap;
+            EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::UNKNOWN);
+        }
+    }
+}
+
+// 只是晃了一下 IMU 就坏了，气压没有变，过几秒就知道没有动
+TEST(RideEstimator, FalseStartThenImuFails)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    const double start = s.time;
+    s.on_step = [&s, start](double t)
+    {
+        if (s.imu_alive && t > start + 1.2)
+        {
+            s.fail_imu();
+        }
+    };
+    s.wait(8.0);
+    EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::STILL);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+}
+
 TEST(RideEstimator, RobotMoving)
 {
     RideSimulator s;

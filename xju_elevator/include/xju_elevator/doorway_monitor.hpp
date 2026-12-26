@@ -53,7 +53,7 @@ enum class DoorState
 
 /*
     用激光看门、看人、看路
-    ---门：激光能穿过门洞就是开着，打在门的位置就是关着
+    ---门：激光能穿过门洞就是开着，在门的位置打到一个平面就是关着。有人站在门中间不是平面，不会当成门
        被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断
     ---人：轿厢里和门口除了墙以外的激光点。激光分不出人和东西，所以不动的也当作人
     ---路：进电梯、出电梯的通道上有没有障碍
@@ -63,9 +63,10 @@ class DoorwayMonitor
 public:
     struct Params
     {
-        double min_seen = 0.3;           // 门洞至少有这么多看得清，才判断门
+        double min_seen = 0.35;          // 门洞至少有这么多看得清，才判断门
         double open_ratio = 0.5;         // 看得清的方向里，这么多能穿过去，是开着
-        double closed_ratio = 0.6;       // 这么多被门挡住，是关着
+        double closed_ratio = 0.8;       // 这么多被门挡住，是关着
+        double door_flatness = 0.06;     // 门是平的，打在门上的点前后差不到这么多 m
         double compare_period = 0.4;     // 隔多久比较一次有没有动 s
         double move_distance = 0.10;     // 中心移动超过它，是在动 m
         int move_count = 4;              // 点数变化超过它，而且
@@ -96,7 +97,7 @@ public:
         const bool inside = laser.x < door_x;
         const int bins = std::max(1, static_cast<int>(std::lround(size.door_width / 0.1)));
         std::vector<char> through(bins, 0);
-        std::vector<char> blocked(bins, 0);
+        std::vector<double> blocked(bins, 0.0);    // 打在门的位置的点，离轿厢中心多远，0 是没有
         std::vector<Point2D> points;
 
         for (size_t i = 0; i < scan.ranges.size(); ++i)
@@ -118,7 +119,10 @@ public:
                     static_cast<int>((cross_y + size.door_width / 2.0) / size.door_width * bins), 0, bins - 1);
                 if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
                 {
-                    blocked[bin] = blocked[bin] || std::fabs(point.y) < size.door_width / 2.0 - 0.08;
+                    if (std::fabs(point.y) < size.door_width / 2.0 - 0.08)
+                    {
+                        blocked[bin] = point.x;
+                    }
                 }
                 else if (no_return || (valid && (inside ? point.x >= door_x + size.door_outer
                                                         : point.x <= door_x - size.door_inner)))
@@ -132,20 +136,7 @@ public:
             }
         }
 
-        int through_count = 0;
-        int blocked_count = 0;
-        for (int i = 0; i < bins; ++i)
-        {
-            blocked_count += blocked[i];
-            through_count += !blocked[i] && through[i];
-        }
-        const int seen = through_count + blocked_count;
-        if (seen >= params.min_seen * bins)
-        {
-            door = blocked_count >= params.closed_ratio * seen ? DoorState::CLOSED
-                   : through_count >= params.open_ratio * seen ? DoorState::OPEN
-                                                               : door;
-        }
+        update_door(through, blocked);
         if (door == DoorState::CLOSED)
         {
             // 关着的门板不是人
@@ -204,6 +195,42 @@ private:
             return std::fabs(point.y) < size.door_width / 2.0 - size.wall_margin;
         }
         return point.x < door_x + size.lobby_depth && std::fabs(point.y) < size.door_width / 2.0 + size.lobby_margin;
+    }
+
+    void update_door(const std::vector<char>& through, const std::vector<double>& blocked)
+    {
+        const int bins = static_cast<int>(through.size());
+        std::vector<double> hits;
+        int through_count = 0;
+        for (int i = 0; i < bins; ++i)
+        {
+            if (blocked[i] > 0.0)
+            {
+                hits.push_back(blocked[i]);
+            }
+            else
+            {
+                through_count += through[i];
+            }
+        }
+        const int seen = through_count + static_cast<int>(hits.size());
+        if (seen < params.min_seen * bins)
+        {
+            return;
+        }
+        if (through_count >= params.open_ratio * seen)
+        {
+            door = DoorState::OPEN;
+            return;
+        }
+        std::nth_element(hits.begin(), hits.begin() + hits.size() / 2, hits.end());
+        const double middle = hits[hits.size() / 2];
+        const auto flat = std::count_if(hits.begin(), hits.end(),
+                                        [&](double x) { return std::fabs(x - middle) < params.door_flatness; });
+        if (flat >= params.closed_ratio * seen && flat >= params.min_seen * bins)
+        {
+            door = DoorState::CLOSED;
+        }
     }
 
     void update_people(const std::vector<Point2D>& points, double time)

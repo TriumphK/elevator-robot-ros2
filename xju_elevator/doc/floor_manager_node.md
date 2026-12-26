@@ -20,8 +20,8 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | 人 | 随时 | 服务 `/elevator/set_floor`，直接采用 |
 
 - 每种证据都留了出错的余地。高度算错了，门开以后标签和激光能把它纠正过来，地图也跟着换
-- IMU 和气压计都坏了，门关过又打开，就当作可能在任何一层，只靠标签和激光
-- 门开了 `ask_delay` 秒还判断不出来，`status` 变成 `ASK_PERSON`，由乘梯流程去问人
+- IMU 和气压计都坏了，门关了 `min_trip_time` 以上又打开，就当作可能在任何一层，只靠标签和激光
+- 门开着的时间加起来超过 `ask_delay` 还判断不出来，`status` 变成 `ASK_PERSON`，由乘梯流程去问人
 - 门关着还一直看得到外面的标签，说明相机的画面是旧的，先不相信它
 
 ### 怎么换地图
@@ -40,14 +40,15 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | `camera_frame` | `camera_front_link` | 相机坐标系，用来看标签有多远 |
 | `inside_margin` | 0.25 | 离轿厢壁多远才算在轿厢里 m |
 | `min_probability` | 0.95 | 概率超过它才换地图 |
-| `ask_delay` | 8.0 | 门开了多久还判断不出来就问人 s |
+| `ask_delay` | 5.0 | 门开着多久还判断不出来就问人 s |
+| `min_trip_time` | 4.0 | 电梯走一层至少要多少 s。门关上不到这么久又打开，楼层不会变 |
 | `load_timeout` | 5.0 | 换地图等多久 s |
 | `load_retries` | 3 | 换地图最多试几次 |
 | `use_tag` | `true` | 用不用标签 |
 | `tag_timeout` | 0.6 | 多久以前看到的标签还算数 s |
 | `tag_distance` | 5.0 | 多远以内的标签才算数 m |
 | `use_laser` | `true` | 用不用激光判断楼层 |
-| `lost_score` | 0.4 | 激光和地图的吻合程度比它低，持续 3 s，算定位跑偏了 |
+| `lost_score` | 0.4 | 激光和地图的吻合程度比它低，持续 3 s，算定位跑偏了，在附近重新对准 |
 
 楼层表、电梯尺寸的参数见 [config/elevator.yaml](../config/elevator.yaml) 里的注释。
 

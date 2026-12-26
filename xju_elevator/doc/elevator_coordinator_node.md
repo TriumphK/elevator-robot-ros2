@@ -37,7 +37,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `IDENTIFY` | 停了，但是不确定是几楼 | 楼层管理判断出来了，或者人告诉它了 |
 | `WAIT_DOOR` | 到了，等门开。6 s 还没开就请人按开门键 | 门开了 |
 | `YIELD_EXIT` | 让人先走 | 没有人在动，路也通 |
-| `EXITING` | 出电梯 | 到了 |
+| `EXITING` | 出电梯，走到出梯点 | 到了 |
 | `GO_GOAL` | 去目标位置 | 到了，动作结束 |
 | `PAUSED` | 传感器坏到不能走了，停在原地求助 | 恢复了，按当时的情况接着走 |
 

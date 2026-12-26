@@ -93,6 +93,19 @@ TEST(SensorMonitor, Invalid)
     EXPECT_EQ(monitor.get_detail(), "bad");
 }
 
+// 重新订阅以后，收到第一帧就能用，不用再等 2 s
+TEST(SensorMonitor, Reset)
+{
+    SensorMonitor monitor = make_monitor();
+    monitor.add(0.0, 1);
+    EXPECT_EQ(monitor.update(0.0), SensorState::OK);
+    EXPECT_EQ(monitor.update(5.0), SensorState::LOST);
+    monitor.reset();
+    EXPECT_EQ(monitor.update(5.1), SensorState::LOST);
+    monitor.add(5.2, 2);
+    EXPECT_EQ(monitor.update(5.2), SensorState::OK);
+}
+
 TEST(SensorMonitor, Digest)
 {
     float a[4] = {1.0F, 2.0F, 3.0F, 4.0F};

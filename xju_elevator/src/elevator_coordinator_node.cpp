@@ -364,6 +364,7 @@ private:
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
         navigator.send_goal(goal);
         navigating = true;
+        move_goal = pose;
         move_deadline = this->now().seconds() + timeout;
         RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f.", pose.x, pose.y, pose.yaw);
     }
@@ -392,8 +393,19 @@ private:
             navigator.cancel_goal();
         }
         navigating = false;
-        return status == xju_pnc::GoalStatus::SUCCEEDED ? RideCoordinator::MoveResult::SUCCEEDED
-                                                        : RideCoordinator::MoveResult::FAILED;
+        if (status != xju_pnc::GoalStatus::SUCCEEDED)
+        {
+            return RideCoordinator::MoveResult::FAILED;
+        }
+        // Nav2 换目标时，偶尔会把上一个目标的“到了”当成这一个的，所以看一下是不是真的到了
+        Pose2D base;
+        if (get_pose(base_frame, base) && std::hypot(base.x - move_goal.x, base.y - move_goal.y) > 0.6)
+        {
+            RCLCPP_WARN(this->get_logger(), "Navigation says it arrived, but it is %.2f m away.",
+                        std::hypot(base.x - move_goal.x, base.y - move_goal.y));
+            return RideCoordinator::MoveResult::FAILED;
+        }
+        return RideCoordinator::MoveResult::SUCCEEDED;
     }
 
     // ---------- 提示 ----------
@@ -435,7 +447,7 @@ private:
                 break;
             case Prompt::TELL_FLOOR:
                 msg.type = ElevatorPrompt::TELL_FLOOR;
-                msg.text = "我不确定现在是几楼，请告诉我一下，谢谢。";
+                msg.text = "我不确定现在是几楼，请告诉我一下，再帮我按住开门键，谢谢。";
                 break;
             case Prompt::EXITING:
                 msg.type = ElevatorPrompt::HOLD_DOOR;
@@ -502,12 +514,17 @@ private:
         }
     }
 
-    // 门的状态也给楼层管理和升降检测用
+    // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了
     void publish_door(double time)
     {
         const DoorState state = time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
         const std::string name = state == DoorState::OPEN ? "open" : state == DoorState::CLOSED ? "closed" : "unknown";
-        if (name != last_door)
+        if (name != new_door)
+        {
+            new_door = name;
+            new_door_time = time;
+        }
+        if (name != last_door && time - new_door_time >= 0.5)
         {
             last_door = name;
             std_msgs::msg::String msg;
@@ -610,6 +627,7 @@ private:
     xju_pnc::GoalTracker<NavigateToPose> navigator;
     bool navigating = false;
     double move_deadline = 0.0;
+    Pose2D move_goal;
 
     // 输入
     FloorState floor;
@@ -620,7 +638,9 @@ private:
     double scan_time = -1e9;
     double last_time = 0.0;
     std::string last_stage;
-    std::string last_door;
+    std::string last_door;    // 发布出去的
+    std::string new_door;     // 刚看到的
+    double new_door_time = 0.0;
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
