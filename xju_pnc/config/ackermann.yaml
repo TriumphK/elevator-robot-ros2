@@ -2,40 +2,6 @@
 # 阿克曼小车只有二维激光，三轮车只有三维激光。代价地图两个都订阅，没有数据的那个不起作用
 controller_server:
   ros__parameters:
-    # 到点以后要前后倒几把才能摆正，位置基本不变，所以把转过的角度也算作有进展
-    progress_checker:
-      plugin: "nav2_controller::PoseProgressChecker"
-      required_movement_radius: 0.2
-      required_movement_angle: 0.3
-      movement_time_allowance: 5.0
-    goal_checker:
-      plugin: "nav2_controller::SimpleGoalChecker"
-      stateful: true
-      xy_goal_tolerance: 0.2
-      yaw_goal_tolerance: 0.2
-    # 点到点也用纯跟踪。状态格子规划器给出的路径已经考虑了转弯半径和倒车，照着走就行；
-    # 用 MPPI 时，在终点附近前后倒车摆正要花 1 分钟左右
-    FollowPath:
-      plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 1.0
-      lookahead_dist: 0.6
-      min_lookahead_dist: 0.3
-      max_lookahead_dist: 0.9
-      lookahead_time: 0.9
-      use_velocity_scaled_lookahead_dist: true
-      transform_tolerance: 0.1
-      min_approach_linear_velocity: 0.05
-      approach_velocity_scaling_dist: 1.0
-      use_collision_detection: true
-      max_allowed_time_to_collision_up_to_carrot: 1.0
-      use_regulated_linear_velocity_scaling: true
-      regulated_linear_scaling_min_radius: 2.0   # 最大线速度 / 最大角速度，转弯半径小于它就减速
-      regulated_linear_scaling_min_speed: 0.2
-      use_cost_regulated_linear_velocity_scaling: false
-      use_rotate_to_heading: false
-      allow_reversing: true
-      # 倒车和前进的两段路径挨在一起。只在前面 0.3 m 的路径里找最近点，才会按顺序走，不会跳到后面一段
-      max_robot_pose_search_dist: 0.3
     # 不能原地转弯，也不能靠原地转来对准路径
     TrackPath:
       desired_linear_vel: 0.5

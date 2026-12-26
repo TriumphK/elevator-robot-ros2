@@ -119,15 +119,28 @@ private:
     }
 
     // 地图不会变，点又很多，所以有新的订阅者时才发
+    // 按 best effort 订阅的（例如 octomap_server）一次不一定收得全，要一直发
     void on_map_cloud_timer()
     {
         const size_t count = map_cloud_pub_->get_subscription_count();
-        if (count > map_cloud_subscribers)
+        if (count > map_cloud_subscribers || (count > 0 && has_best_effort_subscriber()))
         {
             map_cloud_msg.header.stamp = this->now();
             map_cloud_pub_->publish(map_cloud_msg);
         }
         map_cloud_subscribers = count;
+    }
+
+    bool has_best_effort_subscriber()
+    {
+        for (const auto& info : this->get_subscriptions_info_by_topic(map_cloud_pub_->get_topic_name()))
+        {
+            if (info.qos_profile().reliability() == rclcpp::ReliabilityPolicy::BestEffort)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     void on_grid_slice_timer()

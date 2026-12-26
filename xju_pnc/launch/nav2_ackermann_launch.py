@@ -25,7 +25,7 @@ def generate_launch_description():
             ("map", LaunchConfiguration("map")),
             ("vehicle_params", "ackermann.yaml"),
             ("planner_params", "planner_lattice.yaml"),
-            ("behavior_tree", "navigate_to_pose_car.xml"),
+            ("behavior_tree", "navigate_to_pose_lattice.xml"),
             ("rviz", LaunchConfiguration("rviz"))
         ]
     )

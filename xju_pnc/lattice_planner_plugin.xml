@@ -1,0 +1,5 @@
+<library path="lattice_planner">
+  <class type="xju_pnc::LatticePlanner" base_class_type="nav2_core::GlobalPlanner">
+    <description>Nav2 的状态格子规划器，补上路径里缺的点</description>
+  </class>
+</library>

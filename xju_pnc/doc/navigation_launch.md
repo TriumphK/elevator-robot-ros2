@@ -5,7 +5,8 @@
 
 ```bash
 # 差速小车 + 状态格子规划器 + 不要任务节点
-ros2 launch xju_pnc navigation_launch.py planner_params:=planner_lattice.yaml tasks:=false
+ros2 launch xju_pnc navigation_launch.py planner_params:=planner_lattice.yaml \
+    behavior_tree:=navigate_to_pose_lattice.xml tasks:=false
 
 # 定位已经在别处启动
 ros2 launch xju_pnc navigation_launch.py localization:=none
@@ -20,7 +21,7 @@ ros2 launch xju_pnc navigation_launch.py localization:=none
 | `map` | `simple.yaml` | 二维地图，`localization:=2d` 时有效 |
 | `vehicle_params` | `nav2.yaml` | `config` 目录下的车型参数，阿克曼和三轮车用 `ackermann.yaml` |
 | `planner_params` | `nav2.yaml` | `config` 目录下的规划器参数，状态格子用 `planner_lattice.yaml` |
-| `behavior_tree` | `navigate_to_pose.xml` | `behavior_trees` 目录下的行为树，阿克曼和三轮车用 `navigate_to_pose_car.xml` |
+| `behavior_tree` | `navigate_to_pose.xml` | `behavior_trees` 目录下的行为树，状态格子规划器要配 `navigate_to_pose_lattice.xml` |
 | `tasks` | `true` | 是否启动状态机、禁行区桥接、覆盖规划 |
 | `cmd_vel_topic` | `cmd_vel` | 最终输出的速度话题 |
 | `odom_topic` | `odom` | 里程计话题 |
@@ -35,7 +36,7 @@ ros2 launch xju_pnc navigation_launch.py localization:=none
 | --- | --- |
 | 定位 | 见 [localization_launch.py](../../xju_slam/doc/localization_launch.md) 或 [localization_3d_launch.py](../../xju_slam/doc/localization_3d_launch.md) |
 | `planner_server` | 全局规划，含全局代价地图 |
-| `controller_server` | 路径跟踪，含局部代价地图。`FollowPath` 走点到点的路径，差速小车用 MPPI，阿克曼和三轮车用纯跟踪；`TrackPath` 走录好的路径，用纯跟踪 |
+| `controller_server` | 路径跟踪，含局部代价地图。`FollowPath` 走点到点的路径，平时用 MPPI，配状态格子规划器时用纯跟踪；`TrackPath` 走录好的路径，用纯跟踪 |
 | `behavior_server` | 等待、后退、直行 |
 | `velocity_smoother` | 限制加速度 |
 | `bt_navigator` | 点到点导航的行为树 |

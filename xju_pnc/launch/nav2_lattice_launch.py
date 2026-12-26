@@ -26,6 +26,7 @@ def generate_launch_description():
             ("localization", LaunchConfiguration("localization")),
             ("map", LaunchConfiguration("map")),
             ("planner_params", "planner_lattice.yaml"),
+            ("behavior_tree", "navigate_to_pose_lattice.xml"),
             ("rviz", LaunchConfiguration("rviz"))
         ]
     )

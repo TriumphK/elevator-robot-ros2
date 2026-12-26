@@ -54,7 +54,7 @@ ros2 run amcl3d amcl3d_node --ros-args \
 | `sensor_range` | `0.5` | 测距锚点的误差，m |
 | `alpha` | `0.5` | 点云的权重，`1 - alpha` 是测距锚点的权重 |
 | `take_off_height` | `0.5` | 原来给无人机用：没有飞到这个高度之前只用里程计。地面车设成负数 |
-| `publish_point_cloud_rate`、`publish_grid_slice_rate` | `1.0` | 每秒检查几次地图点云、切片有没有新的订阅者，有才发一次，Hz |
+| `publish_point_cloud_rate`、`publish_grid_slice_rate` | `1.0` | 每秒检查几次地图点云、切片有没有新的订阅者，有才发一次，Hz。地图点云有按 best effort 订阅的节点时（例如 `octomap_server`）每次检查都发，因为数据大，一次不一定收得全 |
 | `grid_slice_z` | `0.5` | 切片的高度，m |
 
 `xju_slam/config/amcl3d.yaml` 里是调好的数值。

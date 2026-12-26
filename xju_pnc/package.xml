@@ -14,8 +14,11 @@
   <depend>ament_index_cpp</depend>
   <depend>geometry_msgs</depend>
   <depend>map_msgs</depend>
+  <depend>nav2_core</depend>
   <depend>nav2_msgs</depend>
+  <depend>nav2_smac_planner</depend>
   <depend>nav_msgs</depend>
+  <depend>pluginlib</depend>
   <depend>rclcpp_action</depend>
   <depend>ros_gz_interfaces</depend>
   <depend>sensor_msgs</depend>
@@ -36,7 +39,6 @@
   <exec_depend>nav2_planner</exec_depend>
   <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
   <exec_depend>nav2_rviz_plugins</exec_depend>
-  <exec_depend>nav2_smac_planner</exec_depend>
   <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>ros2launch</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
