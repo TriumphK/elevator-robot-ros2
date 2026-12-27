@@ -16,7 +16,7 @@ uint8 MAKE_WAY=6        # 我要出去，或者要按按钮，请让一下
 uint8 THANKS=9          # 谢谢
 
 # 出问题
-uint8 HELP=8            # 我走不动了，需要工作人员
+uint8 HELP=8            # 我遇到问题了，需要工作人员
 uint8 RECOVERED=18      # 我恢复了，接着走
 
 # 请人代按电梯时才有

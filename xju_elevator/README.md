@@ -70,7 +70,7 @@ flowchart LR
 3. 过了四楼：“快到五楼了，我要出电梯，麻烦让一让。”
 4. 门一开：“五楼到了，我要出电梯了，请注意。”
 
-另外还有礼让、机械臂要伸出来、挡着人了、走不动了要找工作人员等等，一共 26 句，[每一句什么时候说](doc/elevator_coordinator_node.md#对人说的话)。说法都写在 `config/elevator_voice.yaml` 里，可以自己改。
+另外还有礼让、机械臂要伸出来、挡着人了、出了问题要找工作人员等等，一共 26 句，[每一句什么时候说](doc/elevator_coordinator_node.md#对人说的话)。说法都写在 `config/elevator_voice.yaml` 里，可以自己改。
 
 ### 传感器怎么配合
 

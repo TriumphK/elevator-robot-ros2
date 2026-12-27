@@ -83,14 +83,14 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 要用机械臂，有人一直站在按钮前面 | 不好意思，我要按电梯，麻烦让一下。 | `ask_panel` |
 | 等了 30 s 还是出不去，放电梯走 | 您先走，我等一下再出去。 | `stay_in` |
 | 别人让开，自己出来了 | 谢谢您。 | `thanks` |
-| 要叫工作人员：传感器坏了走不了 | 我走不动了，请联系工作人员。 | `help` |
+| 要叫工作人员：传感器坏了走不了，或者一直等不到电梯 | 我遇到问题了，请联系工作人员。 | `help` |
 | 要叫工作人员：没有办法选楼层，被关在轿厢里 | 我出不去了，请联系工作人员。 | `help_cabin` |
 | 要叫工作人员：停在门中间走不了 | 我挡住电梯门了，请帮忙把我推开，再联系工作人员。 | `help_door` |
 | 叫过人以后又恢复了 | 我恢复正常了，要接着走了，谢谢。 | `recovered` |
 
 - 每一句怎么说都写在 [config/elevator_voice.yaml](../config/elevator_voice.yaml) 里，不用改代码，改完重新录音，见 [voice_node](voice_node.md#改说法)
 - 说的楼层是要去的楼层。没有选上楼层时不说“快到了”，因为电梯不一定会停
-- `going`、`arriving`、`exiting` 每次停靠只说一遍，其他的话 8 s 重复一次
+- `going`、`arriving` 每次停靠只说一遍；`exiting` 门一开就说，等了 8 s 以上才轮到自己走的话，走之前再说一遍；其他的话 8 s 重复一次
 - `detail` 只在求助时有，写着哪些传感器坏了、通信断没断，给工作人员看，不念出来
 - `type` 给程序用，比如决定哪一句更要紧
 

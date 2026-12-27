@@ -113,7 +113,7 @@ private:
         {"stay_in", Type::WAIT_NEXT, "您先走，我等一下再出去。"},
         {"thanks", Type::THANKS, "谢谢您。"},
         // 出问题
-        {"help", Type::HELP, "我走不动了，请联系工作人员。"},
+        {"help", Type::HELP, "我遇到问题了，请联系工作人员。"},
         {"help_cabin", Type::HELP, "我出不去了，请联系工作人员。"},
         {"help_door", Type::HELP, "我挡住电梯门了，请帮忙把我推开，再联系工作人员。"},
         {"recovered", Type::RECOVERED, "我恢复正常了，要接着走了，谢谢。"},
