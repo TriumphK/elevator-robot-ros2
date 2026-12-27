@@ -399,12 +399,18 @@ private:
         }
     }
 
-    // 过了前一层，再停就是目标楼层。自己判断不了升降时，看电梯报告的楼层
+    // 过了前一层，再停就是目标楼层
     bool is_arriving(double dt)
     {
         const bool feeling = ride.state == RideState::RIDING;
         ride_height = feeling && std::isfinite(ride.velocity) ? ride_height + ride.velocity * dt : 0.0;
         if (target == floor.index || floor.status != FloorState::OK)
+        {
+            return false;
+        }
+        // 电梯报告的楼层，在两层中间就会变。它说还有两层以上，就是自己算多了，比如气压计在漂
+        const int reported = car.connected && car.moving ? car.floor : -1;
+        if (reported >= 0 && std::abs(target - reported) > 1)
         {
             return false;
         }
@@ -416,7 +422,7 @@ private:
             // 前一层刚停的时候，剩下的正好是 gap，高度又有误差，所以再过去一些才算
             return left < 0.75 * gap && left > -0.5 * gap;
         }
-        return car.connected && car.moving && car.floor >= 0 && std::abs(target - car.floor) <= 1;
+        return reported == target; // 自己感觉不到升降，只能看电梯报告的
     }
 
     // ---------- 操作电梯 ----------

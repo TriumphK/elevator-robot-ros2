@@ -773,11 +773,11 @@ private:
         check_stranded(in, out);
     }
 
-    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
+    // 中途停靠，有人上下，或者要靠别人按电梯：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
     void tell_going(const Input& in, Output& out)
     {
         if (!told_stop && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
-            (in.people_present || in.people_moving))
+            (in.people_present || in.people_moving || in.control == Control::PERSON))
         {
             told_stop = true;
             say(out, Prompt::GOING, true);
@@ -810,7 +810,7 @@ private:
                 settle_time += in.dt;
                 if (settle_time >= params.settle_time && !in.floor_busy)
                 {
-                    in.floor_known ? arrive(in, out) : enter(State::IDENTIFY);
+                    in.floor_known ? arrive(in) : enter(State::IDENTIFY);
                 }
             }
             else if (state_time > params.ride_timeout)
@@ -853,7 +853,7 @@ private:
         }
         if (in.floor_known)
         {
-            arrive(in, out);
+            arrive(in);
         }
         else
         {
@@ -908,21 +908,9 @@ private:
     }
 
     // 停稳而且知道是几楼了
-    void arrive(const Input& in, Output& out)
+    void arrive(const Input& in)
     {
-        if (in.floor == target)
-        {
-            enter(State::WAIT_DOOR);
-        }
-        else
-        {
-            if (in.control == Control::PERSON)
-            {
-                told_stop = true;
-                say(out, Prompt::GOING, true);
-            }
-            enter(State::WAIT_FLOOR);
-        }
+        enter(in.floor == target ? State::WAIT_DOOR : State::WAIT_FLOOR);
     }
 
     void update_identify(const Input& in, Output& out)
@@ -934,7 +922,7 @@ private:
         }
         else if (in.floor_known)
         {
-            arrive(in, out);
+            arrive(in);
         }
         else if (in.control == Control::PERSON)
         {

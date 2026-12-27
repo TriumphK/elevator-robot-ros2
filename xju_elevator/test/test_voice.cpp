@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <fstream>
 #include <map>
 #include <set>
 #include <thread>
@@ -129,6 +130,29 @@ TEST(PromptTexts, ConfigIsTheSame)
     EXPECT_EQ(config.size(), texts.get_sentences().size());
 }
 
+// 五层楼的每一句都有录音。改了说法忘记重新录音，会在这里发现
+TEST(PromptTexts, EverySentenceIsRecorded)
+{
+    const std::string dir = std::string(CONFIG_DIR) + "/../voice/";
+    std::map<std::string, std::string> files;
+    std::ifstream index(dir + "index.txt");
+    std::string line;
+    while (std::getline(index, line))
+    {
+        const size_t tab = line.find('\t');
+        ASSERT_NE(tab, std::string::npos) << line;
+        files[line.substr(tab + 1)] = line.substr(0, tab);
+    }
+    const auto all = PromptTexts().get_all(
+        {make_floor("F1"), make_floor("F2"), make_floor("F3"), make_floor("F4"), make_floor("F5")});
+    EXPECT_EQ(files.size(), all.size());
+    for (const auto& sentence : all)
+    {
+        EXPECT_EQ(files[sentence.text], sentence.name + ".wav") << sentence.text;
+        EXPECT_TRUE(std::ifstream(dir + sentence.name + ".wav").good()) << sentence.name;
+    }
+}
+
 TEST(VoiceQueue, OneAtATime)
 {
     VoiceQueue queue(3.0);
@@ -154,9 +178,9 @@ TEST(VoiceQueue, UrgentFirst)
     EXPECT_EQ(queue.take(0.5), "我要进电梯了");
     EXPECT_FALSE(queue.add("我要出电梯了", 2, 1.0)); // 一样要紧，不打断
     EXPECT_FALSE(queue.add("您先请", 1, 1.5));       // 不挤掉更要紧的
-    EXPECT_TRUE(queue.add("我走不动了", 3, 2.0));
+    EXPECT_TRUE(queue.add("我遇到问题了", 3, 2.0));
     queue.finish();
-    EXPECT_EQ(queue.take(2.0), "我走不动了");
+    EXPECT_EQ(queue.take(2.0), "我遇到问题了");
 }
 
 TEST(VoiceQueue, OldAndRepeated)

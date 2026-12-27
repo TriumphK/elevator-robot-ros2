@@ -89,6 +89,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 乘电梯 | `xju_simu elevator_world_launch.py` | `xju_elevator elevator_launch.py` | [md](xju_elevator/doc/elevator_launch.md) |
 | 用机械臂按电梯 | `xju_simu elevator_world_launch.py arm:=true` | 同上 | [md](xju_simu/doc/button_arm_node.md) |
 | 有人、传感器坏了、通信断了还能不能乘电梯 | `xju_simu elevator_world_launch.py` | 同上，加 `ros2 run xju_elevator elevator_trial.py` | [md](xju_elevator/doc/elevator_trial.md) |
+| 改机器人说的话、换个声音 | 不用启动 | `ros2 run xju_elevator make_voice.py` | [md](xju_elevator/doc/make_voice.md) |
 | 视觉 SLAM | `xju_simu vslam_world_launch.py` | `xju_slam xju_rtabmap_launch.py` | [md](xju_slam/doc/xju_rtabmap_launch.md) |
 
 除了写明 `ros2 run` 的，命令都是 `ros2 launch 包名 文件名`。

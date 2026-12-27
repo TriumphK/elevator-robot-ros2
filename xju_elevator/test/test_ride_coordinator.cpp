@@ -265,6 +265,22 @@ TEST_F(CoordinatorTest, IdentifyAlone)
     run_until(State::DONE);
 }
 
+// 请人代按时，中途停了先看清楚是不是已经到了，门开了再说自己还没到
+TEST_F(CoordinatorTest, PersonStopsHalfway)
+{
+    in.control = Control::PERSON;
+    in.in_cabin = true;
+    coordinator.start(2, true);
+    ride_to(1);
+    in.door = DoorState::CLOSED;
+    run(3.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    EXPECT_FALSE(said(Prompt::GOING));
+    in.door = DoorState::OPEN;
+    run(3.0);
+    EXPECT_TRUE(said(Prompt::GOING));
+}
+
 // ---------- 用机械臂按按钮 ----------
 TEST_F(CoordinatorTest, WholeTripByArm)
 {

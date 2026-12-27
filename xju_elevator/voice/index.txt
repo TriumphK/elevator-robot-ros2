@@ -32,7 +32,7 @@ make_way.wav	不好意思，我要出电梯，麻烦让一下。
 ask_panel.wav	不好意思，我要按电梯，麻烦让一下。
 stay_in.wav	您先走，我等一下再出去。
 thanks.wav	谢谢您。
-help.wav	我走不动了，请联系工作人员。
+help.wav	我遇到问题了，请联系工作人员。
 help_cabin.wav	我出不去了，请联系工作人员。
 help_door.wav	我挡住电梯门了，请帮忙把我推开，再联系工作人员。
 recovered.wav	我恢复正常了，要接着走了，谢谢。
