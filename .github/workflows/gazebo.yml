@@ -23,7 +23,7 @@ jobs:
         run: |
           apt-get update
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
-          rosdep install --from-paths src/elevator-robot-ros2/xju_elevator src/elevator-robot-ros2/xju_interfaces src/elevator-robot-ros2/xju_pnc --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || tail -20 /tmp/rosdep.log
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || tail -20 /tmp/rosdep.log
           tail -3 /tmp/rosdep.log
           apt-get install -y espeak-ng pulseaudio flac wget bzip2 xz-utils python3-pip procps > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
