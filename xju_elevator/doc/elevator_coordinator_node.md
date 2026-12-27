@@ -6,7 +6,8 @@
 
 ```bash
 ros2 run xju_elevator elevator_coordinator_node --ros-args -p use_sim_time:=true \
-  --params-file $(ros2 pkg prefix --share xju_elevator)/config/elevator.yaml
+  --params-file $(ros2 pkg prefix --share xju_elevator)/config/elevator.yaml \
+  --params-file $(ros2 pkg prefix --share xju_elevator)/config/elevator_voice.yaml
 ```
 
 ### 动作 `/go_to_floor`
@@ -65,7 +66,45 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 - 停在边上，不挡门口；去的位置离别人太近就换一个
 
 ### 对人说的话
-发到 `/elevator/prompt`（`xju_interfaces/ElevatorPrompt`）。`text` 接语音播报或者屏幕，`type` 给程序用。同一句 8 s 重复一次。平时只有礼让和告知的话，比如“您先请”“我要进电梯了，请注意”“您先走，我等下一趟”；`person` 才会请人帮忙按电梯。
+发到 `/elevator/prompt`（`xju_interfaces/ElevatorPrompt`），由 [voice_node](voice_node.md) 念出来，也可以显示在屏幕上。以去五楼为例：
+
+| 什么时候 | 说什么 | 配置里的名字 |
+| --- | --- | --- |
+| 开始往里走 | 我要进电梯了，去五楼，请注意。 | `entering` |
+| 中途停靠，门口或者轿厢里有人 | 我去五楼，还没到，您先请。 | `going` |
+| 过了前一层，下一站就到 | 快到五楼了，我要出电梯，麻烦让一让。 | `arriving` |
+| 到了，门一开 | 五楼到了，我要出电梯了，请注意。 | `exiting` |
+| 机械臂伸出来之前 | 我要按电梯了，请小心。<br>我要按五楼，请小心。 | `press_call`、`press_floor` |
+| 有人在进出，自己等着 | 您先请。 | `go_first` |
+| 里面没有位置了 | 您先走，我等下一趟。 | `wait_next` |
+| 里面的人要下，自己正好挡着 | 我挡住您了，我先出去，您先请。 | `step_out` |
+| 进来以后没法选楼层，趁门开着出去 | 我选不了楼层，先出去等，请注意。 | `get_off` |
+| 到了，但是路被挡住 | 不好意思，我要出电梯，麻烦让一下。 | `make_way` |
+| 要用机械臂，有人一直站在按钮前面 | 不好意思，我要按电梯，麻烦让一下。 | `ask_panel` |
+| 等了 30 s 还是出不去，放电梯走 | 您先走，我等一下再出去。 | `stay_in` |
+| 别人让开，自己出来了 | 谢谢您。 | `thanks` |
+| 要叫工作人员：传感器坏了走不了 | 我走不动了，请联系工作人员。 | `help` |
+| 要叫工作人员：没有办法选楼层，被关在轿厢里 | 我出不去了，请联系工作人员。 | `help_cabin` |
+| 要叫工作人员：停在门中间走不了 | 我挡住电梯门了，请帮忙把我推开，再联系工作人员。 | `help_door` |
+| 叫过人以后又恢复了 | 我恢复正常了，要接着走了，谢谢。 | `recovered` |
+
+- 每一句怎么说都写在 [config/elevator_voice.yaml](../config/elevator_voice.yaml) 里，不用改代码，改完重新录音，见 [voice_node](voice_node.md#改说法)
+- 说的楼层是要去的楼层。没有选上楼层时不说“快到了”，因为电梯不一定会停
+- `going`、`arriving`、`exiting` 每次停靠只说一遍，其他的话 8 s 重复一次
+- `detail` 只在求助时有，写着哪些传感器坏了、通信断没断，给工作人员看，不念出来
+- `type` 给程序用，比如决定哪一句更要紧
+
+用 `person`，也就是请人代按时，还会说下面这些：
+
+| 什么时候 | 说什么 | 配置里的名字 |
+| --- | --- | --- |
+| 等电梯 | 您好，我要去五楼，请帮我按一下电梯，谢谢。 | `call` |
+| 进来以后 | 请帮我按一下五楼，谢谢。 | `select_floor` |
+| 到了门没有开 | 请帮我按一下开门键，谢谢。 | `open_door` |
+| 判断不出是几楼 | 请问现在是几楼？请告诉我，再帮我按住开门键，谢谢。 | `tell_floor` |
+| 进、出、中途停靠、出来以后 | 我要进电梯了，去五楼，请帮我挡一下门。<br>五楼到了，我要出电梯了，请帮我挡一下门。<br>我还没到，我要去五楼。<br>我出来了，谢谢您。 | `entering_person`、`exiting_person`、`going_person`、`thanks_person` |
+
+看它说了什么：
 
 ```bash
 ros2 topic echo /elevator/prompt --field text
@@ -87,6 +126,7 @@ ros2 topic echo /elevator/prompt --field text
 | `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
 | `ask_open_time` | 6.0 | 用机械臂或者请人代按时，到站以后门多久没开就再按一次 s |
 | `prompt_period` | 8.0 | 同一句话隔多久重复 s |
+| `prompts.*` | 见 `elevator_voice.yaml` | 每一句的说法 |
 | `call_timeout` | 900.0 | 一直等不到电梯，多久以后放弃 s |
 | `ride_timeout` | 300.0 | 在轿厢里电梯一直不动，也出不去，多久以后放弃 s |
 | `help_timeout` | 600.0 | 求助以后多久没有恢复就放弃 s |
@@ -99,5 +139,5 @@ ros2 topic echo /elevator/prompt --field text
 
 ### 话题
 - 订阅 `/scan`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
-- 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/command`、`/elevator/door`（激光看到的门：`open`、`closed`、`unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
+- 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/command`、`/elevator/door`（激光看到的门：`open`、`closed`，3 s 没有看清就是 `unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
 - 用 Nav2 的动作 `/navigate_to_pose` 走路，用动作 `/press_button` 按按钮

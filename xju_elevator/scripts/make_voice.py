@@ -41,14 +41,15 @@ def resample(sound, rate):
     return np.interp(np.arange(0.0, len(sound), rate / RATE), np.arange(len(sound)), sound)
 
 
-def polish(sound):
-    """去掉头尾多余的空白, 每一句调成一样响。开头留 0.1 s, 有的喇叭刚响的时候会吞掉一点"""
+def polish(sound, lead):
+    """去掉头尾多余的空白, 每一句调成一样响。开头留 lead 秒空白, 喇叭刚响的时候会吞掉一点"""
     frame = RATE // 100
     level = np.sqrt(np.mean(sound[:len(sound) // frame * frame].reshape(-1, frame) ** 2, axis=1))
     voiced = np.nonzero(level > 0.03 * level.max())[0]
-    sound = np.concatenate([np.zeros(10 * frame), sound[max(voiced[0] - 2, 0) * frame:(voiced[-1] + 10) * frame]])
+    sound = sound[max(voiced[0] - 2, 0) * frame:(voiced[-1] + 10) * frame]
     sound = sound * 0.12 / np.sqrt(np.mean(sound ** 2))
-    return sound * min(1.0, 0.9 / np.abs(sound).max())
+    sound = sound * min(1.0, 0.9 / np.abs(sound).max())
+    return np.concatenate([np.zeros(int(lead * RATE)), sound])
 
 
 def save(path, sound):
@@ -68,6 +69,7 @@ def main():
     parser.add_argument("--params-file", nargs="+", default=[os.path.join(config, "elevator.yaml"), os.path.join(config, "elevator_voice.yaml")],
                         help="楼层和说法的配置")
     parser.add_argument("--speed", type=float, default=1.0, help="大于 1 说得快一些")
+    parser.add_argument("--lead", type=float, default=0.3, help="每一句开头留多少秒空白")
     args = parser.parse_args()
 
     model = load_model(args.model)
@@ -80,7 +82,7 @@ def main():
     lines = []
     for name, text in get_sentences(args.params_file):
         audio = model.generate(text, sid=args.speaker, speed=args.speed)
-        sound = polish(resample(np.array(audio.samples), audio.sample_rate))
+        sound = polish(resample(np.array(audio.samples), audio.sample_rate), args.lead)
         save(os.path.join(args.output, name + ".wav"), sound)
         lines.append((name + ".wav", text))
         print(f"{name}.wav  {len(sound) / RATE:.1f} s  {text}", flush=True)

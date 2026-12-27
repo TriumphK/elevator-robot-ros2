@@ -321,16 +321,35 @@ TEST_F(CoordinatorTest, ArmMisses)
     EXPECT_EQ(count(Move::TO_HALL_PANEL), 2);
 }
 
-// 有人在用面板：退到旁边等，他走了再过去
+// 有人在用面板：退到旁边等，他走了再过去。先让他用，一直不走才请他让一下
 TEST_F(CoordinatorTest, PanelBusy)
 {
     in.control = Control::ARM;
     in.panel_taken = true;
     coordinator.start(2, false);
     run_until(State::WAIT_CALL);
+    EXPECT_TRUE(said(Prompt::GO_FIRST));
+    run(4.0);
+    EXPECT_FALSE(said(Prompt::ASK_PANEL));
     run(20.0);
     EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+    EXPECT_TRUE(said(Prompt::ASK_PANEL));
+    EXPECT_TRUE(presses.empty());
+    in.panel_taken = false;
+    run_until(State::PRESS);
+}
+
+// 轿厢里也一样
+TEST_F(CoordinatorTest, CabinPanelBusy)
+{
+    in.control = Control::ARM;
+    in.in_cabin = true;
+    in.panel_taken = true;
+    coordinator.start(2, true);
+    run(10.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
     EXPECT_TRUE(said(Prompt::GO_FIRST));
+    EXPECT_TRUE(said(Prompt::ASK_PANEL));
     EXPECT_TRUE(presses.empty());
     in.panel_taken = false;
     run_until(State::PRESS);

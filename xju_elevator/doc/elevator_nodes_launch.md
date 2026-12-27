@@ -1,5 +1,5 @@
 ## elevator_nodes_launch.py
-只启动乘电梯的五个节点，不包括定位、导航和标签识别。已经有自己的 Nav2 时用它；一般直接用 [elevator_launch.py](elevator_launch.md)。
+只启动乘电梯的六个节点，不包括定位、导航和标签识别。已经有自己的 Nav2 时用它；一般直接用 [elevator_launch.py](elevator_launch.md)。
 
 ### 运行
 
@@ -13,6 +13,9 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 | --- | --- | --- |
 | `use_sim_time` | `true` | 真车上改成 `false` |
 | `params_file` | `config/elevator.yaml` | 楼层和电梯的配置 |
+| `voice` | `true` | 要不要出声 |
+| `voice_file` | `config/elevator_voice.yaml` | 机器人说的每一句话 |
+| `voice_dir` | 功能包里的 `voice` | 录音放在哪里 |
 | `initial_floor` | `F1` | 启动时在哪一层 |
 
 ### 启动的节点
@@ -24,6 +27,7 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 | [elevator_link](elevator_link_node.md) | 和电梯通信 |
 | [floor_manager](floor_manager_node.md) | 判断楼层，换地图 |
 | [elevator_coordinator](elevator_coordinator_node.md) | 乘梯流程，动作 `/go_to_floor` |
+| [voice](voice_node.md) | 把机器人说的话念出来 |
 
 ### 对 Nav2 的要求
 - 激光用 `/scan`，速度发到 `/cmd_vel_smoothed`。这两个都要经过 `sensor_guard`，否则传感器坏了时不会停车

@@ -4,7 +4,7 @@
 ### 运行前
 
 ```bash
-sudo apt install ros-jazzy-apriltag-ros ros-jazzy-rmf-lift-msgs
+sudo apt install ros-jazzy-apriltag-ros ros-jazzy-rmf-lift-msgs alsa-utils pulseaudio-utils
 ```
 
 ### 运行
@@ -47,6 +47,9 @@ ros2 topic echo /sensor_health           # 每个传感器好不好
 | --- | --- | --- |
 | `use_sim_time` | `true` | 真车上改成 `false` |
 | `params_file` | `config/elevator.yaml` | 楼层和电梯的配置，几个节点共用 |
+| `voice` | `true` | 要不要出声。`false` 时说的话只发到 `/elevator/prompt` |
+| `voice_file` | `config/elevator_voice.yaml` | 机器人说的每一句话 |
+| `voice_dir` | 功能包里的 `voice` | 录音放在哪里 |
 | `initial_floor` | `F1` | 启动时在哪一层 |
 | `map` | `elevator_f1.yaml` | 启动时那一层的地图，要和 `initial_floor` 对应。`xju_slam/map` 目录下的文件名，或者完整路径 |
 | `tag` | `true` | 是否识别楼层标签。没有贴标签、没有相机时用 `false` |
@@ -85,7 +88,7 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: no
 
 ### 启动的节点
 - [navigation_launch.py](../../xju_pnc/doc/navigation_launch.md) 里的 AMCL、Nav2、RViz，另外叠加了 `config/elevator_nav.yaml`
-- `sensor_guard`、`ride_detector`、`elevator_link`、`floor_manager`、`elevator_coordinator`，见 [elevator_nodes_launch.py](elevator_nodes_launch.md)
+- `sensor_guard`、`ride_detector`、`elevator_link`、`floor_manager`、`elevator_coordinator`、`voice`，见 [elevator_nodes_launch.py](elevator_nodes_launch.md)
 - `apriltag`：识别楼层标签
 
 Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再发到 `/cmd_vel`。
@@ -110,7 +113,7 @@ Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再
 3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 5 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断
 4. **接电梯**：通信还是机械臂，见[上面](#操作电梯的办法)
 5. **接传感器**：话题名对不上就在 `elevator_nodes_launch.py` 里加 `remappings`。要哪些话题见 [sensor_guard_node](sensor_guard_node.md#话题)。没有气压计也能用，它会一直报 `barometer` 没有数据
-6. **接语音**：把 `/elevator/prompt` 里的 `text` 交给语音播报或者屏幕，“您先请”“我要出电梯了”这些话要让人听得到
+6. **接喇叭**：楼层不是 `F1` 到 `F5` 的话，要按自己的楼层[重新录音](make_voice.md)。声音开多大、说法合不合适，到现场听一听再定，见 [voice_node](voice_node.md#用在真车上)
 
 启动时写上自己的配置：
 
@@ -125,4 +128,5 @@ ros2 launch xju_elevator elevator_launch.py use_sim_time:=false params_file:=/ho
 - **门开了却不进去**：看 RViz 里轿厢的框和激光有没有对上。差得多，是 `elevator_pose` 或者电梯尺寸不对；`/elevator/door` 一直是 `closed`，多半是 `door_outer` 太大
 - **里面有位置，它却说“我等下一趟”**：激光在那个位置或者去的路上看到了东西，RViz 里能看到是什么。轿厢小，就把 `park_spots` 改成合适的位置
 - **用机械臂时总是赶不上，门先关了**：量一下门开着多久。按钮离门远、机器人转得慢，都会来不及。可以请物业把开门时间调长，或者把 `elevator_nav.yaml` 里的转速调快
+- **听不到声音**：先看 `/elevator/prompt` 有没有话，再看终端里 `voice` 的警告。写着 `No recordings` 是没有录音，写着 `Cannot speak` 是没有装播放程序或者没有接喇叭，见 [voice_node](voice_node.md)
 - **目标没有被接受**：终端里有原因，一般是楼层名写错了，或者上一个目标还没有结束

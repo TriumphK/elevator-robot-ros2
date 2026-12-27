@@ -13,12 +13,14 @@ get asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2
 sec 录音; time ros2 run xju_elevator make_voice.py --model /tmp/kokoro-multi-lang-v1_1 --output $OUT/voice; du -sh $OUT/voice
 sec 另一个声音; ros2 run xju_elevator make_voice.py --model /tmp/kokoro-multi-lang-v1_1 --output $OUT/voice_3 --speaker 3 | tail -1; du -sh $OUT/voice_3
 ros2 run xju_elevator voice_node --list --ros-args $FILES 2>/dev/null > /tmp/list.txt; wc -l /tmp/list.txt
+sec 每个声音的音高; python3 $CI/pitch.py /tmp/kokoro-multi-lang-v1_1 2>/dev/null
+sec 挑说法; python3 $CI/candidates.py 2>/dev/null
 sec 核对; python3 $CI/voice_check.py files voice voice_3
-sec aplay 认不认得; for f in $OUT/voice/*.wav; do aplay -D null -q $f || echo "!! $f"; done; echo 检查完
+sec aplay 认不认得; for f in $OUT/voice/*.wav; do aplay -D null -q $f 2>&1 | grep -v "Home directory" || true; [ ${PIPESTATUS[0]} = 0 ] || echo "!! $f"; done; echo 检查完
 sec 真的放一遍
 export HOME=/root XDG_RUNTIME_DIR=/tmp/xdg; mkdir -p $XDG_RUNTIME_DIR; chmod 700 $XDG_RUNTIME_DIR
 pulseaudio -D --exit-idle-time=-1 --log-target=file:/tmp/pulse.log; sleep 2; pactl load-module module-null-sink sink_name=speaker; pactl set-default-sink speaker; pactl info | grep -i "default sink"
-parecord --device=speaker.monitor --file-format=wav --rate=16000 --channels=1 $OUT/heard.wav & REC=$!; sleep 1
+parecord --device=speaker.monitor --latency-msec=20 --file-format=wav --rate=16000 --channels=1 $OUT/heard.wav & REC=$!; sleep 1
 ros2 run xju_elevator voice_node --ros-args $FILES -p voice_dir:=$OUT/voice > $OUT/voice_node.log 2>&1 & sleep 3
 python3 $CI/voice_check.py play; kill -INT $REC; sleep 1; cat $OUT/voice_node.log; pkill -INT -x voice_node; sleep 1
 python3 $CI/voice_check.py heard; tail -3 /tmp/pulse.log

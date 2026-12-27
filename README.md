@@ -1,7 +1,7 @@
 ## elevator-robot-ros2
 会自己乘电梯的移动机器人，ROS 2 仿真和导航工程。
 
-- **乘电梯**：给一个目标楼层和位置，机器人自己叫电梯、选楼层、进出电梯、换地图，再走到目标位置，不需要人帮忙。操作电梯靠和电梯通信，或者用机械臂按按钮；电梯里有人就让人先走、挑空着的地方停、满了等下一趟。传感器或者通信坏了自动换备用的办法，实在走不了就停下求助，见 [xju_elevator](xju_elevator/README.md)
+- **乘电梯**：给一个目标楼层和位置，机器人自己叫电梯、选楼层、进出电梯、换地图，再走到目标位置，不需要人帮忙。操作电梯靠和电梯通信，或者用机械臂按按钮；电梯里有人就让人先走、挑空着的地方停、满了等下一趟；进出电梯会用中文说一声自己去几楼、要出来了。传感器或者通信坏了自动换备用的办法，实在走不了就停下求助，见 [xju_elevator](xju_elevator/README.md)
 - **建图、定位、导航、覆盖清扫、感知**：把 ROS 1 工程 [xju-robot](https://github.com/TriumphK/xju-robot) 的全部功能按 ROS 2 的规范重新写了一遍
 
 代码写法参照 [Learning_ROS2_Foxy_FromZXZ](https://github.com/TriumphK/Learning_ROS2_Foxy_FromZXZ)。每个 launch 和可执行程序都有一份 md 说明，放在各功能包的 `doc/` 目录下。
@@ -109,7 +109,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 功能包 | 作用 | 原来 |
 | --- | --- | --- |
 | [xju_interfaces](xju_interfaces/README.md) | 消息、服务和动作 | 分散在各个包里 |
-| [xju_elevator](xju_elevator/README.md) | 乘电梯：和电梯通信、流程、礼让、楼层判断、传感器监视和备用方案 | 无 |
+| [xju_elevator](xju_elevator/README.md) | 乘电梯：和电梯通信、流程、礼让、语音播报、楼层判断、传感器监视和备用方案 | 无 |
 | [xju_gz_plugins](xju_gz_plugins/README.md) | 能载人载车的电梯，Gazebo 插件 | 无 |
 | [xju_simu](xju_simu/README.md) | 场景、三种车型、遥控 | `simu` |
 | [xju_slam](xju_slam/README.md) | 建图、定位、地图 | `slam` |
@@ -131,7 +131,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 1. 只装 IMU 和气压计，让人推着或者抱着坐几趟，看升降和楼层判断得准不准，[做法](xju_elevator/doc/elevator_launch.md#换成自己的楼)
 2. 每一层建图、贴标签、写配置，让机器人在大厅里走一走，看定位和看门对不对
 3. 问物业和电梯厂家能不能开通接口，把它转成机器人用的消息，[要做什么](xju_elevator/doc/elevator_link_node.md#接真的电梯)。没有接口就等装上机械臂，[要做什么](xju_simu/doc/button_arm_node.md#换成真的机械臂)
-4. 有人陪着，走完整的流程。`/elevator/prompt` 接上语音播报
+4. 接上喇叭，有人陪着走完整的流程，听听声音够不够大、说法合不合适，[怎么改](xju_elevator/doc/voice_node.md#改说法)
 
 ### 来源和许可
 本仓库使用 GPL-3.0，和 xju-robot 相同，见 [LICENSE](LICENSE)。用到的其他代码保留各自的许可：
@@ -144,5 +144,6 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `ackermann_teleop.py` | MuSHR | BSD 3-Clause |
 | `xju_perception` 的 UKF | Autoware `imm_ukf_pda_track` | Apache-2.0 |
 | `coverage_path_planner` 的 `bezier.hpp` | 见文件开头 | MIT |
+| 播报的录音 `xju_elevator/voice` | 用 [Kokoro v1.1](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 语音模型合成 | 模型是 Apache-2.0 |
 | 二维码图片 `tag36h11_*.png` | [AprilTag](https://github.com/AprilRobotics/apriltag) 的 36h11 码 | BSD 2-Clause |
 | 房间模型 `Indoor20x20` | sy.chen，随 xju-robot 一起发布 | 作者没有单独说明 |

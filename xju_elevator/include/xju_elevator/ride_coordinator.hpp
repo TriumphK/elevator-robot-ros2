@@ -43,6 +43,7 @@ public:
         double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
         double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
         double panel_time = 4.0;       // 按完先在面板前面等多久 s，电梯可能就在这一层
+        double ask_panel_time = 5.0;   // 有人站在面板前面，多久以后请他让一下 s
         double recall_time = 60.0;     // 用机械臂按过以后，多久没有动静就再按 s
         double hurry_ratio = 0.3;      // 没有人按住门时，让人的时间缩短到几成
         double prompt_period = 8.0;    // 同一句提示隔多久重复 s
@@ -103,6 +104,7 @@ public:
         STEP_OUT,
         GET_OFF, // 没法选楼层，先出去等
         MAKE_WAY,
+        ASK_PANEL, // 有人一直站在按钮面板前面
         STAY_IN,
         THANKS,
         HELP,
@@ -248,10 +250,10 @@ public:
     // 在 config/elevator_voice.yaml 里的名字
     static const char* get_prompt_name(Prompt prompt)
     {
-        static const char* names[] = {"",           "entering",    "going",        "arriving",  "exiting",
-                                      "press_call", "press_floor", "go_first",     "wait_next", "step_out",
-                                      "get_off",    "make_way",    "stay_in",      "thanks",    "help",
-                                      "recovered",  "call",        "select_floor", "open_door", "tell_floor"};
+        static const char* names[] = {
+            "",         "entering",  "going",     "arriving", "exiting",      "press_call", "press_floor",
+            "go_first", "wait_next", "step_out",  "get_off",  "make_way",     "ask_panel",  "stay_in",
+            "thanks",   "help",      "recovered", "call",     "select_floor", "open_door",  "tell_floor"};
         return names[static_cast<int>(prompt)];
     }
 
@@ -490,7 +492,7 @@ private:
             if (in.panel_taken)
             {
                 free_time = 0.0;
-                say(out, Prompt::GO_FIRST); // 有人在用面板，等他走开
+                wait_panel(in, out);
             }
             else if ((free_time += in.dt) > params.taken_time / 2.0)
             {
@@ -651,6 +653,13 @@ private:
         }
     }
 
+    // 有人在用面板，等他走开。一直不走，就请他让一下
+    void wait_panel(const Input& in, Output& out)
+    {
+        panel_wait += in.dt;
+        say(out, panel_wait > params.ask_panel_time ? Prompt::ASK_PANEL : Prompt::GO_FIRST);
+    }
+
     void update_press(const Input& in, Output& out)
     {
         if (panel_inside && in.riding && !pressing)
@@ -742,7 +751,11 @@ private:
         }
         else if (in.control == Control::ARM && state_time > 0.5 && (!pressed || state_time > params.recall_time))
         {
-            if (press_wait <= 0.0 && !in.panel_taken)
+            if (in.panel_taken)
+            {
+                wait_panel(in, out);
+            }
+            else if (press_wait <= 0.0)
             {
                 press_wait = 20.0; // 这次按不到的话，过一会儿再试
                 go_panel(out, true);
@@ -760,7 +773,7 @@ private:
         check_stranded(in, out);
     }
 
-    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡到您了”
+    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
     void tell_going(const Input& in, Output& out)
     {
         if (!told_stop && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
@@ -1272,6 +1285,7 @@ private:
         full_time = 0.0;
         taken_time = 0.0;
         free_time = 0.0;
+        panel_wait = 0.0;
         pressing = at_panel = leaving_seen = told_exiting = false;
         ride_turn_time = params.ride_turn_delay;
         if (state == State::RIDING)
@@ -1395,7 +1409,8 @@ private:
     double full_time = 0.0;
     double taken_time = 0.0;
     double free_time = 0.0;
-    double hold_time = 0.0; // 门按住多久了
+    double panel_wait = 0.0; // 等面板前面的人走开，等了多久
+    double hold_time = 0.0;  // 门按住多久了
     double call_time = 0.0;
     double idle_time = 0.0; // 在轿厢里多久没有动
     double lost_time = 0.0;

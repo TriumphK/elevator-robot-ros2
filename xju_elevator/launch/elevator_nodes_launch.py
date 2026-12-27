@@ -14,13 +14,15 @@ from ament_index_python.packages import get_package_share_directory
 """
 
 def generate_launch_description():
-    config_dir = os.path.join(get_package_share_directory("xju_elevator"), "config")
+    elevator_dir = get_package_share_directory("xju_elevator")
+    config_dir = os.path.join(elevator_dir, "config")
 
     # param
     use_sim_time = DeclareLaunchArgument(name="use_sim_time", default_value="true")
     params_file = DeclareLaunchArgument(name="params_file", default_value=os.path.join(config_dir, "elevator.yaml"), description="楼层和电梯的配置")
     voice_file = DeclareLaunchArgument(name="voice_file", default_value=os.path.join(config_dir, "elevator_voice.yaml"), description="机器人说的话")
     voice = DeclareLaunchArgument(name="voice", default_value="true", description="是否出声, false 就只发文字")
+    voice_dir = DeclareLaunchArgument(name="voice_dir", default_value=os.path.join(elevator_dir, "voice"), description="录音的目录")
     initial_floor = DeclareLaunchArgument(name="initial_floor", default_value="F1", description="启动时在哪一层")
 
     params = [LaunchConfiguration("params_file"), {"use_sim_time": LaunchConfiguration("use_sim_time")}]
@@ -64,12 +66,12 @@ def generate_launch_description():
     voice_player = Node(
         package="xju_elevator",
         executable="voice_node",
-        parameters=params + [LaunchConfiguration("voice_file")],
+        parameters=params + [LaunchConfiguration("voice_file"), {"voice_dir": LaunchConfiguration("voice_dir")}],
         condition=IfCondition(LaunchConfiguration("voice")),
         output="screen"
     )
 
-    ld = LaunchDescription([use_sim_time, params_file, voice_file, voice, initial_floor,
+    ld = LaunchDescription([use_sim_time, params_file, voice_file, voice, voice_dir, initial_floor,
                             sensor_guard, ride_detector, floor_manager, elevator_link, coordinator, voice_player])
 
     return ld

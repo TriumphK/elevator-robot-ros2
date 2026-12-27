@@ -116,6 +116,7 @@ EXPECTED_PROMPTS = {
     "rider": [ElevatorPrompt.ARRIVING], "via_in": [ElevatorPrompt.GOING, ElevatorPrompt.ARRIVING], "via_out": [ElevatorPrompt.GOING],
     "step_out": [ElevatorPrompt.STEP_OUT], "full": [ElevatorPrompt.WAIT_NEXT], "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
     "arm": [ElevatorPrompt.PRESSING], "arm_rider": [ElevatorPrompt.PRESSING, ElevatorPrompt.ARRIVING],
+    "arm_panel": [ElevatorPrompt.GO_FIRST, ElevatorPrompt.MAKE_WAY, ElevatorPrompt.PRESSING],
     "ranging_lost": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED], "ranging_lost_cabin": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED],
 }
 PROMPT_NAMES = {getattr(ElevatorPrompt, name): name for name in ("ENTERING", "GOING", "ARRIVING", "EXITING", "PRESSING", "GO_FIRST", "WAIT_NEXT", "STEP_OUT",

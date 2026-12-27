@@ -189,7 +189,7 @@ private:
     {
         queue.finish();
         text.clear();
-        next_time = get_time() + 0.3; // 两句之间停一下，听得清楚
+        next_time = get_time() + 0.1; // 录音开头还有一点空白，两句之间一共停半秒，听得清楚
         publish("");
     }
 

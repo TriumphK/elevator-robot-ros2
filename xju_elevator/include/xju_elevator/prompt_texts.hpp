@@ -106,9 +106,10 @@ private:
         // 礼让
         {"go_first", Type::GO_FIRST, "您先请。"},
         {"wait_next", Type::WAIT_NEXT, "您先走，我等下一趟。"},
-        {"step_out", Type::STEP_OUT, "我挡到您了，我先出去，您先请。"},
+        {"step_out", Type::STEP_OUT, "我挡住您了，我先出去，您先请。"},
         {"get_off", Type::STEP_OUT, "我选不了楼层，先出去等，请注意。"},
         {"make_way", Type::MAKE_WAY, "不好意思，我要出电梯，麻烦让一下。"},
+        {"ask_panel", Type::MAKE_WAY, "不好意思，我要按电梯，麻烦让一下。"},
         {"stay_in", Type::WAIT_NEXT, "您先走，我等一下再出去。"},
         {"thanks", Type::THANKS, "谢谢您。"},
         // 出问题
