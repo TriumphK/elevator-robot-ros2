@@ -119,6 +119,36 @@ TEST(FloorEstimator, Unknown)
     EXPECT_GT(estimator.get_probability(1), 0.95);
 }
 
+// 电梯报告了楼层，IMU 和气压计都坏了也知道是几楼
+TEST(FloorEstimator, ElevatorTellsFloor)
+{
+    FloorEstimator estimator(HEIGHTS, FloorEstimator::Params());
+    estimator.set_floor(0, 0.999, "start");
+    estimator.move({}, 1.0);
+    estimator.add_elevator(2);
+    EXPECT_EQ(estimator.get_best(), 2);
+    EXPECT_GT(estimator.get_probability(2), 0.95);
+    EXPECT_EQ(estimator.get_source(), "elevator");
+    // 同一次停靠只算一次，反复报告不会越来越确定
+    const double before = estimator.get_probability(2);
+    estimator.add_elevator(2);
+    EXPECT_DOUBLE_EQ(estimator.get_probability(2), before);
+}
+
+// 电梯报告的楼层和自己测的高度对不上：谁也不信，看标签
+TEST(FloorEstimator, ElevatorDisagrees)
+{
+    FloorEstimator estimator(HEIGHTS, FloorEstimator::Params());
+    estimator.set_floor(0, 0.999, "start");
+    estimator.move({4.5}, 0.3);
+    estimator.add_elevator(2);
+    EXPECT_LT(estimator.get_probability(estimator.get_best()), 0.95);
+    estimator.add_tag(1);
+    estimator.add_tag(1);
+    EXPECT_EQ(estimator.get_best(), 1);
+    EXPECT_GT(estimator.get_probability(1), 0.95);
+}
+
 // 门关了又开，没有测到升降：还是原来那层，但是标签可以推翻它
 TEST(FloorEstimator, Doubt)
 {

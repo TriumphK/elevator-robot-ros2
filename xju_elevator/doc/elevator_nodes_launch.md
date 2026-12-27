@@ -1,5 +1,5 @@
 ## elevator_nodes_launch.py
-只启动乘电梯的四个节点，不包括定位、导航和标签识别。已经有自己的 Nav2 时用它；一般直接用 [elevator_launch.py](elevator_launch.md)。
+只启动乘电梯的五个节点，不包括定位、导航和标签识别。已经有自己的 Nav2 时用它；一般直接用 [elevator_launch.py](elevator_launch.md)。
 
 ### 运行
 
@@ -21,6 +21,7 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 | --- | --- |
 | [sensor_guard](sensor_guard_node.md) | 监视传感器，发布 `/scan` 和 `/cmd_vel` |
 | [ride_detector](ride_detector_node.md) | 判断电梯在不在动 |
+| [elevator_link](elevator_link_node.md) | 和电梯通信 |
 | [floor_manager](floor_manager_node.md) | 判断楼层，换地图 |
 | [elevator_coordinator](elevator_coordinator_node.md) | 乘梯流程，动作 `/go_to_floor` |
 
@@ -29,5 +30,6 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 - 地图由 `map_server` 发布，定位用 AMCL，能收 `/initialpose`
 - 代价地图里三维激光的话题改成 `/obstacle_points`
 - 到点精度 0.2 m、0.15 rad 左右。轿厢只有 1.6 m，停得太偏会挡住别人，或者掉不了头
+- 转得快一些，0.8 rad/s 左右。进出电梯前后都要转身，太慢会一直占着电梯
 
 `config/elevator_nav.yaml` 就是照这些要求改的，可以参考。

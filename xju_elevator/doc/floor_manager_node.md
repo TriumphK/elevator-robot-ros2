@@ -15,13 +15,15 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | 证据 | 什么时候有 | 说明 |
 | --- | --- | --- |
 | 高度变化 | 电梯停稳 | 来自 `/elevator/ride_state` |
+| 电梯报告的楼层 | 电梯停稳，通信正常 | 来自 `/elevator/car_state`，每次停靠只算 1 次 |
 | 楼层标签 | 门开了 | 最多算 3 次 |
 | 激光 | 门开了 | 从门口看出去的轮廓，和每一层的地图比，最多算 3 次 |
 | 人 | 随时 | 服务 `/elevator/set_floor`，直接采用 |
 
 - 每种证据都留了出错的余地。高度算错了，门开以后标签和激光能把它纠正过来，地图也跟着换
-- IMU 和气压计都坏了，门关了 `min_trip_time` 以上又打开，就当作可能在任何一层，只靠标签和激光
-- 门开着的时间加起来超过 `ask_delay` 还判断不出来，`status` 变成 `ASK_PERSON`，由乘梯流程去问人
+- 高度变化和电梯报告的对得上，停下来就能确定是几楼；对不上就先不换地图，等门开了看标签和激光
+- IMU 和气压计都坏了，就靠电梯报告的升降和楼层。通信也断了，门关了 `min_trip_time` 以上又打开，就当作可能在任何一层，只靠标签和激光
+- 门开着的时间加起来超过 `check_duration` 还判断不出来，`status` 变成 `UNKNOWN`，由乘梯流程决定怎么办
 - 门关着还一直看得到外面的标签，说明相机的画面是旧的，先不相信它
 
 ### 怎么换地图
@@ -40,10 +42,11 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | `camera_frame` | `camera_front_link` | 相机坐标系，用来看标签有多远 |
 | `inside_margin` | 0.25 | 离轿厢壁多远才算在轿厢里 m |
 | `min_probability` | 0.95 | 概率超过它才换地图 |
-| `ask_delay` | 5.0 | 门开着多久还判断不出来就问人 s |
+| `check_duration` | 5.0 | 门开着看多久还判断不出来，就算判断不出来 s |
 | `min_trip_time` | 4.0 | 电梯走一层至少要多少 s。门关上不到这么久又打开，楼层不会变 |
 | `load_timeout` | 5.0 | 换地图等多久 s |
 | `load_retries` | 3 | 换地图最多试几次 |
+| `use_elevator` | `true` | 用不用电梯报告的楼层 |
 | `use_tag` | `true` | 用不用标签 |
 | `tag_timeout` | 0.6 | 多久以前看到的标签还算数 s |
 | `tag_distance` | 5.0 | 多远以内的标签才算数 m |
@@ -59,7 +62,7 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | `/elevator/floor_state` | `xju_interfaces/FloorState` | 发布，在几楼、怎么判断的、在不在轿厢里 |
 | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | 发布给 AMCL |
 | `/elevator/set_floor` | `xju_interfaces/srv/SetFloor` | 服务，直接告诉它在几楼 |
-| `/scan`、`/odom`、`/sensor_health`、`/elevator/ride_state`、`/elevator/door`、TF | | 订阅 |
+| `/scan`、`/odom`、`/sensor_health`、`/elevator/ride_state`、`/elevator/car_state`、`/elevator/door`、TF | | 订阅 |
 
 ```bash
 ros2 service call /elevator/set_floor xju_interfaces/srv/SetFloor "{floor: F2}"

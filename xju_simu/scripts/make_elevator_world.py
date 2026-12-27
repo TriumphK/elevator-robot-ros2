@@ -141,6 +141,8 @@ class Building:
             # 薄板的正面(z 轴)朝着电梯
             boxes.append(Box("floor_tag", (x, y, z), (TAG_PLATE, TAG_PLATE, 0.01), yaw=math.radians(yaw), pitch=math.pi / 2.0,
                              color=(1, 1, 1), texture=f"tag36h11_{tag['id']}.png", collide=False))
+            x, y, z = self.elevator["hall_panel"]
+            boxes.append(self.elevator_box("hall_panel", x, y, z, (0.02, 0.12, 0.25), color=(0.25, 0.25, 0.3), collide=False))
             body = "".join(box.to_sdf() for box in boxes)
             links += f"""
       <link name="{floor['name']}">
@@ -212,8 +214,9 @@ class Building:
             doors += self.door_sdf(f"landing_door_{i}_right", "world", self.hall_door, floor["height"], -1)
         cabin_tag = Box("cabin_tag", (-self.length / 2.0 + 0.006, 0.0, 0.75), (TAG_PLATE, TAG_PLATE, 0.01), pitch=math.pi / 2.0,
                         color=(1, 1, 1), texture="tag36h11_0.png", collide=False)
-        cabin = "".join(box.to_sdf() for box in self.cabin_boxes() + [cabin_tag])
-        names = " ".join(["xju"] + [f"passenger_{i + 1}" for i in range(len(self.config.get("passengers", [])))])
+        cabin_panel = Box("cabin_panel", elevator["cabin_panel"], (0.2, 0.02, 0.5), color=(0.25, 0.25, 0.3), collide=False)
+        cabin = "".join(box.to_sdf() for box in self.cabin_boxes() + [cabin_tag, cabin_panel])
+        names = " ".join(["xju"] + [f"passenger_{i + 1}" for i in range(self.config.get("passengers", 0))])
         heights = " ".join(str(floor["height"]) for floor in self.floors)
         travel = self.floors[-1]["height"] - self.floors[0]["height"]
         return f"""
@@ -242,8 +245,8 @@ class Building:
       </plugin>
     </model>"""
 
-    def passenger_sdf(self, index, x, y, floor):
-        """乘客: 两条腿加上半身, 只给激光和相机看, 不参与碰撞。由 elevator_passenger_node 移动"""
+    def passenger_sdf(self, index):
+        """乘客: 两条腿加上半身, 只给激光和相机看, 不参与碰撞。由 elevator_passenger_node 移动, 出场前站在电梯井后面"""
         def cylinder(name, px, py, z, radius, length, color):
             return f"""
         <visual name="{name}">
@@ -251,12 +254,13 @@ class Building:
           <geometry><cylinder><radius>{radius}</radius><length>{length}</length></cylinder></geometry>
           <material><ambient>{color}</ambient><diffuse>{color}</diffuse></material>
         </visual>"""
-        cloth = ("0.2 0.4 0.7 1", "0.7 0.35 0.2 1")[index % 2]
+        cloth = ("0.2 0.4 0.7 1", "0.7 0.35 0.2 1", "0.25 0.55 0.3 1", "0.5 0.3 0.6 1")[index % 4]
+        x, y = self.elevator_to_world(-4.0, 0.8 * index - 1.2)
         body = cylinder("leg_left", 0, 0.1, 0.4, 0.07, 0.8, "0.2 0.2 0.25 1") + cylinder("leg_right", 0, -0.1, 0.4, 0.07, 0.8, "0.2 0.2 0.25 1")
         body += cylinder("body", 0, 0, 1.1, 0.18, 0.6, cloth) + cylinder("head", 0, 0, 1.55, 0.1, 0.25, "0.85 0.7 0.6 1")
         return f"""
     <model name="passenger_{index + 1}">
-      <pose>{x} {y} {self.floors[floor]['height']} 0 0 0</pose>
+      <pose>{x:.2f} {y:.2f} {self.floors[0]['height']} 0 0 0</pose>
       <link name="link">
         <gravity>false</gravity>
         {inertial(60, 0.3, 0.4, 1.7)}{body}
@@ -264,7 +268,7 @@ class Building:
     </model>"""
 
     def world_sdf(self):
-        passengers = "".join(self.passenger_sdf(i, *p) for i, p in enumerate(self.config.get("passengers", [])))
+        passengers = "".join(self.passenger_sdf(i) for i in range(self.config.get("passengers", 0)))
         return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!-- 由 make_elevator_world.py 按 elevator_building.yaml 生成, 不要直接改这个文件 -->
 <sdf version="1.9">

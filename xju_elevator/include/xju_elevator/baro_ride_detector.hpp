@@ -95,6 +95,12 @@ public:
         return riding ? update_ride(time) : try_start(time);
     }
 
+    // 看到门开了，不用再等气压稳定：开门时气压会变，可能要等好几秒。速度还没有降下来就不算
+    RideEvent finish_now(double time)
+    {
+        return riding && std::fabs(speed) < 0.5 * peak_speed ? finish(time, false) : RideEvent::NONE;
+    }
+
 private:
     struct Sample
     {
@@ -186,7 +192,11 @@ private:
         {
             return RideEvent::NONE;
         }
+        return finish(time, timeout);
+    }
 
+    RideEvent finish(double time, bool timeout)
+    {
         double height = 0.0;
         size_t count = 0;
         get_median(time - 1.5, time, height, count);

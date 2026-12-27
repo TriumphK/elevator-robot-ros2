@@ -3,13 +3,14 @@
 /**:
   ros__parameters:
     # 楼层从低到高排
-    floors: ["F1", "F2", "F3"]
+    floors: ["F1", "F2", "F3", "F4", "F5"]
     initial_floor: "F1"        # 启动时在哪一层
 
     # map：地图文件名，默认在 xju_slam/map 下面找，也可以写完整路径
     # height：地面高度 m，以最低一层为 0，误差不要超过 0.3 m
     # elevator_pose：轿厢中心在这一层地图里的位姿 [x, y, yaw]，朝向是从轿厢里朝门外看
     # tag_frame：正对电梯门的楼层标签，编号和名字的对应关系在 elevator_tag.yaml
+    # lift_floor：电梯那边怎么叫这一层，不写就是同一个名字
     F1:
       map: "elevator_f1.yaml"
       height: 0.0
@@ -25,12 +26,38 @@
       height: 8.1
       elevator_pose: [9.294, 1.902, -2.6180]
       tag_frame: "floor_tag_3"
+    F4:
+      map: "elevator_f4.yaml"
+      height: 11.7
+      elevator_pose: [4.232, -3.330, 2.0944]
+      tag_frame: "floor_tag_4"
+    F5:
+      map: "elevator_f5.yaml"
+      height: 15.3
+      elevator_pose: [-7.0, 2.0, 0.0]
+      tag_frame: "floor_tag_5"
+
+    # 操作电梯的办法，排在前面的先用，用不了再换后面的
+    #   link 和电梯通信；arm 用机械臂按按钮，要有动作 press_button；person 请人代按
+    controls: ["link", "arm"]
+    lift_name: "lift"          # 电梯的名字，一栋楼有几部电梯时用来区分
+    session_id: "xju"          # 机器人的名字，电梯用它区分是谁在用
+    hold_timeout: 30.0         # 一次最多按住门多久 s，再久就放电梯走
 
     # 下面几个位姿都在电梯坐标系里：原点是轿厢中心，x 轴朝门外，y 轴朝左。各层共用
-    # 某一层要单独指定时，在那一层里写 waiting_pose、exit_pose，用那一层的地图坐标
-    park_pose: [-0.15, 0.0, 0.0]          # 在轿厢里停在哪里，车头朝门
-    waiting_offset: [2.2, 0.9, -2.57]     # 候梯点，在门的侧面，给出来的人让路
-    exit_offset: [2.4, 0.0, 0.0]          # 出电梯以后先走到这里
+    # 某一层要单独指定时，在那一层里写 waiting_poses、look_pose、exit_pose 等，用那一层的地图坐标
+    # 轿厢里可以停车的地方 [x1, y1, x2, y2, ...]，车头都朝门。从前往后找第一个空着的
+    # 先停两边，给别人留出门口；最后一个在门的正前方，会挡路，实在没有别的位置才用
+    park_spots: [-0.25, -0.32, -0.25, 0.32, 0.1, -0.32, 0.1, 0.32, 0.15, 0.0]
+    # 候梯点 [x1, y1, 朝向1, x2, y2, 朝向2, ...]，从前往后找第一个没有人的
+    # 先在门的侧面，给出来的人让路；两边都站着人就排在他们后面
+    waiting_offsets: [2.2, 0.9, -2.57, 2.2, -0.9, 2.57, 3.1, 0.9, -2.77, 3.1, -0.9, 2.77]
+    person_margin: 0.3                        # 候梯时离别人至少多远 m，不够就换一个候梯点
+    look_offset: [2.0, 0.0, 3.1416]           # 从候梯点看不全轿厢时，到这里看一眼。用机械臂时在这里等
+    exit_offset: [2.4, 0.0, 0.0]              # 出电梯以后先走到这里
+    # 用机械臂按厅外的呼梯键时停在这里，正对着面板那面墙。没有人按住门，门开几秒就关，所以在够得着的地方里离门近一些
+    panel_offset: [1.75, 0.35, 3.1416]
+    cabin_panel_pose: [0.15, -0.32, -1.5708]  # 用机械臂按轿厢里的按钮时停在这里，正对着侧壁
 
     # 电梯尺寸 m
     cabin_length: 1.6     # 进深

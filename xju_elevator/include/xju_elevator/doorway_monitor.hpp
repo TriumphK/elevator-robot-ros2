@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 #include <limits>
 #include <vector>
 
@@ -31,6 +32,7 @@ struct ElevatorSize
     double robot_width = 0.4;   // 车宽
     double path_margin = 0.10;  // 过门时两边各要留多少
     double exit_depth = 0.8;    // 出门以后要空出多深
+    double spot_radius = 0.42;  // 停车位周围多大范围里不能有人，车在里面能原地掉头
 
     double get_door_x() const
     {
@@ -51,11 +53,20 @@ enum class DoorState
     OPEN
 };
 
+// 轿厢里一个停车位的情况
+enum class SpotState
+{
+    UNSEEN, // 看不到
+    FREE,
+    TAKEN // 有人，或者去那里的路上有人
+};
+
 /*
     用激光看门、看人、看路
-    ---门：激光能穿过门洞就是开着，在门的位置打到一个平面就是关着。有人站在门中间不是平面，不会当成门
+    ---门：激光能穿过门洞就是开着，在门的位置打到一个够宽的平面就是关着。有人站在门中间不会当成门
        被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断
     ---人：轿厢里和门口除了墙以外的激光点。激光分不出人和东西，所以不动的也当作人
+    ---位置：轿厢里有几个可以停车的地方，哪些空着、哪些有人、哪些看不到
     ---路：进电梯、出电梯的通道上有没有障碍
 */
 class DoorwayMonitor
@@ -67,19 +78,22 @@ public:
         double open_ratio = 0.5;     // 看得清的方向里，这么多能穿过去，是开着
         double closed_ratio = 0.8;   // 这么多被门挡住，是关着
         double door_flatness = 0.06; // 门是平的，打在门上的点前后差不到这么多 m
+        double door_span = 0.45;     // 而且左右至少有这么宽 m
         double compare_period = 0.4; // 隔多久比较一次有没有动 s
         double move_distance = 0.10; // 中心移动超过它，是在动 m
         int move_count = 4;          // 点数变化超过它，而且
         double move_ratio = 0.35;    // 超过这个比例，也是在动
         int min_points = 3;          // 少于它当作没有人
+        double spot_seen = 0.6;      // 停车位的范围里至少有这么多看得到，才敢说是空的
     };
 
     DoorwayMonitor() = default;
 
-    DoorwayMonitor(const ElevatorSize& size, const Params& params, const Pose2D& park):
+    DoorwayMonitor(const ElevatorSize& size, const Params& params, const std::vector<Pose2D>& spots):
         size(size),
         params(params),
-        park(park)
+        spots(spots),
+        spot_states(spots.size(), SpotState::UNSEEN)
     {
     }
 
@@ -87,8 +101,16 @@ public:
     void reset()
     {
         door = DoorState::UNKNOWN;
-        has_reference = false;
-        moving = false;
+        everyone.reset();
+        inside_only.reset();
+        std::fill(spot_states.begin(), spot_states.end(), SpotState::UNSEEN);
+    }
+
+    // 定位刚刚修正过，看到的东西都挪了一点，不是有人在动
+    void rebase()
+    {
+        everyone.rebase();
+        inside_only.rebase();
     }
 
     // laser 和 robot 是电梯坐标系里的位姿，time 是秒
@@ -99,8 +121,12 @@ public:
         const bool inside = laser.x < door_x;
         const int bins = std::max(1, static_cast<int>(std::lround(size.door_width / 0.1)));
         std::vector<char> through(bins, 0);
-        std::vector<double> blocked(bins, 0.0); // 打在门的位置的点，离轿厢中心多远，0 是没有
+        std::vector<Point2D> blocked(bins); // 打在门的位置的点，x 是 0 就是没有
         std::vector<Point2D> points;
+        // 从门扇之间能看穿的范围
+        const double leaf_x = door_x + (size.cabin_door + size.hall_door) / 2.0;
+        double open_min = size.door_width;
+        double open_max = -size.door_width;
 
         for (size_t i = 0; i < scan.ranges.size(); ++i)
         {
@@ -117,19 +143,21 @@ public:
             const double cross_y = laser.y + distance * dy;
             if (distance > 0.05 && std::fabs(cross_y) < half_door)
             {
-                const int bin = std::clamp(static_cast<int>((cross_y + size.door_width / 2.0) / size.door_width * bins),
-                                           0, bins - 1);
+                const int bin = get_bin(cross_y, bins);
                 if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
                 {
                     if (std::fabs(point.y) < size.door_width / 2.0 - 0.08)
                     {
-                        blocked[bin] = point.x;
+                        blocked[bin] = point;
                     }
                 }
                 else if (no_return || (valid && (inside ? point.x >= door_x + size.door_outer
                                                         : point.x <= door_x - size.door_inner)))
                 {
                     through[bin] = 1;
+                    const double leaf_y = laser.y + (leaf_x - laser.x) / dx * dy;
+                    open_min = std::min(open_min, leaf_y);
+                    open_max = std::max(open_max, leaf_y);
                 }
             }
             if (valid && is_people_area(point) && std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius)
@@ -139,22 +167,74 @@ public:
         }
 
         update_door(through, blocked);
-        if (door == DoorState::CLOSED)
-        {
-            // 关着的门板不是人
-            points.erase(std::remove_if(points.begin(), points.end(), [&](const Point2D& p)
-                                        { return p.x > door_x - size.door_inner && p.x < door_x + size.door_outer; }),
-                         points.end());
-        }
+        // 关着的门不是人。开到一半的门扇也不是：在门的平面上，而且比能看穿的范围更靠边
+        points.erase(std::remove_if(points.begin(), points.end(),
+                                    [&](const Point2D& p)
+                                    {
+                                        if (door == DoorState::CLOSED)
+                                        {
+                                            return p.x > door_x - size.door_inner && p.x < door_x + size.door_outer;
+                                        }
+                                        return p.x > door_x + size.cabin_door - params.door_flatness &&
+                                               p.x < door_x + size.hall_door + params.door_flatness &&
+                                               (p.y < open_min + 0.03 || p.y > open_max - 0.03);
+                                    }),
+                     points.end());
 
-        update_people(points, time);
+        std::vector<Point2D> cabin_points;
+        std::copy_if(points.begin(), points.end(), std::back_inserter(cabin_points),
+                     [&](const Point2D& p) { return p.x < door_x - size.door_inner; });
+        everyone.update(points, time, params);
+        inside_only.update(cabin_points, time, params);
+        outside_present = points.size() >= cabin_points.size() + params.min_points;
+
         const double half_path = size.robot_width / 2.0 + size.path_margin;
         const Point2D door_point{door_x, 0.0};
         const Point2D outside{door_x + size.exit_depth, 0.0};
-        enter_clear = is_clear(points, outside, door_point, half_path) &&
-                      is_clear(points, door_point, {park.x, park.y}, half_path);
-        exit_clear = is_clear(points, {robot.x, robot.y}, door_point, half_path) &&
-                     is_clear(points, door_point, outside, half_path);
+        const bool door_clear = is_clear(points, outside, door_point, half_path);
+        for (size_t i = 0; i < spots.size(); ++i)
+        {
+            const Point2D spot{spots[i].x, spots[i].y};
+            // 已经停在这里了，不用再看
+            const bool here = std::hypot(robot.x - spot.x, robot.y - spot.y) < 0.2;
+            const bool free = std::none_of(cabin_points.begin(), cabin_points.end(), [&](const Point2D& p)
+                                           { return std::hypot(p.x - spot.x, p.y - spot.y) < size.spot_radius; });
+            if (!free || !(robot.x < door_x || door_clear) ||
+                !is_clear(points, robot.x < door_x ? Point2D{robot.x, robot.y} : door_point, spot, half_path))
+            {
+                spot_states[i] = SpotState::TAKEN;
+            }
+            else
+            {
+                spot_states[i] =
+                    here || get_seen_ratio(scan, laser, spot) >= params.spot_seen ? SpotState::FREE : SpotState::UNSEEN;
+            }
+        }
+        exit_clear = is_clear(points, {robot.x, robot.y}, door_point, half_path) && door_clear;
+    }
+
+    // 某个要去的位置有没有站着人或放着东西：radius 以内有好几个激光点就算。墙和机器人自己身上的点不算
+    bool is_place_taken(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot,
+                        const Pose2D& place, double radius) const
+    {
+        if (std::hypot(robot.x - place.x, robot.y - place.y) < size.robot_radius)
+        {
+            return false; // 自己已经站在那里了
+        }
+        int count = 0;
+        for (size_t i = 0; i < scan.ranges.size(); ++i)
+        {
+            const double range = scan.ranges[i];
+            if (!std::isfinite(range) || range < scan.range_min || range > scan.range_max)
+            {
+                continue;
+            }
+            const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
+            const Point2D point{laser.x + range * std::cos(angle), laser.y + range * std::sin(angle)};
+            count += std::hypot(point.x - place.x, point.y - place.y) < radius &&
+                     std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius && !is_wall_area(point);
+        }
+        return count >= params.min_points;
     }
 
     DoorState get_door() const
@@ -164,17 +244,55 @@ public:
 
     bool is_people_present() const
     {
-        return count >= params.min_points;
+        return everyone.count >= params.min_points;
     }
 
     bool is_people_moving() const
     {
-        return moving;
+        return everyone.moving;
     }
 
-    bool is_enter_clear() const
+    // 轿厢里有人在动，而且门口、门外没有人，那就是里面的人想出来
+    bool is_people_leaving() const
     {
-        return enter_clear;
+        return inside_only.moving && inside_only.count >= params.min_points && !outside_present;
+    }
+
+    // 第一个空着的停车位，没有返回 -1
+    int get_free_spot() const
+    {
+        const auto it = std::find(spot_states.begin(), spot_states.end(), SpotState::FREE);
+        return it == spot_states.end() ? -1 : static_cast<int>(it - spot_states.begin());
+    }
+
+    // 离 robot 最近的，而且比它靠近门的空位置，没有返回 -1
+    int get_front_spot(const Pose2D& robot) const
+    {
+        int best = -1;
+        double shortest = 1e9;
+        for (size_t i = 0; i < spots.size(); ++i)
+        {
+            const double distance = std::hypot(spots[i].x - robot.x, spots[i].y - robot.y);
+            if (spot_states[i] == SpotState::FREE && spots[i].x > robot.x + 0.15 && distance < shortest)
+            {
+                best = static_cast<int>(i);
+                shortest = distance;
+            }
+        }
+        return best;
+    }
+
+    SpotState get_spot(int index) const
+    {
+        return index >= 0 && index < static_cast<int>(spot_states.size()) ? spot_states[index] : SpotState::UNSEEN;
+    }
+
+    // 第一个空着的或者看不到的，没有返回 -1。和 get_free_spot 不一样，就是有更好的位置还没有看到
+    int get_possible_spot() const
+    {
+        const auto it =
+            std::find_if(spot_states.begin(), spot_states.end(), [](SpotState s) { return s != SpotState::TAKEN; });
+        return it == spot_states.end() ? -1 : static_cast<int>(it - spot_states.begin());
     }
 
     bool is_exit_clear() const
@@ -183,14 +301,30 @@ public:
     }
 
 private:
+    // 门洞从右到左分成几份，y 在第几份
+    int get_bin(double y, int bins) const
+    {
+        return std::clamp(static_cast<int>((y + size.door_width / 2.0) / size.door_width * bins), 0, bins - 1);
+    }
+
+    // 紧挨着轿厢壁、厅门那面墙的地方，激光点多半是墙
+    bool is_wall_area(const Point2D& point) const
+    {
+        if (point.x < size.get_door_x() - size.door_inner)
+        {
+            return std::fabs(point.x) > size.cabin_length / 2.0 - size.wall_margin ||
+                   std::fabs(point.y) > size.cabin_width / 2.0 - size.wall_margin;
+        }
+        return point.x < size.get_door_x() + size.door_outer + size.wall_margin;
+    }
+
     // 轿厢里、门槛上、门外的门口，墙和门套不算
     bool is_people_area(const Point2D& point) const
     {
         const double door_x = size.get_door_x();
         if (point.x < door_x - size.door_inner)
         {
-            return std::fabs(point.x) < size.cabin_length / 2.0 - size.wall_margin &&
-                   std::fabs(point.y) < size.cabin_width / 2.0 - size.wall_margin;
+            return !is_wall_area(point);
         }
         if (point.x < door_x + size.door_outer + size.wall_margin)
         {
@@ -199,14 +333,14 @@ private:
         return point.x < door_x + size.lobby_depth && std::fabs(point.y) < size.door_width / 2.0 + size.lobby_margin;
     }
 
-    void update_door(const std::vector<char>& through, const std::vector<double>& blocked)
+    void update_door(const std::vector<char>& through, const std::vector<Point2D>& blocked)
     {
         const int bins = static_cast<int>(through.size());
-        std::vector<double> hits;
+        std::vector<Point2D> hits;
         int through_count = 0;
         for (int i = 0; i < bins; ++i)
         {
-            if (blocked[i] > 0.0)
+            if (blocked[i].x > 0.0)
             {
                 hits.push_back(blocked[i]);
             }
@@ -225,48 +359,126 @@ private:
             door = DoorState::OPEN;
             return;
         }
-        std::nth_element(hits.begin(), hits.begin() + hits.size() / 2, hits.end());
-        const double middle = hits[hits.size() / 2];
-        const auto flat = std::count_if(hits.begin(), hits.end(),
-                                        [&](double x) { return std::fabs(x - middle) < params.door_flatness; });
-        if (flat >= params.closed_ratio * seen && flat >= params.min_seen * bins)
+        std::nth_element(hits.begin(), hits.begin() + hits.size() / 2, hits.end(),
+                         [](const Point2D& a, const Point2D& b) { return a.x < b.x; });
+        const double middle = hits[hits.size() / 2].x;
+        int flat = 0;
+        double y_min = size.door_width;
+        double y_max = -size.door_width;
+        for (const auto& hit : hits)
+        {
+            if (std::fabs(hit.x - middle) < params.door_flatness)
+            {
+                ++flat;
+                y_min = std::min(y_min, hit.y);
+                y_max = std::max(y_max, hit.y);
+            }
+        }
+        // 人挨着门站，挡在车前面时，看到的也是平的一片，但是没有门那么宽
+        if (flat >= params.closed_ratio * seen && flat >= params.min_seen * bins && y_max - y_min > params.door_span)
         {
             door = DoorState::CLOSED;
         }
     }
 
-    void update_people(const std::vector<Point2D>& points, double time)
+    /*
+        一块区域里有没有人、有没有在动：隔一会儿比较一次激光点的个数和中心
+    */
+    struct People
     {
-        count = static_cast<int>(points.size());
-        Point2D center;
-        for (const auto& point : points)
+        int count = 0;
+        bool moving = false;
+
+        void reset()
         {
-            center.x += point.x / count;
-            center.y += point.y / count;
+            has_reference = false;
+            moving = false;
         }
-        if (!has_reference)
+
+        // 位姿刚刚修正过，所有的点都跟着挪了，下一次只更新中心，不比较
+        void rebase()
         {
-            // 刚开始观察，先当作在动，宁可多等一会儿
-            has_reference = true;
-            moving = true;
+            rebasing = true;
         }
-        else if (time - reference_time < params.compare_period)
+
+        void update(const std::vector<Point2D>& points, double time, const Params& params)
         {
-            return;
+            count = static_cast<int>(points.size());
+            Point2D center;
+            for (const auto& point : points)
+            {
+                center.x += point.x / count;
+                center.y += point.y / count;
+            }
+            if (!has_reference)
+            {
+                // 刚开始观察，先当作在动，宁可多等一会儿
+                has_reference = true;
+                moving = true;
+            }
+            else if (rebasing)
+            {
+                rebasing = false;
+            }
+            else if (time - reference_time < params.compare_period)
+            {
+                return;
+            }
+            else
+            {
+                const bool present = count >= params.min_points;
+                const bool was_present = reference_count >= params.min_points;
+                const double limit =
+                    std::max<double>(params.move_count, params.move_ratio * std::max(count, reference_count));
+                moving =
+                    present != was_present ||
+                    (present && (std::abs(count - reference_count) > limit ||
+                                 std::hypot(center.x - reference.x, center.y - reference.y) > params.move_distance));
+            }
+            reference_time = time;
+            reference_count = count;
+            reference = center;
         }
-        else
+
+    private:
+        bool has_reference = false;
+        bool rebasing = false;
+        double reference_time = 0.0;
+        int reference_count = 0;
+        Point2D reference;
+    };
+
+    // 停车位的范围里，有多少地方是激光看得到的
+    double get_seen_ratio(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Point2D& spot) const
+    {
+        int seen = 0;
+        int total = 0;
+        for (int i = 0; i <= 16; ++i)
         {
-            const bool present = count >= params.min_points;
-            const bool was_present = reference_count >= params.min_points;
-            const double limit =
-                std::max<double>(params.move_count, params.move_ratio * std::max(count, reference_count));
-            moving = present != was_present ||
-                     (present && (std::abs(count - reference_count) > limit ||
-                                  std::hypot(center.x - reference.x, center.y - reference.y) > params.move_distance));
+            // 中心一个，两圈各 8 个
+            const double radius = i == 0 ? 0.0 : (i <= 8 ? 0.2 : size.spot_radius - 0.05);
+            const double direction = i * M_PI / 4.0;
+            const Point2D point{spot.x + radius * std::cos(direction), spot.y + radius * std::sin(direction)};
+            if (std::fabs(point.x) > size.cabin_length / 2.0 - 0.05 ||
+                std::fabs(point.y) > size.cabin_width / 2.0 - 0.05)
+            {
+                continue; // 在墙里
+            }
+            ++total;
+            const double distance = std::hypot(point.x - laser.x, point.y - laser.y);
+            const double angle = normalize_angle(std::atan2(point.y - laser.y, point.x - laser.x) - laser.yaw);
+            // 没有打到东西也算看得到，nan 是不知道。三维激光切出来的比较稀，有的方向空着，就看旁边一条
+            const auto index = std::lround((angle - scan.angle_min) / scan.angle_increment);
+            for (const long i : {index, index - 1, index + 1})
+            {
+                if (i >= 0 && i < static_cast<long>(scan.ranges.size()) && !std::isnan(scan.ranges[i]))
+                {
+                    seen += scan.ranges[i] > distance - 0.05;
+                    break;
+                }
+            }
         }
-        reference_time = time;
-        reference_count = count;
-        reference = center;
+        return total > 0 ? static_cast<double>(seen) / total : 0.0;
     }
 
     // 线段两侧 half_width 以内没有点
@@ -288,15 +500,12 @@ private:
 
     ElevatorSize size;
     Params params;
-    Pose2D park;
+    std::vector<Pose2D> spots; // 轿厢里可以停车的地方，按喜好排
+    std::vector<SpotState> spot_states;
     DoorState door = DoorState::UNKNOWN;
-    int count = 0;
-    bool moving = false;
-    bool enter_clear = false;
+    People everyone;    // 轿厢里和门口
+    People inside_only; // 只看轿厢里
+    bool outside_present = false;
     bool exit_clear = false;
-    bool has_reference = false;
-    double reference_time = 0.0;
-    int reference_count = 0;
-    Point2D reference;
 };
 } // namespace xju_elevator

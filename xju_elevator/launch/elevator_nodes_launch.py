@@ -8,7 +8,7 @@ from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 
 """
-    乘电梯的四个节点: 传感器监视、升降检测、楼层管理、流程
+    乘电梯的五个节点: 传感器监视、升降检测、楼层管理、和电梯通信、流程
     ---不包括定位和导航, 那些已经在运行时用这个文件
 """
 
@@ -42,6 +42,13 @@ def generate_launch_description():
         parameters=params + [{"initial_floor": LaunchConfiguration("initial_floor")}],
         output="screen"
     )
+    # 和电梯通信: 呼梯、选层、按住门, 读取电梯的状态
+    elevator_link = Node(
+        package="xju_elevator",
+        executable="elevator_link_node",
+        parameters=params,
+        output="screen"
+    )
     # 乘梯流程, 提供动作 go_to_floor
     coordinator = Node(
         package="xju_elevator",
@@ -51,6 +58,6 @@ def generate_launch_description():
     )
 
     ld = LaunchDescription([use_sim_time, params_file, initial_floor,
-                            sensor_guard, ride_detector, floor_manager, coordinator])
+                            sensor_guard, ride_detector, floor_manager, elevator_link, coordinator])
 
     return ld

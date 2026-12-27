@@ -19,6 +19,8 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `msg/RideState` | 电梯在不在动，上一趟升降了多少 | `ride_detector_node` 发布 |
 | `msg/FloorState` | 在几楼、怎么判断的、在不在轿厢里 | `floor_manager_node` 发布 |
 | `msg/ElevatorPrompt` | 机器人对人说的话 | `elevator_coordinator_node` 发布，接语音播报或者屏幕 |
+| `msg/ElevatorCommand` | 要电梯去哪一层、按不按住门 | `elevator_coordinator_node` 发布，`elevator_link_node` 转给电梯 |
+| `msg/ElevatorCar` | 电梯自己报告的楼层和门，通信好不好 | `elevator_link_node` 发布 |
 
 ### 服务
 
@@ -28,15 +30,16 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `srv/KeepOutZone` | `/xju_zone` | `xju_pnc` 的 `nav2_bridge_node`，它再转给两个代价地图里的 `keep_out_layer` |
 | `srv/GetPathInZone` | `/xju_zone_path` | `coverage_path_planner` 的 `path_planning_node` |
 | `srv/SetFloor` | `/elevator/set_floor` | `xju_elevator` 的 `floor_manager_node`，人告诉机器人现在是几楼 |
-| `srv/SetFault` | `/set_fault` | `xju_simu` 的 `sensor_fault_node`，仿真里让传感器出故障 |
+| `srv/SetFault` | `/set_fault` | `xju_simu` 的 `sensor_fault_node`，仿真里让传感器、通信出故障 |
 
 ### 动作
 
 | 动作 | 动作名 | 谁提供 |
 | --- | --- | --- |
 | `action/GoToFloor` | `/go_to_floor` | `xju_elevator` 的 `elevator_coordinator_node`，去某一层的某个位置 |
+| `action/PressButton` | `/press_button` | 机械臂的程序，按电梯的按钮。仿真里是 `xju_simu` 的 `button_arm_node` |
 
-具体怎么调用见各功能包的说明：[任务状态机](../xju_pnc/doc/state_machine_node.md)、[禁行区](../xju_costmap_plugins/doc/keep_out_layer.md)、[覆盖路径](../coverage_path_planner/doc/path_planning_launch.md)、[乘电梯](../xju_elevator/doc/elevator_coordinator_node.md)、[传感器故障](../xju_simu/doc/sensor_fault_node.md)。
+具体怎么调用见各功能包的说明：[任务状态机](../xju_pnc/doc/state_machine_node.md)、[禁行区](../xju_costmap_plugins/doc/keep_out_layer.md)、[覆盖路径](../coverage_path_planner/doc/path_planning_launch.md)、[乘电梯](../xju_elevator/doc/elevator_coordinator_node.md)、[按电梯按钮](../xju_simu/doc/button_arm_node.md)、[传感器故障](../xju_simu/doc/sensor_fault_node.md)。
 
 ### 和原工程的对应关系
 

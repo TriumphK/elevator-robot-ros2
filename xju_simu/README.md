@@ -1,5 +1,5 @@
 ## xju_simu
-仿真功能包：Gazebo Harmonic 场景（包括带电梯的三层楼）、三种车型（差速、阿克曼、三轮）和遥控工具。
+仿真功能包：Gazebo Harmonic 场景（包括带电梯的五层楼）、三种车型（差速、阿克曼、三轮）和遥控工具。
 
 ### launch
 
@@ -10,7 +10,7 @@
 | `bigscene_launch.py` | 大场景 + 差速小车 | [说明](doc/bigscene_launch.md) |
 | `traffic_world_launch.py` | 带单行道的厂房 + 差速小车，跑半结构化道路用 | [说明](doc/traffic_world_launch.md) |
 | `vslam_world_launch.py` | 墙上贴满画的房间 + 差速小车，跑视觉 SLAM 用 | [说明](doc/vslam_world_launch.md) |
-| `elevator_world_launch.py` | 三层楼 + 电梯 + 差速小车，跑乘电梯用 | [说明](doc/elevator_world_launch.md) |
+| `elevator_world_launch.py` | 五层楼 + 电梯 + 乘客 + 差速小车，跑乘电梯用 | [说明](doc/elevator_world_launch.md) |
 | `ackermann_launch.py` | 简单室内场景 + 阿克曼小车 + 控制器 + 遥控窗口 | [说明](doc/ackermann_launch.md) |
 | `tricycle_launch.py` | 简单室内场景 + 三轮车 + 控制器 + 遥控窗口 | [说明](doc/tricycle_launch.md) |
 | `gz_world_launch.py` | 上面几个共用的部分，也可以自己指定场景和车型 | [说明](doc/gz_world_launch.md) |
@@ -28,9 +28,11 @@
 | `servo_commands` | `AckermannDriveStamped` 转成各个轮子的指令 | [说明](doc/servo_commands.md) |
 | `ackermann_teleop.py` | 窗口键盘遥控阿克曼、三轮车 | [说明](doc/ackermann_teleop_launch.md) |
 | `classic_world_to_gz.py` | 把 Gazebo Classic 的场景转成 Harmonic 的 | [说明](doc/classic_world_to_gz.md) |
-| `sensor_fault_node` | 让某个传感器出故障，测试备用方案用 | [说明](doc/sensor_fault_node.md) |
-| `elevator_attendant_node` | 替机器人按电梯的调度员 | [说明](doc/elevator_attendant_node.md) |
-| `elevator_passenger_node` | 会进出电梯的乘客 | [说明](doc/elevator_passenger_node.md) |
+| `sensor_fault_node` | 让某个传感器、和电梯的通信出故障，测试备用方案用 | [说明](doc/sensor_fault_node.md) |
+| `elevator_server_node` | 电梯那一侧的通信接口 | [说明](doc/elevator_server_node.md) |
+| `button_arm_node` | 代替机械臂按电梯的按钮 | [说明](doc/button_arm_node.md) |
+| `elevator_passenger_node` | 会进出电梯的乘客，有十几种场面 | [说明](doc/elevator_passenger_node.md) |
+| `elevator_attendant_node` | 替机器人按电梯的调度员，默认不用 | [说明](doc/elevator_attendant_node.md) |
 | `make_elevator_world.py` | 生成带电梯的多层楼场景和地图 | [说明](doc/make_elevator_world.md) |
 
 ### 目录

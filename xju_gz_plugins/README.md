@@ -14,8 +14,8 @@ Gazebo 自带的 `gz-sim-elevator-system` 没有加速度的限制，也看不�
 
 ```xml
 <plugin filename="xju_elevator_system" name="xju_gz_plugins::ElevatorSystem">
-  <floor_heights>0 4.5 8.1</floor_heights>
-  <start_floor>2</start_floor>
+  <floor_heights>0 4.5 8.1 11.7 15.3</floor_heights>
+  <start_floor>4</start_floor>
 </plugin>
 ```
 

@@ -12,8 +12,8 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from ament_index_python.packages import get_package_share_directory
 
 """
-    三层楼加一部电梯, 带一位代按电梯的调度员和两位乘客
-    ---传感器数据经过 sensor_fault_node 再发给机器人, 可以随时让某个传感器出故障
+    五层楼加一部电梯, 电梯能和机器人通信, 还有几位乘客来来往往
+    ---传感器数据、和电梯的通信都经过 sensor_fault_node, 可以随时让某一个出故障
 """
 
 def generate_launch_description():
@@ -23,8 +23,10 @@ def generate_launch_description():
     z_pos = DeclareLaunchArgument(name="z_pos", default_value="0.07")
     gui = DeclareLaunchArgument(name="gui", default_value="true")
     camera_rate = DeclareLaunchArgument(name="camera_rate", default_value="5", description="相机帧率, 电脑慢就调小")
-    attendant = DeclareLaunchArgument(name="attendant", default_value="true", description="是否启动代按电梯的调度员")
-    passengers = DeclareLaunchArgument(name="passengers", default_value="true", description="乘客会不会走动")
+    scene = DeclareLaunchArgument(name="scene", default_value="everyday", description="乘客怎么走, elevator_passengers.yaml 里的场面, empty 是没有人")
+    arm = DeclareLaunchArgument(name="arm", default_value="false", description="是否启动代替机械臂的节点, 和电梯通信断了就自己按按钮")
+    miss_every = DeclareLaunchArgument(name="miss_every", default_value="0", description="机械臂每隔几次按空一次, 用来检查重试, 0 是不会按空")
+    attendant = DeclareLaunchArgument(name="attendant", default_value="false", description="是否启动代按电梯的调度员, 机器人不能自己操作电梯时才用")
 
     gz_world = IncludeLaunchDescription(
         launch_description_source=PythonLaunchDescriptionSource(
@@ -59,6 +61,21 @@ def generate_launch_description():
         parameters=[{"use_sim_time": True}],
         output="screen"
     )
+    # 电梯的通信接口
+    elevator_server = Node(
+        package="xju_simu",
+        executable="elevator_server_node",
+        parameters=[{"use_sim_time": True}],
+        output="screen"
+    )
+    # 代替机械臂
+    button_arm = Node(
+        package="xju_simu",
+        executable="button_arm_node",
+        parameters=[{"use_sim_time": True, "miss_every": LaunchConfiguration("miss_every")}],
+        condition=IfCondition(LaunchConfiguration("arm")),
+        output="screen"
+    )
     # 调度员
     attendant_node = Node(
         package="xju_simu",
@@ -72,18 +89,18 @@ def generate_launch_description():
         package="ros_gz_bridge",
         executable="parameter_bridge",
         name="set_pose_bridge",
-        arguments=["/world/default/set_pose@ros_gz_interfaces/srv/SetEntityPose"],
-        condition=IfCondition(LaunchConfiguration("passengers"))
+        arguments=["/world/default/set_pose@ros_gz_interfaces/srv/SetEntityPose"]
     )
     passenger_node = Node(
         package="xju_simu",
         executable="elevator_passenger_node",
-        parameters=[{"use_sim_time": True}],
-        condition=IfCondition(LaunchConfiguration("passengers")),
+        parameters=[{"use_sim_time": True,
+                     "config_file": os.path.join(get_package_share_directory("xju_simu"), "config", "elevator_passengers.yaml"),
+                     "scene": LaunchConfiguration("scene")}],
         output="screen"
     )
 
-    ld = LaunchDescription([x_pos, y_pos, z_pos, gui, camera_rate, attendant, passengers,
-                            gz_world, camera_bridge, sensor_fault, attendant_node, set_pose_bridge, passenger_node])
+    ld = LaunchDescription([x_pos, y_pos, z_pos, gui, camera_rate, scene, arm, miss_every, attendant,
+                            gz_world, camera_bridge, sensor_fault, elevator_server, button_arm, attendant_node, set_pose_bridge, passenger_node])
 
     return ld

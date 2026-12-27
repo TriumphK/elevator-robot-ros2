@@ -24,6 +24,7 @@ class Scene
 public:
     double door = 1.0;  // 门开了多少
     double lobby = 6.0; // 对面的墙离门多远
+    bool sparse = false;
     std::vector<Person> people;
 
     sensor_msgs::msg::LaserScan scan(const Pose2D& laser) const
@@ -45,7 +46,9 @@ public:
                     break;
                 }
             }
-            scan.ranges.push_back(static_cast<float>(range));
+            // sparse 时像三维激光切出来的一样，一半的方向没有数据
+            const bool missing = sparse && i % 2 == 0;
+            scan.ranges.push_back(missing ? std::numeric_limits<float>::quiet_NaN() : static_cast<float>(range));
         }
         return scan;
     }
@@ -73,13 +76,17 @@ private:
     }
 };
 
-const Pose2D PARK{-0.15, 0.0, 0.0};
+const Pose2D PARK{-0.25, -0.32, 0.0};
 const Pose2D WAITING{2.2, 0.9, -2.57};
+const Pose2D FRONT{2.0, 0.0, 3.1416};
+// 和 config/elevator.yaml 里的 park_spots 一样
+const std::vector<Pose2D> SPOTS{
+    {-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0}, {0.1, 0.32, 0.0}, {0.15, 0.0, 0.0}};
 
 class DoorwayTest: public ::testing::Test
 {
 protected:
-    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), PARK)
+    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS)
     {
     }
 
@@ -126,7 +133,26 @@ TEST_F(DoorwayTest, DoorFromWaitingPose)
     look(WAITING, 1.0);
     EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
     EXPECT_FALSE(monitor.is_people_present());
-    EXPECT_TRUE(monitor.is_enter_clear());
+}
+
+// 门开到一半，两边的门扇不是人。以前会当成有人在动，白白多等几秒
+TEST_F(DoorwayTest, DoorLeavesAreNotPeople)
+{
+    for (const Pose2D& robot : {PARK, WAITING, FRONT, Pose2D{1.75, 0.35, 3.1416}})
+    {
+        scene.door = 0.0;
+        look(robot, 1.0);
+        int people = 0;
+        look(robot, 2.5,
+             [&](double t)
+             {
+                 scene.door = std::min(1.0, t / 2.0);
+                 people += t > 0.2 && monitor.is_people_present();
+             });
+        EXPECT_LE(people, 2) << robot.x;
+        EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x;
+        EXPECT_FALSE(monitor.is_people_moving()) << robot.x;
+    }
 }
 
 // 离门很近时，很多方向斜着打在门套的侧面上，不能当成门
@@ -172,6 +198,29 @@ TEST_F(DoorwayTest, PersonInDoorway)
     }
 }
 
+// 有人站在车和门之间，只看得到一点点门洞，也不能当成门关了
+TEST_F(DoorwayTest, PersonInFrontOfRobot)
+{
+    for (const Pose2D& robot : {Pose2D{0.18, -0.33, -0.07}, PARK, Pose2D{0.1, 0.32, 0.0}, Pose2D{0.15, 0.0, 0.0}})
+    {
+        scene.people.clear();
+        look(robot, 1.0);
+        for (double x = 0.5; x < 1.3; x += 0.1)
+        {
+            for (double y = -0.25; y < 0.3; y += 0.1)
+            {
+                // 整个身子，或者只有两条腿
+                scene.people = {{x, y, 0.18}};
+                look(robot, 0.5);
+                EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x << " " << x << " " << y;
+                scene.people = {{x, y + 0.1, 0.07}, {x, y - 0.1, 0.07}};
+                look(robot, 0.5);
+                EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x << " " << x << " " << y;
+            }
+        }
+    }
+}
+
 // 有人从轿厢里走出来：一直算在动，走远了才没有人
 TEST_F(DoorwayTest, PersonWalksOut)
 {
@@ -203,10 +252,150 @@ TEST_F(DoorwayTest, PersonStands)
     look(WAITING, 2.0);
     EXPECT_TRUE(monitor.is_people_present());
     EXPECT_FALSE(monitor.is_people_moving());
-    // 正好站在停车的位置，进不去
-    scene.people = {{0.0, 0.0}};
-    look(WAITING, 2.0);
-    EXPECT_FALSE(monitor.is_enter_clear());
+}
+
+// 没有人时，在门的正前方看得到每个位置，先用最里面的
+TEST_F(DoorwayTest, EmptyCabin)
+{
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_free_spot(), 0);
+    for (int i = 0; i < static_cast<int>(SPOTS.size()); ++i)
+    {
+        EXPECT_EQ(monitor.get_spot(i), SpotState::FREE) << i;
+    }
+    // 在候梯点，对面那一侧看得到，自己这一侧被门框挡着
+    look(WAITING, 1.0);
+    EXPECT_EQ(monitor.get_spot(0), SpotState::FREE);
+    EXPECT_EQ(monitor.get_spot(1), SpotState::UNSEEN);
+}
+
+// 用三维激光切出来的一层看，方向稀一半，一样看得到空着的位置
+TEST_F(DoorwayTest, SparseScan)
+{
+    scene.sparse = true;
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
+    EXPECT_EQ(monitor.get_free_spot(), 0);
+    for (int i = 0; i < static_cast<int>(SPOTS.size()); ++i)
+    {
+        EXPECT_EQ(monitor.get_spot(i), SpotState::FREE) << i;
+    }
+}
+
+// 定位修正了 0.12 m，看到的人跟着挪了一下，不是他在动
+TEST_F(DoorwayTest, PoseCorrected)
+{
+    scene.people = {{-0.3, -0.3}};
+    const auto look_with_error = [&](double error)
+    {
+        const Pose2D laser = compose(FRONT, {0.29, 0.0, 0.0});
+        monitor.update(scene.scan(laser), {laser.x + error, laser.y, laser.yaw}, {FRONT.x + error, 0.0, FRONT.yaw},
+                       time += 0.1);
+    };
+    for (int i = 0; i < 20; ++i)
+    {
+        look_with_error(-0.12);
+    }
+    EXPECT_FALSE(monitor.is_people_moving());
+    for (int i = 0; i < 20; ++i)
+    {
+        if (i < 5)
+        {
+            monitor.rebase();
+        }
+        look_with_error(0.0);
+        EXPECT_TRUE(monitor.is_people_present());
+        EXPECT_FALSE(monitor.is_people_moving()) << i;
+    }
+    // 他真的动了，还是看得出来
+    bool moving = false;
+    for (int i = 0; i < 10; ++i)
+    {
+        scene.people[0].y += 0.06;
+        look_with_error(0.0);
+        moving = moving || monitor.is_people_moving();
+    }
+    EXPECT_TRUE(moving);
+}
+
+// 角上站着人，换另一边；两个角都有人，停在门口；都站满了就没有位置
+TEST_F(DoorwayTest, ChooseSpot)
+{
+    scene.people = {{-0.5, -0.5}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN);
+    EXPECT_EQ(monitor.get_free_spot(), 1);
+    scene.people = {{-0.55, -0.55}, {-0.55, 0.55}};
+    look(FRONT, 1.0);
+    EXPECT_GE(monitor.get_free_spot(), 2);
+    scene.people = {{-0.5, -0.5}, {-0.5, 0.5}, {0.1, 0.05}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_free_spot(), -1);
+    EXPECT_EQ(monitor.get_possible_spot(), -1);
+}
+
+// 停在里面的角上时，往门口挪到正前面那个空位置；那里有人就不挪过去；已经在门口就不用挪
+TEST_F(DoorwayTest, FrontSpot)
+{
+    look(PARK, 1.0);
+    EXPECT_EQ(monitor.get_front_spot(PARK), 2);
+    scene.people = {{0.2, -0.4}};
+    look(PARK, 1.0);
+    EXPECT_NE(monitor.get_front_spot(PARK), 2);
+    scene.people.clear();
+    look(SPOTS[2], 1.0);
+    EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
+}
+
+// 从候梯点看，第一个位置有人，第二个看不到：值得走近看一眼
+TEST_F(DoorwayTest, BetterSpotUnseen)
+{
+    scene.people = {{-0.4, -0.4}};
+    look(WAITING, 1.0);
+    EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN);
+    EXPECT_EQ(monitor.get_possible_spot(), 1);
+    EXPECT_NE(monitor.get_free_spot(), 1);
+}
+
+// 里面的人动了而且外面没有人，才是要出来；外面的人往里走不算
+TEST_F(DoorwayTest, PeopleLeaving)
+{
+    int leaving = 0;
+    look(PARK, 1.5,
+         [&](double t)
+         {
+             scene.people = {{-0.4 + 0.5 * t, 0.5 - 0.2 * t}};
+             leaving += t > 0.6 && monitor.is_people_leaving();
+         });
+    EXPECT_GE(leaving, 7);
+    leaving = 0;
+    look(PARK, 1.5,
+         [&](double t)
+         {
+             scene.people = {{1.9 - 0.8 * t, 0.2}};
+             leaving += t > 0.6 && t < 1.2 && monitor.is_people_leaving();
+         });
+    EXPECT_EQ(leaving, 0);
+}
+
+// 候梯点、按钮面板前面有没有站着人
+TEST_F(DoorwayTest, PlaceTaken)
+{
+    const Pose2D robot{3.5, -0.5, 3.0};
+    const Pose2D laser = compose(robot, {0.29, 0.0, 0.0});
+    const auto is_taken = [&](const Pose2D& place, double radius = 0.6)
+    { return monitor.is_place_taken(scene.scan(laser), laser, robot, place, radius); };
+    EXPECT_FALSE(is_taken(WAITING));
+    scene.people = {{2.3, 1.1}};
+    EXPECT_TRUE(is_taken(WAITING));
+    EXPECT_FALSE(is_taken({2.2, -0.9, 0.0}));
+    // 自己已经站在那里了
+    EXPECT_FALSE(is_taken(robot));
+    // 按钮面板前面离墙近，墙不能当成人
+    scene.people.clear();
+    EXPECT_FALSE(is_taken({1.75, 0.35, 3.1416}, 0.6));
+    scene.people = {{1.6, 0.65}};
+    EXPECT_TRUE(is_taken({1.75, 0.35, 3.1416}, 0.4));
 }
 
 // 出电梯时门口站着人

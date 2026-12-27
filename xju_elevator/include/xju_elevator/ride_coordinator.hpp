@@ -2,17 +2,21 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 #include "xju_elevator/doorway_monitor.hpp"
 
 namespace xju_elevator
 {
 /*
-    乘电梯的流程，机器人不能按按钮，由现场的人代按
+    乘电梯的流程，全部由机器人自己完成
+    ---操作电梯有三种办法：和电梯通信、用机械臂按按钮、请人代按。哪种能用就用哪种，中途可以换
     ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，多等一会儿；路不通只提示，不硬挤
+    ---轿厢里没有合适的位置就等下一趟；停在门口挡了别人的路，就先出来让一让
+    ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人
     ---不在目标楼层时留在原地，中途停靠不受影响
     ---传感器都坏到不能走时停在原地求助，恢复以后根据当时的情况接着走
-    ---IMU 和气压计都坏了：门关上就当作电梯在走，门打开以后再判断是几楼
+    ---IMU 和气压计都坏了，又没有电梯报告的状态：门关上就当作电梯在走，门打开以后再判断是几楼
 */
 class RideCoordinator
 {
@@ -23,24 +27,44 @@ public:
         double person_delay = 4.0;     // 有人但是站着不动，等这么久再走 s
         double door_open_time = 0.5;   // 门开了多久才算开 s
         double door_closed_time = 1.0; // 门关了多久才算关 s
-        double ask_open_time = 6.0;    // 到站后门多久没开就请人按开门 s
+        double ask_open_time = 6.0;    // 到站后门多久没开，就要按开门 s
+        double door_missed_time = 1.0; // 没来得及出去，门又关了，多久就再按 s
         double look_time = 2.0;        // 到了候梯点，停多久以后开始看门 s
+        double clear_time = 1.0;       // 站在门前面时，里面的人动了多久就退开 s
         double settle_time = 1.0;      // 停稳以后等楼层判断的时间 s
+        double stuck_time = 8.0;       // 里面的人想出去，这么久还没有出去，就是被自己挡住了 s
+        double full_time = 3.0;        // 看了这么久都没有空位置，才算满了 s
+        double taken_time = 1.0;       // 要去的地方被人站着多久，就换一个 s
+        double hold_timeout = 30.0;    // 一次最多按住门多久 s
+        double let_go_time = 6.0;      // 放电梯走以后，门关上多久才再叫 s。每多一次就多等一些
+        double lost_time = 3.0;        // 在轿厢里没法选楼层，多久以后出去等 s
+        double stranded_time = 30.0;   // 没有办法操作电梯，被关在轿厢里多久以后求助 s
+        double press_gap = 2.0;        // 没按到的话隔多久再按 s
+        double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
+        double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
+        double panel_time = 4.0;       // 按完先在面板前面等多久 s，电梯可能就在这一层
+        double recall_time = 60.0;     // 用机械臂按过以后，多久没有动静就再按 s
+        double hurry_ratio = 0.3;      // 没有人按住门时，让人的时间缩短到几成
         double prompt_period = 8.0;    // 同一句提示隔多久重复 s
         double prompt_gap = 2.5;       // 不同的提示之间至少隔多久 s
         double call_timeout = 900.0;   // 一直等不到电梯，多久以后放弃 s
-        double ride_timeout = 300.0;   // 在轿厢里一直不走，多久以后放弃 s
+        double ride_timeout = 300.0;   // 在轿厢里一直不走，也出不去，多久以后放弃 s
         double help_timeout = 600.0;   // 求助以后多久没有恢复就放弃 s
-        int max_retries = 3;           // 进梯、出梯、去候梯点，各允许失败几次
+        int max_retries = 3;           // 进梯、出梯、去候梯点、去面板，各允许失败几次
+        int max_presses = 2;           // 每次走到面板前面，最多按几下
+        int max_exits = 5;             // 到站以后被挡住出不去，最多来回几趟
         int max_pauses = 5;            // 求助几次以后放弃
     };
 
     enum class State
     {
         IDLE,
+        GO_PANEL,    // 用机械臂时，去按钮面板前面
+        PRESS,       // 用机械臂按按钮
         GO_WAITING,  // 去候梯点
         WAIT_CALL,   // 等电梯来
-        YIELD_ENTER, // 门开了，让人先出来
+        YIELD_ENTER, // 门开了，让人先出来，再看里面有没有位置
+        LOOK,        // 从候梯点看不全，到门前面看一眼
         ENTERING,
         WAIT_FLOOR, // 在轿厢里，等电梯动
         RIDING,
@@ -48,37 +72,56 @@ public:
         WAIT_DOOR,  // 到了，等门开
         YIELD_EXIT, // 门开了，让人先走
         EXITING,
-        PAUSED, // 传感器坏了，停在原地求助
+        STEP_OUT, // 挡了别人的路，或者没法选楼层，先出去
+        LET_GO,   // 不耽误别人，放电梯走
+        PAUSED,   // 传感器坏了，停在原地求助
         DONE,
         FAILED
+    };
+
+    // 现在能用什么办法操作电梯
+    enum class Control
+    {
+        NONE,
+        LINK,  // 和电梯通信
+        ARM,   // 机械臂按按钮
+        PERSON // 请人代按
     };
 
     enum class Prompt
     {
         NONE,
-        CALL,
         GO_FIRST,
         ENTERING,
-        CABIN_FULL,
+        WAIT_NEXT,
+        STEP_OUT,
+        EXITING,
+        MAKE_WAY,
+        STAY_IN,
+        HELP,
+        THANKS,
+        // 请人代按时才有
+        CALL,
         SELECT_FLOOR,
         NOT_MY_FLOOR,
         OPEN_DOOR,
-        TELL_FLOOR,
-        EXITING,
-        MAKE_WAY,
-        HELP,
-        THANKS
+        TELL_FLOOR
     };
 
     enum class Move
     {
         NONE,
-        TO_WAITING,
-        TO_CABIN,
+        TO_WAITING, // option 是第几个候梯点
+        TO_LOOK,
+        TO_CABIN,     // option 是第几个停车位，-1 是就在原地朝着门
+        TO_DOOR_SIDE, // 去第 option 个停车位，但是朝着门的方向停，准备出去
         TO_EXIT,
+        TO_HALL_PANEL,
+        TO_CABIN_PANEL,
         CANCEL
     };
 
+    // 导航和机械臂的结果
     enum class MoveResult
     {
         NONE,
@@ -86,36 +129,71 @@ public:
         FAILED
     };
 
+    // 机械臂按哪个按钮
+    enum class Press
+    {
+        NONE,
+        CALL,  // 厅外的呼梯键
+        TARGET // 目标楼层
+    };
+
+    // 通信时要电梯怎样，一直有效，直到下一次改变
+    struct Command
+    {
+        bool active = false;
+        bool to_target = false; // true 去目标楼层，false 来机器人现在这一层
+        bool hold_door = false;
+    };
+
     struct Input
     {
         double dt = 0.1;
+        Control control = Control::LINK;
         // 楼层
         int floor = 0;
         bool floor_known = true; // 楼层确定，而且地图已经换好
         bool floor_busy = false; // 正在换地图，很快就好
-        bool floor_ask = false;  // 自己判断不出来，要问人
+        bool floor_lost = false; // 试过了还是判断不出来
         // 升降
-        bool can_feel = true; // IMU 和气压计至少有一个能用
+        bool can_feel = true; // IMU、气压计、电梯报告的状态，至少有一个能用
         bool riding = false;
+        // 电梯报告的状态，没有通信时都是 false
+        bool accepted = false;  // 接受了机器人要去的楼层
+        bool car_away = false;  // 轿厢不在这一层
+        bool car_ready = false; // 轿厢在这一层，门开着
         // 位置
         bool in_cabin = false;    // 整个机器人都在轿厢里
         bool out_of_door = false; // 已经完全出了电梯门
         bool facing_door = true;  // 在轿厢里时车头朝着门
+        bool in_the_way = false;  // 在轿厢里，停在门的正前方，别人不好进出
+        bool near_door = false;   // 在轿厢里，停的位置靠近门，里面的人要从旁边过
+        bool in_front = false;    // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
         // 看
         bool can_move = true; // 测距传感器和里程计能用
         DoorState door = DoorState::UNKNOWN;
         bool people_present = false;
         bool people_moving = false;
-        bool enter_clear = false;
+        bool people_leaving = false; // 轿厢里的人在动，而且外面没有人进来
+        int spot = 0;                // 第一个空的停车位，-1 是没有
+        int possible_spot = 0;       // 第一个空的，或者看不到的停车位，-1 是没有
+        bool spot_taken = false;     // 正在去的停车位被人占了
+        int front_spot = -1;         // 在轿厢里时，比现在离门更近的空位置，-1 是没有
         bool exit_clear = false;
-        // 导航的结果，只报一次
+        std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
+        bool goal_taken = false;                       // 正在去的位置上站着人
+        bool panel_taken = false; // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
+        // 导航和机械臂的结果，各只报一次
         MoveResult move_result = MoveResult::NONE;
+        MoveResult press_result = MoveResult::NONE;
     };
 
     struct Output
     {
         Move move = Move::NONE;
+        int option = 0;
+        Press press = Press::NONE;
         Prompt prompt = Prompt::NONE;
+        Command command;
     };
 
     RideCoordinator() = default;
@@ -134,6 +212,12 @@ public:
         return target;
     }
 
+    // 正在去第几个停车位
+    int get_spot() const
+    {
+        return spot;
+    }
+
     // 失败的原因
     const std::string& get_reason() const
     {
@@ -147,32 +231,20 @@ public:
 
     static const char* get_state_name(State state)
     {
-        static const char* names[] = {"IDLE",       "GO_WAITING", "WAIT_CALL", "YIELD_ENTER", "ENTERING",
-                                      "WAIT_FLOOR", "RIDING",     "IDENTIFY",  "WAIT_DOOR",   "YIELD_EXIT",
-                                      "EXITING",    "PAUSED",     "DONE",      "FAILED"};
+        static const char* names[] = {"IDLE",        "GO_PANEL",  "PRESS",      "GO_WAITING", "WAIT_CALL",
+                                      "YIELD_ENTER", "LOOK",      "ENTERING",   "WAIT_FLOOR", "RIDING",
+                                      "IDENTIFY",    "WAIT_DOOR", "YIELD_EXIT", "EXITING",    "STEP_OUT",
+                                      "LET_GO",      "PAUSED",    "DONE",       "FAILED"};
         return names[static_cast<int>(state)];
     }
 
-    // 开始乘梯。已经在轿厢里的话直接等电梯动
+    // 开始乘梯。已经在轿厢里的话直接选楼层
     void start(int target, bool in_cabin)
     {
+        *this = RideCoordinator(params);
         this->target = target;
-        reason.clear();
-        waiting_retries = enter_retries = exit_retries = pauses = 0;
-        last_prompt = Prompt::NONE;
-        prompt_time = 1e9;
-        call_time = 0.0;
-        door_time = 0.0;
-        door = DoorState::UNKNOWN;
-        if (in_cabin)
-        {
-            enter(State::WAIT_FLOOR);
-        }
-        else
-        {
-            enter(State::GO_WAITING);
-            next_move = Move::TO_WAITING;
-        }
+        enter(in_cabin ? State::WAIT_FLOOR : State::GO_WAITING);
+        just_started = !in_cabin;
     }
 
     void cancel()
@@ -188,6 +260,7 @@ public:
         prompt_time += in.dt;
         out.move = next_move;
         next_move = Move::NONE;
+        turning = turning && in.move_result == MoveResult::NONE;
         update_door(in);
         if (!is_active())
         {
@@ -197,185 +270,68 @@ public:
         {
             pause(out);
         }
+        if (just_started && state == State::GO_WAITING)
+        {
+            just_started = false;
+            call_elevator(in, out);
+        }
 
         switch (state)
         {
-            case State::GO_WAITING:
-                if (in.move_result == MoveResult::SUCCEEDED)
-                {
-                    waiting_retries = 0;
-                    door = DoorState::UNKNOWN; // 路上看到的不算
-                    enter(State::WAIT_CALL);
-                }
-                else if (in.move_result == MoveResult::FAILED &&
-                         retry(waiting_retries, "cannot reach the waiting pose"))
-                {
-                    out.move = Move::TO_WAITING;
-                }
+            case State::GO_PANEL:
+                update_go_panel(in, out);
+                break;
+            case State::PRESS:
+                update_press(in, out);
                 break;
 
+            case State::GO_WAITING:
+                update_go_waiting(in, out);
+                break;
             case State::WAIT_CALL:
-                call_time += in.dt;
-                // 刚停下来时定位还没有对准，过 look_time 再看门
-                if (door == DoorState::OPEN && state_time > params.look_time)
+                update_wait_call(in, out);
+                break;
+            case State::YIELD_ENTER:
+                update_yield_enter(in, out);
+                break;
+            case State::LOOK:
+                hold_time += in.dt;
+                if (in.move_result != MoveResult::NONE || is_taken(in, in.goal_taken) ||
+                    hold_time > params.hold_timeout)
                 {
+                    // 门前面站着人的话，就在现在的地方看
+                    out.move = in.move_result == MoveResult::NONE ? Move::CANCEL : Move::NONE;
+                    looked = true;
                     enter(State::YIELD_ENTER);
                 }
-                else if (call_time > params.call_timeout)
-                {
-                    fail("the elevator does not come");
-                }
-                else
-                {
-                    say(out, Prompt::CALL);
-                }
                 break;
-
-            case State::YIELD_ENTER:
-                if (door == DoorState::CLOSED)
-                {
-                    enter(State::WAIT_CALL); // 没赶上，重新请人按
-                }
-                else if (yield(in, out, in.enter_clear, Prompt::CABIN_FULL))
-                {
-                    say(out, Prompt::ENTERING, true);
-                    enter(State::ENTERING);
-                    out.move = Move::TO_CABIN;
-                }
-                break;
-
             case State::ENTERING:
-                // 整个车都进去了就算成功，停得偏一点没有关系
-                if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.in_cabin))
-                {
-                    enter_retries = 0;
-                    enter(State::WAIT_FLOOR);
-                }
-                else if (in.move_result == MoveResult::FAILED && retry(enter_retries, "cannot enter the cabin"))
-                {
-                    // 被人挡住或者门关了，退回候梯点重来。次数在真正进去以后才清零
-                    enter(State::GO_WAITING);
-                    out.move = Move::TO_WAITING;
-                }
+                update_entering(in, out);
                 break;
 
             case State::WAIT_FLOOR:
-                face_door(in, out);
-                if (in.riding)
-                {
-                    enter(State::RIDING);
-                }
-                else if (!in.floor_known)
-                {
-                    enter(State::IDENTIFY);
-                }
-                else if (in.floor == target && state_time > 1.0)
-                {
-                    enter(State::WAIT_DOOR);
-                }
-                else if (!in.can_feel && door == DoorState::CLOSED)
-                {
-                    blind = true;
-                    enter(State::RIDING);
-                }
-                else if (state_time > params.ride_timeout)
-                {
-                    fail("the elevator does not move");
-                }
-                else
-                {
-                    say(out, Prompt::SELECT_FLOOR);
-                }
+                update_wait_floor(in, out);
                 break;
-
             case State::RIDING:
                 update_riding(in, out);
                 break;
-
             case State::IDENTIFY:
-                face_door(in, out);
-                if (in.riding)
-                {
-                    enter(State::RIDING);
-                }
-                else if (in.floor_known)
-                {
-                    arrive(in, out);
-                }
-                else if (in.floor_ask)
-                {
-                    say(out, Prompt::TELL_FLOOR);
-                }
-                else if (door != DoorState::OPEN && state_time > params.ask_open_time)
-                {
-                    say(out, Prompt::OPEN_DOOR); // 门开了才看得到标签和外面的样子
-                }
+                update_identify(in, out);
                 break;
-
             case State::WAIT_DOOR:
-                face_door(in, out);
-                if (in.riding)
-                {
-                    enter(State::RIDING); // 没来得及出去，电梯又走了
-                }
-                else if (!in.floor_known)
-                {
-                    enter(State::IDENTIFY);
-                }
-                else if (in.floor != target)
-                {
-                    enter(State::WAIT_FLOOR);
-                }
-                else if (door == DoorState::OPEN)
-                {
-                    enter(State::YIELD_EXIT);
-                }
-                else if (state_time > params.ask_open_time)
-                {
-                    say(out, Prompt::OPEN_DOOR);
-                }
+                update_wait_door(in, out);
                 break;
-
             case State::YIELD_EXIT:
-                if (is_leaving(in))
-                {
-                    enter(State::RIDING);
-                }
-                else if (door == DoorState::CLOSED)
-                {
-                    // 门关了，电梯可能去别的楼层
-                    enter(in.can_feel ? State::WAIT_DOOR : State::WAIT_FLOOR);
-                }
-                else if (!in.floor_known || in.floor != target)
-                {
-                    enter(State::WAIT_DOOR); // 门开着时发现楼层不对
-                }
-                else if (yield(in, out, in.exit_clear, Prompt::MAKE_WAY))
-                {
-                    say(out, Prompt::EXITING, true);
-                    enter(State::EXITING);
-                    out.move = Move::TO_EXIT;
-                }
+                update_yield_exit(in, out);
                 break;
-
             case State::EXITING:
-                if (is_leaving(in))
-                {
-                    enter(State::RIDING); // 还没有出去电梯就走了
-                    out.move = Move::CANCEL;
-                }
-                else if (in.move_result == MoveResult::SUCCEEDED ||
-                         (in.move_result == MoveResult::FAILED && in.out_of_door))
-                {
-                    say(out, Prompt::THANKS, true);
-                    enter(State::DONE);
-                }
-                else if (in.move_result == MoveResult::FAILED && retry(exit_retries, "cannot leave the cabin"))
-                {
-                    enter(in.in_cabin ? State::YIELD_EXIT : State::EXITING);
-                    // 已经走到门口了就接着往外走，不要停在门中间
-                    out.move = in.in_cabin ? Move::NONE : Move::TO_EXIT;
-                }
+                update_exiting(in, out);
+                break;
+            case State::STEP_OUT:
+                update_step_out(in, out);
+                break;
+            case State::LET_GO:
+                update_let_go(in);
                 break;
 
             case State::PAUSED:
@@ -392,37 +348,865 @@ public:
                     say(out, Prompt::HELP);
                 }
                 break;
-
             default:
                 break;
         }
+        check_idle(in);
+        out.command = get_command(in);
         return out;
     }
 
 private:
+    // ---------- 厅外 ----------
+    // 用机械臂时先去按呼梯键，否则直接去候梯点
+    void call_elevator(const Input& in, Output& out)
+    {
+        if (in.control == Control::ARM)
+        {
+            go_panel(out, false);
+        }
+        else
+        {
+            go_waiting(in, out);
+        }
+    }
+
+    void go_waiting(const Input& in, Output& out)
+    {
+        enter(State::GO_WAITING);
+        move_to_waiting(in, out);
+    }
+
+    // 找一个没有人的候梯点。去不了的话，下次从后面一个找起
+    void move_to_waiting(const Input& in, Output& out)
+    {
+        looked = to_front = false;
+        waiting = std::max(0, find_waiting(in, waiting_retries));
+        out.move = Move::TO_WAITING;
+        out.option = waiting;
+    }
+
+    // 用机械臂叫的电梯没有人按住门，在门的正前方等，门开了直接进去
+    void go_front(Output& out)
+    {
+        enter(State::GO_WAITING);
+        to_front = true;
+        out.move = Move::TO_LOOK;
+    }
+
+    // 都有人返回 -1
+    static int find_waiting(const Input& in, int first)
+    {
+        const int count = static_cast<int>(in.waiting_taken.size());
+        for (int i = first; i < first + count; ++i)
+        {
+            if (!in.waiting_taken[i % count])
+            {
+                return i % count;
+            }
+        }
+        return -1;
+    }
+
+    bool is_waiting_taken(const Input& in) const
+    {
+        return !to_front && waiting < static_cast<int>(in.waiting_taken.size()) && in.waiting_taken[waiting];
+    }
+
+    void update_go_waiting(const Input& in, Output& out)
+    {
+        if (in.move_result == MoveResult::SUCCEEDED)
+        {
+            waiting_retries = 0;
+            door = DoorState::UNKNOWN; // 路上看到的不算
+            enter(State::WAIT_CALL);
+        }
+        else if (to_front && pressed && door == DoorState::OPEN)
+        {
+            enter(State::YIELD_ENTER); // 门几秒就关，不用等走到位
+        }
+        else if (in.move_result == MoveResult::FAILED)
+        {
+            if (retry(waiting_retries, "cannot reach the waiting pose"))
+            {
+                go_waiting(in, out);
+            }
+        }
+        else if (is_taken(in, in.goal_taken || is_waiting_taken(in)))
+        {
+            // 那里站着人，换一个。都有人就停在现在的地方等，不往人堆里挤
+            if (find_waiting(in, 0) >= 0)
+            {
+                go_waiting(in, out);
+            }
+            else
+            {
+                out.move = Move::CANCEL;
+                door = DoorState::UNKNOWN;
+                enter(State::WAIT_CALL);
+            }
+        }
+    }
+
+    void update_wait_call(const Input& in, Output& out)
+    {
+        call_time += in.dt;
+        hold_time = in.car_ready ? hold_time + in.dt : 0.0;
+        // 刚停下来时定位还没有对准，过 look_time 再看门。刚按完按钮的话早就停好了
+        // 没有办法选楼层时，门开了也不进去
+        if (door == DoorState::OPEN && (at_panel || state_time > params.look_time) && in.control != Control::NONE)
+        {
+            enter(State::YIELD_ENTER);
+        }
+        else if (call_time > params.call_timeout)
+        {
+            fail("the elevator does not come");
+        }
+        else if (hold_time > params.hold_timeout)
+        {
+            enter(State::LET_GO); // 电梯说门开着，自己却一直看不到
+        }
+        else if (in.control == Control::ARM && state_time > params.look_time &&
+                 (!pressed || state_time > params.recall_time))
+        {
+            if (in.panel_taken)
+            {
+                free_time = 0.0;
+                say(out, Prompt::GO_FIRST); // 有人在用面板，等他走开
+            }
+            else if ((free_time += in.dt) > params.taken_time / 2.0)
+            {
+                go_panel(out, false);
+            }
+        }
+        else if (at_panel && state_time > params.panel_time)
+        {
+            go_front(out); // 电梯在别的楼层，把面板让出来
+        }
+        else if (in.control == Control::PERSON)
+        {
+            say(out, Prompt::CALL);
+        }
+    }
+
+    void update_yield_enter(const Input& in, Output& out)
+    {
+        hold_time += in.dt;
+        if (door == DoorState::CLOSED || in.control == Control::NONE)
+        {
+            pressed = false; // 没赶上，重新叫
+            if (in.in_front && in.control != Control::ARM)
+            {
+                go_waiting(in, out);
+            }
+            else
+            {
+                enter(State::WAIT_CALL);
+            }
+            return;
+        }
+        if (hold_time > params.hold_timeout)
+        {
+            let_go(in, out, Prompt::WAIT_NEXT);
+            return;
+        }
+        if (in.in_front && in.people_moving && state_time > params.clear_time)
+        {
+            pressed = false;     // 等他出来，门多半已经关了
+            go_waiting(in, out); // 站在门前面，里面有人要出来，退到旁边让他
+            return;
+        }
+        if (!is_calm(in, out))
+        {
+            return;
+        }
+        if (in.possible_spot != in.spot && !looked && can_hold(in))
+        {
+            enter(State::LOOK); // 还有更好的位置，但是看不到，去门前面看一眼
+            out.move = Move::TO_LOOK;
+        }
+        else if (in.spot >= 0)
+        {
+            start_entering(in.spot, out);
+        }
+        else if (in.possible_spot >= 0 && (!can_hold(in) || (full_time += in.dt) > params.full_time))
+        {
+            // 没有人按住门，来不及先看一眼；或者到门前面看了一会儿，还是看不清：路是通的，边走边看
+            start_entering(in.possible_spot, out);
+        }
+        else if (in.possible_spot < 0 && (full_time += in.dt) > params.full_time)
+        {
+            let_go(in, out, Prompt::WAIT_NEXT); // 里面没有位置了
+        }
+    }
+
+    void start_entering(int where, Output& out)
+    {
+        spot = where;
+        say(out, Prompt::ENTERING, true);
+        enter(State::ENTERING);
+        out.move = Move::TO_CABIN;
+        out.option = spot;
+    }
+
+    void update_entering(const Input& in, Output& out)
+    {
+        // 整个车都进去了就算成功，停得偏一点没有关系
+        if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.in_cabin))
+        {
+            enter_retries = 0;
+            let_go_count = 0;
+            selected = pressed = false;
+            press_wait = lost_time = 0.0;
+            enter(State::WAIT_FLOOR);
+        }
+        else if (in.move_result == MoveResult::FAILED || (door == DoorState::CLOSED && !in.in_cabin))
+        {
+            // 被人挡住或者门关了，退回去重来。次数在真正进去以后才清零
+            if (retry(enter_retries, "cannot enter the cabin"))
+            {
+                call_elevator(in, out);
+            }
+        }
+        else if (is_taken(in, in.spot_taken && !in.in_cabin, 0.5))
+        {
+            // 位置被别人占了，换一个；都没有了就退出来
+            taken_time = 0.0;
+            if (in.spot >= 0)
+            {
+                spot = in.spot;
+                out.move = Move::TO_CABIN;
+                out.option = spot;
+            }
+            else if (retry(enter_retries, "cannot enter the cabin"))
+            {
+                call_elevator(in, out);
+            }
+        }
+    }
+
+    // ---------- 机械臂 ----------
+    void go_panel(Output& out, bool inside)
+    {
+        panel_inside = inside;
+        hold_time = 0.0;
+        turn_time = 0.0; // 按完要转回来朝着门，不用等
+        door_missed = false;
+        enter(State::GO_PANEL);
+        out.move = inside ? Move::TO_CABIN_PANEL : Move::TO_HALL_PANEL;
+    }
+
+    void update_go_panel(const Input& in, Output& out)
+    {
+        if (panel_inside && in.riding)
+        {
+            enter(State::RIDING); // 别人按了楼层，电梯走了
+            out.move = Move::CANCEL;
+        }
+        else if (!panel_inside && door == DoorState::OPEN)
+        {
+            enter(State::YIELD_ENTER); // 别人叫的电梯来了，不用按了
+            out.move = Move::CANCEL;
+        }
+        else if (in.move_result == MoveResult::SUCCEEDED)
+        {
+            enter(State::PRESS);
+        }
+        else if (in.move_result == MoveResult::FAILED)
+        {
+            give_up_panel(in, out, "cannot reach the button panel");
+        }
+        else if (is_taken(in, in.panel_taken))
+        {
+            // 有人在用面板，退到旁边等他走开
+            say(out, Prompt::GO_FIRST);
+            if (panel_inside)
+            {
+                out.move = Move::CANCEL;
+                enter(State::WAIT_FLOOR);
+            }
+            else
+            {
+                go_waiting(in, out);
+            }
+        }
+    }
+
+    void update_press(const Input& in, Output& out)
+    {
+        if (panel_inside && in.riding && !pressing)
+        {
+            enter(State::RIDING);
+        }
+        else if (in.press_result == MoveResult::SUCCEEDED)
+        {
+            press_retries = panel_retries = 0;
+            pressed = true;
+            if (panel_inside)
+            {
+                // 就在目标楼层，按了是为了开门，门几秒就关，马上转过去等着
+                enter(in.floor_known && in.floor == target && !in.riding ? State::WAIT_DOOR : State::WAIT_FLOOR);
+            }
+            else
+            {
+                enter(State::WAIT_CALL);
+                at_panel = true;
+            }
+        }
+        else if (in.press_result == MoveResult::FAILED)
+        {
+            pressing = false;
+            state_time = 0.0;
+            if (++press_retries >= params.max_presses)
+            {
+                give_up_panel(in, out, "cannot press the button");
+            }
+        }
+        else if (!pressing && (press_retries == 0 || state_time > params.press_gap) &&
+                 (!in.people_moving || state_time > 10.0))
+        {
+            // 旁边有人在动就先不伸手
+            pressing = true;
+            out.press = panel_inside ? Press::TARGET : Press::CALL;
+        }
+    }
+
+    // 面板前面去不了，或者按了灯不亮。在厅外就退开重新走过来，在轿厢里先等着，过一会儿再来
+    void give_up_panel(const Input& in, Output& out, const std::string& why)
+    {
+        press_retries = 0;
+        if (panel_inside && in.in_cabin)
+        {
+            enter(State::WAIT_FLOOR);
+        }
+        else if (retry(panel_retries, why))
+        {
+            go_waiting(in, out);
+        }
+    }
+
+    // ---------- 轿厢里 ----------
+    void update_wait_floor(const Input& in, Output& out)
+    {
+        face_door(in, out, 1.5); // 刚按完按钮，电梯马上就走，先不动
+        selected = selected || in.accepted;
+        if (in.riding)
+        {
+            enter(State::RIDING);
+        }
+        else if (!in.floor_known)
+        {
+            enter(State::IDENTIFY);
+        }
+        else if (in.floor == target && state_time > 1.0)
+        {
+            enter(State::WAIT_DOOR);
+        }
+        else if (!in.can_feel && door == DoorState::CLOSED)
+        {
+            blind = true;
+            enter(State::RIDING);
+        }
+        else if (is_blocking(in))
+        {
+            step_out(in, out, Prompt::STEP_OUT); // 里面的人要下，自己正好挡着
+        }
+        else if (in.control == Control::NONE && !selected && !pressed)
+        {
+            // 没法选楼层，待在里面也没有用，趁门开着出去等
+            lost_time = door == DoorState::OPEN ? lost_time + in.dt : 0.0;
+            if (lost_time > params.lost_time && in.exit_clear && !in.people_moving)
+            {
+                step_out(in, out, Prompt::NONE);
+            }
+        }
+        else if (in.control == Control::ARM && state_time > 0.5 && (!pressed || state_time > params.recall_time))
+        {
+            if (press_wait <= 0.0 && !in.panel_taken)
+            {
+                press_wait = 20.0; // 这次按不到的话，过一会儿再试
+                go_panel(out, true);
+            }
+            press_wait -= in.dt;
+        }
+        else if (in.control == Control::PERSON)
+        {
+            say(out, Prompt::SELECT_FLOOR);
+        }
+        check_stranded(in, out);
+    }
+
+    // 没有办法操作电梯，门又关着：走不了也出不去，叫工作人员来看看。这期间门开了还是照常走
+    void check_stranded(const Input& in, Output& out)
+    {
+        if (in.control == Control::NONE && door != DoorState::OPEN && state_time > params.stranded_time)
+        {
+            say(out, Prompt::HELP);
+        }
+    }
+
+    void update_riding(const Input& in, Output& out)
+    {
+        selected = selected || in.accepted;
+        if (blind)
+        {
+            if (in.can_feel && in.riding)
+            {
+                blind = false; // 传感器恢复了
+            }
+            else if (door == DoorState::OPEN)
+            {
+                stop_turning(out);
+                // 楼层管理也看着门，给它一点时间重新判断楼层
+                settle_time += in.dt;
+                if (settle_time >= params.settle_time && !in.floor_busy)
+                {
+                    in.floor_known ? arrive(in, out) : enter(State::IDENTIFY);
+                }
+            }
+            else if (state_time > params.ride_timeout)
+            {
+                fail("the door does not open");
+            }
+            else if (state_time > 60.0 && in.control == Control::PERSON)
+            {
+                say(out, Prompt::OPEN_DOOR);
+            }
+            else
+            {
+                get_ready(in, out);
+            }
+            return;
+        }
+        if (in.riding)
+        {
+            settle_time = 0.0;
+            get_ready(in, out);
+            return;
+        }
+        stop_turning(out);
+        if (!in.can_feel && settle_time == 0.0 && door != DoorState::OPEN)
+        {
+            blind = true; // 坐到一半升降传感器坏了，改成看门
+            return;
+        }
+        // 停稳了，等楼层判断和换地图
+        settle_time += in.dt;
+        if (settle_time < params.settle_time || in.floor_busy)
+        {
+            return;
+        }
+        if (in.floor_known)
+        {
+            arrive(in, out);
+        }
+        else
+        {
+            enter(State::IDENTIFY);
+        }
+    }
+
+    // 电梯走稳以后，做好出去的准备
+    void get_ready(const Input& in, Output& out)
+    {
+        if (in.people_moving || state_time < ride_turn_time)
+        {
+            return;
+        }
+        if (!can_hold(in) && !in.people_present && in.front_spot >= 0)
+        {
+            // 没有人按住门，门开几秒就关，先往门口挪一点。里面有人就不挪，给他留着路
+            out.move = Move::TO_DOOR_SIDE;
+            out.option = in.front_spot;
+            turning = true;
+        }
+        else if (!in.facing_door)
+        {
+            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人
+        }
+        else
+        {
+            return;
+        }
+        ride_turn_time = state_time + 20.0;
+    }
+
+    // 停了要换地图，还没有走到位也先停下
+    void stop_turning(Output& out)
+    {
+        if (turning)
+        {
+            turning = false;
+            out.move = Move::CANCEL;
+        }
+    }
+
+    // 停稳而且知道是几楼了
+    void arrive(const Input& in, Output& out)
+    {
+        if (in.floor == target)
+        {
+            enter(State::WAIT_DOOR);
+        }
+        else
+        {
+            if (in.control == Control::PERSON)
+            {
+                say(out, Prompt::NOT_MY_FLOOR, true);
+            }
+            enter(State::WAIT_FLOOR);
+        }
+    }
+
+    void update_identify(const Input& in, Output& out)
+    {
+        face_door(in, out);
+        if (in.riding)
+        {
+            enter(State::RIDING);
+        }
+        else if (in.floor_known)
+        {
+            arrive(in, out);
+        }
+        else if (in.control == Control::PERSON)
+        {
+            if (in.floor_lost)
+            {
+                say(out, Prompt::TELL_FLOOR);
+            }
+            else if (door != DoorState::OPEN && state_time > params.ask_open_time)
+            {
+                say(out, Prompt::OPEN_DOOR); // 门开了才看得到标签和外面的样子
+            }
+        }
+        else if (in.control == Control::ARM && door == DoorState::CLOSED && state_time > 30.0)
+        {
+            // 按目标楼层：门马上又开，就是已经到了；开走了，下一站再看
+            go_panel(out, true);
+        }
+    }
+
+    void update_wait_door(const Input& in, Output& out)
+    {
+        face_door(in, out);
+        if (in.riding)
+        {
+            enter(State::RIDING); // 没来得及出去，电梯又走了
+        }
+        else if (!in.floor_known)
+        {
+            enter(State::IDENTIFY);
+        }
+        else if (in.floor != target)
+        {
+            enter(State::WAIT_FLOOR);
+        }
+        else if (door == DoorState::OPEN)
+        {
+            hold_time = 0.0;
+            enter(State::YIELD_EXIT);
+        }
+        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time))
+        {
+            if (in.control == Control::PERSON)
+            {
+                say(out, Prompt::OPEN_DOOR);
+            }
+            else if (in.control == Control::ARM)
+            {
+                go_panel(out, true); // 再按一次这一层，门就会开
+            }
+        }
+        check_stranded(in, out);
+    }
+
+    void update_yield_exit(const Input& in, Output& out)
+    {
+        hold_time += in.dt;
+        if (is_leaving(in))
+        {
+            enter(State::RIDING);
+        }
+        else if (door == DoorState::CLOSED)
+        {
+            // 门关了，电梯可能去别的楼层
+            door_missed = true;
+            enter(in.can_feel ? State::WAIT_DOOR : State::WAIT_FLOOR);
+        }
+        else if (!in.floor_known || in.floor != target)
+        {
+            enter(State::WAIT_DOOR); // 门开着时发现楼层不对
+        }
+        else if (hold_time > params.hold_timeout && in.control == Control::LINK)
+        {
+            // 一直出不去，别让电梯一直等着，先放它走，回头再出来
+            if (++exit_rounds > params.max_exits)
+            {
+                fail("cannot leave the cabin");
+            }
+            else
+            {
+                let_go(in, out, Prompt::STAY_IN);
+            }
+        }
+        else if (is_calm(in, out))
+        {
+            if (!in.facing_door && state_time < params.turn_timeout)
+            {
+                face_door(in, out); // 朝着门才看得清外面
+            }
+            else if (in.exit_clear)
+            {
+                say(out, Prompt::EXITING, true);
+                enter(State::EXITING);
+                out.move = Move::TO_EXIT;
+            }
+            else
+            {
+                asked_way = true;
+                say(out, Prompt::MAKE_WAY);
+            }
+        }
+    }
+
+    void update_exiting(const Input& in, Output& out)
+    {
+        if (is_leaving(in))
+        {
+            enter(State::RIDING); // 还没有出去电梯就走了
+            out.move = Move::CANCEL;
+        }
+        else if (in.move_result == MoveResult::SUCCEEDED ||
+                 (in.out_of_door && (in.move_result == MoveResult::FAILED || is_taken(in, in.goal_taken))))
+        {
+            if (asked_way || in.control == Control::PERSON)
+            {
+                say(out, Prompt::THANKS, true);
+            }
+            enter(State::DONE);
+        }
+        else if (in.in_cabin && door == DoorState::CLOSED)
+        {
+            door_missed = true;
+            enter(State::WAIT_DOOR); // 门先关上了，不算失败，等它再开
+            out.move = Move::CANCEL;
+        }
+        else if (in.move_result == MoveResult::FAILED && retry(exit_retries, "cannot leave the cabin"))
+        {
+            enter(in.in_cabin ? State::YIELD_EXIT : State::EXITING);
+            // 已经走到门口了就接着往外走，不要停在门中间
+            out.move = in.in_cabin ? Move::NONE : Move::TO_EXIT;
+        }
+    }
+
+    // ---------- 让路、放行 ----------
+    // 中途停靠时，里面的人要出去，被自己挡住了
+    bool is_blocking(const Input& in)
+    {
+        if (door != DoorState::OPEN)
+        {
+            return false;
+        }
+        leaving_seen = leaving_seen || in.people_leaving;
+        // 正好挡在中间，马上让；停在旁边，他过不去才让，比如推着轮椅
+        return (in.people_leaving && in.in_the_way) ||
+               (leaving_seen && in.people_present && in.near_door && in.exit_clear && state_time > params.stuck_time);
+    }
+
+    void step_out(const Input& in, Output& out, Prompt prompt)
+    {
+        if (prompt != Prompt::NONE)
+        {
+            say(out, prompt, true);
+        }
+        enter(State::STEP_OUT);
+        move_to_waiting(in, out);
+    }
+
+    void update_step_out(const Input& in, Output& out)
+    {
+        if (is_leaving(in))
+        {
+            enter(State::RIDING);
+            out.move = Move::CANCEL;
+        }
+        else if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.out_of_door))
+        {
+            // 门还开着就等人走完再进去，关了就重新叫
+            hold_time = 0.0;
+            pressed = false;
+            door = in.door;
+            enter(in.door == DoorState::OPEN ? State::YIELD_ENTER : State::WAIT_CALL);
+        }
+        else if (in.move_result == MoveResult::FAILED)
+        {
+            if (in.in_cabin)
+            {
+                enter(State::WAIT_FLOOR);
+            }
+            else if (retry(exit_retries, "cannot leave the cabin"))
+            {
+                move_to_waiting(in, out);
+            }
+        }
+    }
+
+    void let_go(const Input& in, Output& out, Prompt prompt)
+    {
+        ++let_go_count;
+        say(out, prompt, true);
+        enter(State::LET_GO);
+        if (in.in_front)
+        {
+            move_to_waiting(in, out); // 正站在门前面，退到旁边
+        }
+    }
+
+    void update_let_go(const Input& in)
+    {
+        call_time += in.dt;
+        const double wait = params.let_go_time * std::min(let_go_count, 4);
+        const bool closed = door == DoorState::CLOSED;
+        if (in.in_cabin)
+        {
+            if (in.riding)
+            {
+                enter(State::RIDING); // 跟着坐一程，到了别的楼层再选回来
+            }
+            else if (!in.can_feel && closed)
+            {
+                enter(State::WAIT_FLOOR);
+            }
+            else if (closed && door_time > wait)
+            {
+                enter(State::WAIT_DOOR); // 没有人要用，再试一次
+            }
+            else if (door == DoorState::OPEN && in.exit_clear && in.floor_known && in.floor == target &&
+                     state_time > 2.0)
+            {
+                hold_time = 0.0;
+                enter(State::YIELD_EXIT); // 路让开了
+            }
+            return;
+        }
+        if (call_time > params.call_timeout)
+        {
+            fail("the elevator is always full");
+        }
+        else if (closed && (in.car_away || door_time > wait))
+        {
+            pressed = false;
+            enter(State::WAIT_CALL);
+        }
+        else if (door == DoorState::OPEN && state_time > 2.0 * params.hold_timeout)
+        {
+            enter(State::WAIT_CALL); // 门一直没有关，再看一次
+        }
+    }
+
+    // ---------- 公用 ----------
+    // 在轿厢里一直不走，也出不去
+    void check_idle(const Input& in)
+    {
+        if (!in.in_cabin || !is_active() || state == State::RIDING || state == State::PAUSED)
+        {
+            idle_time = turn_time = 0.0;
+            door_missed = false;
+        }
+        else if ((idle_time += in.dt) > params.ride_timeout)
+        {
+            fail(state == State::IDENTIFY     ? "cannot tell the floor"
+                 : state == State::WAIT_FLOOR ? "the elevator does not move"
+                                              : "cannot leave the cabin");
+        }
+    }
+
+    // 能不能一直按住门。用机械臂叫的，或者没法操作时，门开几秒就会关
+    static bool can_hold(const Input& in)
+    {
+        return in.control == Control::LINK || in.control == Control::PERSON;
+    }
+
+    // 要去的地方一直有人，站一下就走的不算
+    bool is_taken(const Input& in, bool taken, double time)
+    {
+        taken_time = taken ? taken_time + in.dt : 0.0;
+        return taken_time > time;
+    }
+
+    bool is_taken(const Input& in, bool taken)
+    {
+        return is_taken(in, taken, params.taken_time);
+    }
+
+    // 通信时要电梯怎样，只由现在的状态决定
+    Command get_command(const Input& in) const
+    {
+        const Command none;
+        const Command here{true, false, true};
+        switch (state)
+        {
+            case State::WAIT_CALL:
+            case State::YIELD_ENTER:
+            case State::LOOK:
+            case State::ENTERING:
+            case State::STEP_OUT:
+                return here;
+            case State::WAIT_FLOOR:
+            case State::RIDING:
+                return {true, true, false};
+            case State::IDENTIFY:
+                // 门开着才看得到标签和外面，但也不能一直占着
+                return state_time < params.hold_timeout / 2.0 ? here : Command{true, true, false};
+            case State::WAIT_DOOR:
+            case State::YIELD_EXIT:
+            case State::EXITING:
+                return {true, true, true};
+            case State::PAUSED:
+                // 停在门中间时按住门，免得被夹。在里面或者外面就不占着电梯
+                return !in.in_cabin && !in.out_of_door ? here : none;
+            default:
+                return none;
+        }
+    }
+
     // 电梯带着机器人走了。门还开着时电梯不会动，这时候说在动是传感器错了
     bool is_leaving(const Input& in) const
     {
         return in.riding && in.in_cabin && door != DoorState::OPEN;
     }
 
-    // 没有朝着门就看不到门（在轿厢里才接到任务，或者出去时被打断），回停车点掉个头。失败了过一会儿再试
-    void face_door(const Input& in, Output& out)
+    // 没有朝着门就看不到门（在轿厢里才接到任务，刚按完按钮，或者出去时被打断），掉个头。失败了过一会儿再试
+    void face_door(const Input& in, Output& out, double delay = 0.0)
     {
-        if (in.in_cabin && !in.facing_door && !in.riding && !in.people_moving && state_time > turn_time)
+        if (in.in_cabin && !in.facing_door && !in.riding && !in.people_moving && idle_time > turn_time &&
+            state_time > delay)
         {
-            turn_time = state_time + 30.0;
-            out.move = Move::TO_CABIN;
+            turn_time = idle_time + 20.0;
+            turn_to_door(out);
         }
+    }
+
+    // 就在原地掉头
+    void turn_to_door(Output& out)
+    {
+        turning = true;
+        out.move = Move::TO_CABIN;
+        out.option = -1;
     }
 
     void enter(State value)
     {
         state = value;
         state_time = 0.0;
-        turn_time = 1.0;
         calm_time = 0.0;
         settle_time = 0.0;
+        full_time = 0.0;
+        taken_time = 0.0;
+        free_time = 0.0;
+        pressing = at_panel = leaving_seen = false;
+        ride_turn_time = params.ride_turn_delay;
         if (state != State::RIDING)
         {
             blind = false;
@@ -473,97 +1257,20 @@ private:
         }
     }
 
-    // 礼让，返回 true 表示可以走了
-    bool yield(const Input& in, Output& out, bool clear, Prompt blocked)
+    // 礼让：没有人动了，而且过了一会儿，才可以走
+    bool is_calm(const Input& in, Output& out)
     {
-        if (in.people_moving)
+        calm_time = in.people_moving ? 0.0 : calm_time + in.dt;
+        if (calm_time >=
+            (in.people_present ? params.person_delay : params.yield_time) * (can_hold(in) ? 1.0 : params.hurry_ratio))
         {
-            calm_time = 0.0;
+            return true;
         }
-        else
+        if (in.people_present)
         {
-            calm_time += in.dt;
+            say(out, Prompt::GO_FIRST);
         }
-        if (calm_time < (in.people_present ? params.person_delay : params.yield_time))
-        {
-            if (in.people_present)
-            {
-                say(out, Prompt::GO_FIRST);
-            }
-            return false;
-        }
-        if (!clear)
-        {
-            say(out, blocked);
-        }
-        return clear;
-    }
-
-    void update_riding(const Input& in, Output& out)
-    {
-        if (blind)
-        {
-            if (in.can_feel && in.riding)
-            {
-                blind = false; // 传感器恢复了
-            }
-            else if (door == DoorState::OPEN)
-            {
-                // 楼层管理也看着门，给它一点时间重新判断楼层
-                settle_time += in.dt;
-                if (settle_time >= params.settle_time && !in.floor_busy)
-                {
-                    in.floor_known ? arrive(in, out) : enter(State::IDENTIFY);
-                }
-            }
-            else if (state_time > params.ride_timeout)
-            {
-                fail("the door does not open");
-            }
-            else if (state_time > 60.0)
-            {
-                say(out, Prompt::OPEN_DOOR);
-            }
-            return;
-        }
-        if (in.riding)
-        {
-            settle_time = 0.0;
-            return;
-        }
-        if (!in.can_feel && settle_time == 0.0 && door != DoorState::OPEN)
-        {
-            blind = true; // 坐到一半升降传感器坏了，改成看门
-            return;
-        }
-        // 停稳了，等楼层判断和换地图
-        settle_time += in.dt;
-        if (settle_time < params.settle_time || in.floor_busy)
-        {
-            return;
-        }
-        if (in.floor_known)
-        {
-            arrive(in, out);
-        }
-        else
-        {
-            enter(State::IDENTIFY);
-        }
-    }
-
-    // 停稳而且知道是几楼了
-    void arrive(const Input& in, Output& out)
-    {
-        if (in.floor == target)
-        {
-            enter(State::WAIT_DOOR);
-        }
-        else
-        {
-            say(out, Prompt::NOT_MY_FLOOR, true);
-            enter(State::WAIT_FLOOR);
-        }
+        return false;
     }
 
     void pause(Output& out)
@@ -574,7 +1281,8 @@ private:
         }
         else
         {
-            was_leaving = state == State::EXITING;
+            was_leaving = state == State::EXITING || state == State::STEP_OUT;
+            just_started = false;
             enter(State::PAUSED);
             say(out, Prompt::HELP, true);
         }
@@ -588,15 +1296,14 @@ private:
         {
             enter(in.riding ? State::RIDING : !in.floor_known ? State::IDENTIFY : State::WAIT_FLOOR);
         }
-        else if (was_leaving)
+        else if (was_leaving && in.floor == target)
         {
             enter(State::EXITING);
             out.move = Move::TO_EXIT;
         }
         else
         {
-            enter(State::GO_WAITING);
-            out.move = Move::TO_WAITING;
+            call_elevator(in, out);
         }
     }
 
@@ -605,17 +1312,47 @@ private:
     int target = -1;
     std::string reason;
     Move next_move = Move::NONE;
+    bool just_started = false;
+
     double state_time = 0.0;
-    double turn_time = 1.0; // 这个阶段过了多久可以掉头
+    double turn_time = 0.0;      // 停下来多久以后可以再掉头
+    double ride_turn_time = 0.0; // 电梯走了多久以后可以再掉头
     double calm_time = 0.0;
     double settle_time = 0.0;
+    double full_time = 0.0;
+    double taken_time = 0.0;
+    double free_time = 0.0;
+    double hold_time = 0.0; // 门按住多久了
     double call_time = 0.0;
+    double idle_time = 0.0; // 在轿厢里多久没有动
+    double lost_time = 0.0;
+    double press_wait = 0.0;
+
+    int waiting = 0; // 去第几个候梯点
+    int spot = 0;
+    bool looked = false;   // 已经到门前面看过
+    bool to_front = false; // 去的是门的正前方，不是候梯点
+    bool selected = false; // 电梯接受过目标楼层
+    bool pressed = false;  // 机械臂按过了
+    bool pressing = false;
+    bool panel_inside = false;
+    bool at_panel = false;     // 刚按完呼梯键，还在面板前面
+    bool leaving_seen = false; // 这次停靠时，里面有人想出去
+    bool door_missed = false;  // 这次停靠时，没来得及出去，门又关了
+    bool asked_way = false;
+    bool was_leaving = false;
+    bool turning = false; // 正在轿厢里掉头，或者往门口挪
+    bool blind = false;   // 没有办法知道电梯动没动，靠门判断
+
     int waiting_retries = 0;
     int enter_retries = 0;
     int exit_retries = 0;
+    int panel_retries = 0;
+    int press_retries = 0;
+    int exit_rounds = 0;
+    int let_go_count = 0;
     int pauses = 0;
-    bool was_leaving = false;
-    bool blind = false; // 没有升降传感器，靠门判断
+
     DoorState seen_door = DoorState::UNKNOWN;
     DoorState door = DoorState::UNKNOWN;
     double door_time = 0.0;

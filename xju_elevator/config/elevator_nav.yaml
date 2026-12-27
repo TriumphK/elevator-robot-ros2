@@ -8,10 +8,15 @@ controller_server:
       yaw_goal_tolerance: 0.15
     FollowPath:
       vx_max: 0.6                  # 要过 0.9 m 的门，走慢一些
+      wz_max: 0.8                  # 进出电梯前后要转身，转快一些，少占用电梯。底盘转不了这么快就改小
+      rotate_to_heading_angular_vel: 0.8
+      angular_dist_threshold: 0.35    # 门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
+      angular_disengage_threshold: 0.15
 
 velocity_smoother:
   ros__parameters:
-    max_velocity: [0.6, 0.0, 0.5]
+    max_velocity: [0.6, 0.0, 0.8]
+    min_velocity: [-0.3, 0.0, -0.8]
 
 # 三维激光的点云先经过 sensor_guard_node 检查，坏掉的不会进代价地图
 # scan 里 inf 的方向也用来清除障碍，否则用深度相机时，电梯门开了以后，关门时留下的障碍清不掉
