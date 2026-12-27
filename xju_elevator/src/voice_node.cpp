@@ -22,7 +22,7 @@ using ElevatorPrompt = xju_interfaces::msg::ElevatorPrompt;
 
 /*
     语音播报：把机器人对人说的话（elevator/prompt）念出来
-    ---有录音就放录音，按文字找；没有就用 espeak-ng 念
+    ---放录好的音，按文字找。没有录音的，可以在 speak_commands 里指定一个语音合成程序来念，不指定就不出声
     ---同一时间只说一句，要紧的先说，过时的不说，规则在 voice_queue.hpp
     ---没有喇叭、没有装播放程序，都只是没有声音，不影响乘梯
 */
@@ -39,8 +39,7 @@ public:
         voice_dir = this->declare_parameter("voice_dir", "");
         play_commands =
             this->declare_parameter("play_commands", std::vector<std::string>{"paplay {file}", "aplay -q {file}"});
-        speak_commands =
-            this->declare_parameter("speak_commands", std::vector<std::string>{"espeak-ng -v cmn -s 160 {text}"});
+        speak_commands = this->declare_parameter("speak_commands", std::vector<std::string>());
         queue = VoiceQueue(this->declare_parameter("max_wait", 3.0));
         if (voice_dir.empty())
         {
@@ -91,7 +90,7 @@ private:
         RCLCPP_INFO(this->get_logger(), "%zu recordings in %s.", recordings.size(), voice_dir.c_str());
         if (count > 0)
         {
-            RCLCPP_WARN(this->get_logger(), "No recordings for %d sentences, speak them by espeak-ng:%s", count,
+            RCLCPP_WARN(this->get_logger(), "No recordings for %d sentences, run make_voice.py to make them:%s", count,
                         missing.c_str());
         }
     }
@@ -151,6 +150,11 @@ private:
     void run()
     {
         const auto& commands = get_commands();
+        if (commands.empty())
+        {
+            finish(); // 没有录音，启动的时候已经说过了
+            return;
+        }
         for (; tries < commands.size(); ++tries, ++get_index())
         {
             get_index() %= commands.size();
@@ -162,7 +166,7 @@ private:
             }
         }
         RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 60000,
-                             "Cannot speak, check the speaker and install alsa-utils, pulseaudio-utils, espeak-ng.");
+                             "Cannot speak, check the speaker and install alsa-utils, pulseaudio-utils.");
         finish();
     }
 

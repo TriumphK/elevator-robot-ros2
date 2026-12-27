@@ -728,7 +728,7 @@ private:
         }
     }
 
-    // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了
+    // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了，看不到了马上说
     void publish_door(double time)
     {
         const DoorState state = time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
@@ -738,7 +738,7 @@ private:
             new_door = name;
             new_door_time = time;
         }
-        if (name != last_door && time - new_door_time >= 0.5)
+        if (name != last_door && (state == DoorState::UNKNOWN || time - new_door_time >= 0.5))
         {
             last_door = name;
             std_msgs::msg::String msg;

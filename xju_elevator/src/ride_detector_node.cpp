@@ -61,7 +61,8 @@ public:
                                                            { in_cabin = msg->in_cabin; });
         door_sub_ = this->create_subscription<std_msgs::msg::String>(
             "elevator/door", rclcpp::QoS(1).transient_local(),
-            [this](const std_msgs::msg::String::ConstSharedPtr msg) { estimator.set_door_open(msg->data == "open"); });
+            [this](const std_msgs::msg::String::ConstSharedPtr msg)
+            { estimator.set_door(msg->data == "open", msg->data == "closed"); });
         odom_sub_ = this->create_subscription<nav_msgs::msg::Odometry>(
             "odom", qos, std::bind(&RideDetector::odom_cb, this, std::placeholders::_1));
         imu_sub_ = this->create_subscription<sensor_msgs::msg::Imu>(

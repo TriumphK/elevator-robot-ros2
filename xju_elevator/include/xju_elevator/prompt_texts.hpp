@@ -106,7 +106,8 @@ private:
         // 礼让
         {"go_first", Type::GO_FIRST, "您先请。"},
         {"wait_next", Type::WAIT_NEXT, "您先走，我等下一趟。"},
-        {"step_out", Type::STEP_OUT, "我挡着您了，我先出去，您先请。"},
+        {"step_out", Type::STEP_OUT, "我挡到您了，我先出去，您先请。"},
+        {"get_off", Type::STEP_OUT, "我选不了楼层，先出去等，请注意。"},
         {"make_way", Type::MAKE_WAY, "不好意思，我要出电梯，麻烦让一下。"},
         {"stay_in", Type::WAIT_NEXT, "您先走，我等一下再出去。"},
         {"thanks", Type::THANKS, "谢谢您。"},
@@ -114,7 +115,7 @@ private:
         {"help", Type::HELP, "我走不动了，请联系工作人员。"},
         {"help_cabin", Type::HELP, "我出不去了，请联系工作人员。"},
         {"help_door", Type::HELP, "我挡住电梯门了，请帮忙把我推开，再联系工作人员。"},
-        {"recovered", Type::RECOVERED, "我恢复了，要接着走了，请注意。"},
+        {"recovered", Type::RECOVERED, "我恢复正常了，要接着走了，谢谢。"},
         // 请人代按电梯时才说
         {"call", Type::CALL, "您好，我要去{floor}，请帮我按一下电梯，谢谢。"},
         {"select_floor", Type::SELECT_FLOOR, "请帮我按一下{floor}，谢谢。"},

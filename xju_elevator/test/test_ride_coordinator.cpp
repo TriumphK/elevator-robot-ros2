@@ -212,6 +212,7 @@ TEST_F(CoordinatorTest, LinkLostInCabin)
     enter_cabin();
     in.control = Control::NONE;
     run_until(State::STEP_OUT);
+    EXPECT_TRUE(said(Prompt::GET_OFF));
     run_until(State::YIELD_ENTER);
     EXPECT_FALSE(in.in_cabin);
     run(2.0);
@@ -461,6 +462,21 @@ TEST_F(CoordinatorTest, Stranded)
     EXPECT_TRUE(said(Prompt::HELP));
     in.door = DoorState::OPEN;
     run_until(State::DONE);
+    EXPECT_FALSE(said(Prompt::RECOVERED)); // 直接说要出来了，不用多说一句
+}
+
+// 叫过人以后，电梯又能走了：说一声，不用再来人
+TEST_F(CoordinatorTest, StrandedThenMoves)
+{
+    enter_cabin();
+    in.control = Control::NONE;
+    in.door = DoorState::CLOSED;
+    run(35.0);
+    EXPECT_TRUE(said(Prompt::HELP));
+    in.control = Control::LINK;
+    in.riding = true;
+    run(2.0);
+    EXPECT_EQ(count(Prompt::RECOVERED), 1);
 }
 
 // 到站以后让别人先走，自己没来得及出去门就关了：马上再按，然后等门开，不会没等就又去按

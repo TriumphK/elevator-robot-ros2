@@ -2,7 +2,7 @@
 """
     录音: 把机器人会说的每一句话合成成 wav, 给 voice_node 放
     ---改了 elevator_voice.yaml 里的说法, 或者换了楼层以后运行一次
-    ---用 sherpa-onnx 合成, 不用联网。模型是 vits-melo-tts-zh_en, 下载办法见 doc/voice_node.md
+    ---用 sherpa-onnx 合成, 不用联网。模型是 kokoro-multi-lang-v1_1, 下载办法见 doc/make_voice.md
 """
 import argparse
 import os
@@ -25,9 +25,10 @@ def get_sentences(params_files):
 
 def load_model(folder):
     import sherpa_onnx
-    vits = sherpa_onnx.OfflineTtsVitsModelConfig(model=os.path.join(folder, "model.onnx"), lexicon=os.path.join(folder, "lexicon.txt"),
-                                                 tokens=os.path.join(folder, "tokens.txt"))
-    model = sherpa_onnx.OfflineTtsModelConfig(vits=vits, num_threads=os.cpu_count() or 1)
+    files = {name: os.path.join(folder, file) for name, file in (("model", "model.onnx"), ("voices", "voices.bin"), ("tokens", "tokens.txt"),
+                                                                 ("lexicon", "lexicon-zh.txt"), ("data_dir", "espeak-ng-data"), ("dict_dir", "dict"))}
+    kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(**files)
+    model = sherpa_onnx.OfflineTtsModelConfig(kokoro=kokoro, num_threads=os.cpu_count() or 1)
     return sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=model))
 
 
@@ -41,12 +42,11 @@ def resample(sound, rate):
 
 
 def polish(sound):
-    """去掉头尾的空白, 每一句调成一样响"""
+    """去掉头尾多余的空白, 每一句调成一样响。开头留 0.1 s, 有的喇叭刚响的时候会吞掉一点"""
     frame = RATE // 100
     level = np.sqrt(np.mean(sound[:len(sound) // frame * frame].reshape(-1, frame) ** 2, axis=1))
     voiced = np.nonzero(level > 0.03 * level.max())[0]
-    begin, end = max(voiced[0] - 5, 0) * frame, (voiced[-1] + 10) * frame
-    sound = sound[begin:end]
+    sound = np.concatenate([np.zeros(10 * frame), sound[max(voiced[0] - 2, 0) * frame:(voiced[-1] + 10) * frame]])
     sound = sound * 0.12 / np.sqrt(np.mean(sound ** 2))
     return sound * min(1.0, 0.9 / np.abs(sound).max())
 
@@ -62,7 +62,8 @@ def save(path, sound):
 def main():
     config = os.path.join(get_package_share_directory("xju_elevator"), "config")
     parser = argparse.ArgumentParser(description="合成机器人会说的每一句话")
-    parser.add_argument("--model", required=True, help="模型的目录, 里面有 model.onnx")
+    parser.add_argument("--model", required=True, help="模型的目录, 里面有 model.onnx 和 voices.bin")
+    parser.add_argument("--speaker", type=int, default=75, help="用谁的声音: 3 到 57 是女声, 58 到 102 是男声")
     parser.add_argument("--output", required=True, help="录音放在哪里, 一般是源码里的 xju_elevator/voice")
     parser.add_argument("--params-file", nargs="+", default=[os.path.join(config, "elevator.yaml"), os.path.join(config, "elevator_voice.yaml")],
                         help="楼层和说法的配置")
@@ -78,8 +79,8 @@ def main():
             old = [line.split("\t")[0] for line in file if "\t" in line]
     lines = []
     for name, text in get_sentences(args.params_file):
-        audio = model.generate(text, sid=0, speed=args.speed)
-        sound = polish(resample(np.array(audio.samples, dtype=np.float64), audio.sample_rate))
+        audio = model.generate(text, sid=args.speaker, speed=args.speed)
+        sound = polish(resample(np.array(audio.samples), audio.sample_rate))
         save(os.path.join(args.output, name + ".wav"), sound)
         lines.append((name + ".wav", text))
         print(f"{name}.wav  {len(sound) / RATE:.1f} s  {text}", flush=True)

@@ -101,6 +101,7 @@ public:
         GO_FIRST,
         WAIT_NEXT,
         STEP_OUT,
+        GET_OFF, // 没法选楼层，先出去等
         MAKE_WAY,
         STAY_IN,
         THANKS,
@@ -247,10 +248,10 @@ public:
     // 在 config/elevator_voice.yaml 里的名字
     static const char* get_prompt_name(Prompt prompt)
     {
-        static const char* names[] = {"",           "entering",     "going",     "arriving",  "exiting",
-                                      "press_call", "press_floor",  "go_first",  "wait_next", "step_out",
-                                      "make_way",   "stay_in",      "thanks",    "help",      "recovered",
-                                      "call",       "select_floor", "open_door", "tell_floor"};
+        static const char* names[] = {"",           "entering",    "going",        "arriving",  "exiting",
+                                      "press_call", "press_floor", "go_first",     "wait_next", "step_out",
+                                      "get_off",    "make_way",    "stay_in",      "thanks",    "help",
+                                      "recovered",  "call",        "select_floor", "open_door", "tell_floor"};
         return names[static_cast<int>(prompt)];
     }
 
@@ -736,7 +737,7 @@ private:
             lost_time = door == DoorState::OPEN ? lost_time + in.dt : 0.0;
             if (lost_time > params.lost_time && in.exit_clear && !in.people_moving)
             {
-                step_out(in, out, Prompt::NONE);
+                step_out(in, out, Prompt::GET_OFF);
             }
         }
         else if (in.control == Control::ARM && state_time > 0.5 && (!pressed || state_time > params.recall_time))
@@ -759,7 +760,7 @@ private:
         check_stranded(in, out);
     }
 
-    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡着您了”
+    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡到您了”
     void tell_going(const Input& in, Output& out)
     {
         if (!told_stop && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
@@ -776,6 +777,7 @@ private:
         if (in.control == Control::NONE && door != DoorState::OPEN && state_time > params.stranded_time)
         {
             say(out, Prompt::HELP);
+            stranded = true;
         }
     }
 
@@ -815,6 +817,11 @@ private:
         if (in.riding)
         {
             settle_time = 0.0;
+            if (stranded)
+            {
+                stranded = false;
+                say(out, Prompt::RECOVERED, true); // 刚才叫过人，现在能走了
+            }
             tell_arriving(in, out);
             get_ready(in, out);
             return;
@@ -1000,6 +1007,7 @@ private:
         else if (!told_exiting)
         {
             told_exiting = true;
+            stranded = false;
             tell_exiting(out); // 门一开就说，要让路的人有时间动
         }
         else if (is_calm(in, out))
@@ -1078,10 +1086,7 @@ private:
 
     void step_out(const Input& in, Output& out, Prompt prompt)
     {
-        if (prompt != Prompt::NONE)
-        {
-            say(out, prompt, true);
-        }
+        say(out, prompt, true);
         enter(State::STEP_OUT);
         move_to_waiting(in, out);
     }
@@ -1412,6 +1417,7 @@ private:
     bool was_leaving = false;
     bool turning = false;       // 正在轿厢里掉头，或者往门口挪
     bool blind = false;         // 没有办法知道电梯动没动，靠门判断
+    bool stranded = false;      // 关在轿厢里走不了，叫过人
     bool told_stop = false;     // 这次停靠时说过自己还没到
     bool told_arriving = false; // 这一趟说过快到了
     bool told_exiting = false;  // 这次开门时说过要出去

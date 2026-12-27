@@ -11,7 +11,7 @@ uint8 PRESSING=16       # 我要按按钮了。机械臂要伸出来，请人小
 # 礼让
 uint8 GO_FIRST=5        # 您先请
 uint8 WAIT_NEXT=12      # 您先走，我等下一趟
-uint8 STEP_OUT=17       # 我挡着您了，我先出去
+uint8 STEP_OUT=17       # 我挡到您了，我先出去
 uint8 MAKE_WAY=6        # 我要出去，请让一下
 uint8 THANKS=9          # 谢谢
 

@@ -1,21 +1,34 @@
-# 临时分支用：比较几个中文语音合成模型，看哪个念得最清楚
-name: voice-compare
+# 临时分支用：生成录音，再用语音识别核对
+name: voice
 
 on:
   push:
     branches: [ci-gazebo]
 
 jobs:
-  compare:
+  voice:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [kokoro11, kokoro10, others]
+    timeout-minutes: 60
+    container:
+      image: ros:jazzy
+      options: --shm-size=2g
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: run
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
         run: |
-          python3 -m venv /tmp/v; . /tmp/v/bin/activate; pip -q install sherpa-onnx numpy
-          export PART=${{ matrix.part }}; bash ci/compare.sh
+          apt-get update
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || tail -20 /tmp/rosdep.log
+          tail -3 /tmp/rosdep.log
+          apt-get install -y pulseaudio flac wget bzip2 xz-utils python3-pip procps > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to xju_elevator --cmake-args -DCMAKE_BUILD_TYPE=Release
+      - name: run
+        run: bash src/elevator-robot-ros2/ci/voice.sh
