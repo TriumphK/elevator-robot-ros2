@@ -83,7 +83,7 @@ TEST(RideEstimator, DoorOpensAfterStop)
         s.on_step = [&](double time)
         {
             s.drift = -8.0 * std::clamp((time - stop - 0.5) / 4.0, 0.0, 1.0);
-            s.estimator.set_door_open(see_door && time - stop > 2.0);
+            s.estimator.set_door(see_door && time - stop > 2.0, false);
             known = known == 0.0 && s.estimator.get_ride_count() == 1 ? time - stop : known;
         };
         s.wait(12.0);
@@ -100,7 +100,8 @@ TEST(RideEstimator, DoorLooksOpenDuringRide)
     s.fail_imu();
     s.wait(12.0);
     double start = s.time;
-    s.on_step = [&](double time) { s.estimator.set_door_open(time - start > 4.0 && time - start < 11.0); };
+    s.estimator.set_door(false, true);
+    s.on_step = [&](double time) { s.estimator.set_door(time - start > 4.0 && time - start < 11.0, false); };
     s.ride(12.0);
     s.wait(10.0);
     expect_ride(s, 1, 12.0, 0.6);
@@ -231,6 +232,90 @@ TEST(RideEstimator, RobotMoving)
     s.stationary = true;
     s.wait(5.0);
     expect_ride(s, 1, 4.5, 0.5);
+}
+
+/*
+    刚转过去对着按钮，电梯就走了：起步时小车还在动，IMU 没有算起，会把停下来时的减速当成反方向的起步
+    ---门转过去 3 s 以后就看不到了，停稳以后转回来又看到它开着
+    ---气压计正常时要算得对；气压计坏了，也不能一直以为在动，要么说这一趟不可信，要么根本没有说动过
+*/
+TEST(RideEstimator, MissTheStart)
+{
+    for (const bool has_baro : {true, false})
+    {
+        for (const double distance : {-8.1, 3.6})
+        {
+            for (double still = 0.0; still < 5.0; still += 0.5)
+            {
+                RideSimulator s;
+                if (!has_baro)
+                {
+                    s.fail_baro();
+                }
+                s.wait(12.0);
+                s.estimator.set_door(false, true);
+                const double start = s.time + 4.0;
+                double stop = 1e9;
+                s.on_step = [&](double time)
+                {
+                    s.stationary = time < start - 3.5 || time > start + still + 0.5;
+                    s.estimator.set_door(time < start - 0.5 || time > stop + 5.0, false);
+                };
+                s.wait(4.0);
+                s.ride(distance);
+                stop = s.time;
+                s.wait(8.0);
+                SCOPED_TRACE(still);
+                if (has_baro)
+                {
+                    expect_ride(s, 1, distance, 0.6);
+                    continue;
+                }
+                EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+                EXPECT_LE(s.estimator.get_ride_count(), 1U);
+                EXPECT_TRUE(s.estimator.get_ride_count() == 0U || s.estimator.get_result().note == "door_open" ||
+                            std::fabs(s.estimator.get_result().height - distance) < 0.6);
+            }
+        }
+    }
+}
+
+// 电梯没有动，IMU 自己以为加速了一下又没有减速：气压一直没有变，过几秒就知道是假的
+TEST(RideEstimator, ImuGlitch)
+{
+    for (const double acc : {-1.0, -0.5, 0.5, 1.0})
+    {
+        for (const double duration : {0.5, 1.4, 2.0})
+        {
+            RideSimulator s;
+            s.wait(12.0);
+            const double start = s.time;
+            s.on_step = [&](double time) { s.imu_bias = 0.05 + (time - start < duration ? acc : 0.0); };
+            s.wait(10.0);
+            SCOPED_TRACE(acc * duration);
+            EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::STILL);
+            EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+        }
+    }
+}
+
+// 减速时被人推了一下，IMU 算出来的速度回不到 0：气压不变了，过几秒就知道停了
+TEST(RideEstimator, MissTheStop)
+{
+    for (const double push : {-0.7, -0.4, 0.4, 0.7})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        const double start = s.time;
+        s.on_step = [&](double time) { s.imu_bias = 0.05 + (time - start > 8.5 && time - start < 9.9 ? push : 0.0); };
+        s.ride(8.1);
+        s.wait(8.0);
+        SCOPED_TRACE(push);
+        EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+        EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+        const RideResult& r = s.estimator.get_result();
+        EXPECT_NEAR(r.note.empty() ? r.height : r.height_baro, 8.1, 0.6);
+    }
 }
 
 // 开关门、空调让气压跳了 20 Pa，相当于 1.7 m，电梯没有动

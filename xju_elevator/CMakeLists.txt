@@ -102,22 +102,36 @@ ament_target_dependencies(
   "xju_pnc"
 )
 
+# 语音播报
+add_executable(voice_node src/voice_node.cpp)
+ament_target_dependencies(
+  voice_node
+  "rclcpp"
+  "ament_index_cpp"
+  "sensor_msgs"
+  "std_msgs"
+  "xju_interfaces"
+)
+
 install(TARGETS
   sensor_guard_node
   ride_detector_node
   floor_manager_node
   elevator_link_node
   elevator_coordinator_node
+  voice_node
   DESTINATION lib/${PROJECT_NAME})
 
 install(PROGRAMS
   scripts/elevator_trial.py
+  scripts/make_voice.py
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY
   launch
   config
   rviz
+  voice
   DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -144,6 +158,11 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_scan_slice test/test_scan_slice.cpp)
   ament_target_dependencies(test_scan_slice "sensor_msgs" "tf2")
+
+  ament_add_gtest(test_voice test/test_voice.cpp)
+  ament_target_dependencies(test_voice "rclcpp" "sensor_msgs" "xju_interfaces")
+  target_compile_definitions(test_voice PRIVATE
+    CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
 
   find_package(ament_lint_auto REQUIRED)
   # 大括号和缩进沿用 Learning_ROS2_Foxy_FromZXZ 的写法（见仓库根目录 .clang-format），

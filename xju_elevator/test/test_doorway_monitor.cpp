@@ -212,10 +212,10 @@ TEST_F(DoorwayTest, PersonInFrontOfRobot)
                 // 整个身子，或者只有两条腿
                 scene.people = {{x, y, 0.18}};
                 look(robot, 0.5);
-                EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x << " " << x << " " << y;
+                EXPECT_NE(monitor.get_door(), DoorState::CLOSED) << robot.x << " " << x << " " << y;
                 scene.people = {{x, y + 0.1, 0.07}, {x, y - 0.1, 0.07}};
                 look(robot, 0.5);
-                EXPECT_EQ(monitor.get_door(), DoorState::OPEN) << robot.x << " " << x << " " << y;
+                EXPECT_NE(monitor.get_door(), DoorState::CLOSED) << robot.x << " " << x << " " << y;
             }
         }
     }
@@ -419,4 +419,22 @@ TEST_F(DoorwayTest, ViewBlocked)
     scene.door = 1.0;
     look(PARK, 1.0);
     EXPECT_EQ(monitor.get_door(), DoorState::CLOSED);
+}
+
+// 转过去对着轿厢里的按钮，只看得到一点点门洞：刚转过去时保持原来的判断，时间长了就是不知道，门可能关了又开过
+TEST_F(DoorwayTest, DoorOutOfSight)
+{
+    const Pose2D panel{0.15, -0.32, -1.5708};
+    for (const double door : {1.0, 0.0})
+    {
+        scene.door = door;
+        look(PARK, 1.0);
+        look(panel, 2.0);
+        EXPECT_EQ(monitor.get_door(), door > 0.5 ? DoorState::OPEN : DoorState::CLOSED);
+        look(panel, 2.0);
+        EXPECT_EQ(monitor.get_door(), DoorState::UNKNOWN);
+        scene.door = 1.0 - door;
+        look(PARK, 0.5);
+        EXPECT_EQ(monitor.get_door(), door > 0.5 ? DoorState::CLOSED : DoorState::OPEN);
+    }
 }

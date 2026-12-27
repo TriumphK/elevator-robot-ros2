@@ -18,7 +18,7 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `msg/SensorHealth` | 每个传感器好不好、现在用哪个测距传感器、限速多少 | `xju_elevator` 的 `sensor_guard_node` 发布 |
 | `msg/RideState` | 电梯在不在动，上一趟升降了多少 | `ride_detector_node` 发布 |
 | `msg/FloorState` | 在几楼、怎么判断的、在不在轿厢里 | `floor_manager_node` 发布 |
-| `msg/ElevatorPrompt` | 机器人对人说的话 | `elevator_coordinator_node` 发布，接语音播报或者屏幕 |
+| `msg/ElevatorPrompt` | 机器人对人说的话 | `elevator_coordinator_node` 发布，`voice_node` 念出来 |
 | `msg/ElevatorCommand` | 要电梯去哪一层、按不按住门 | `elevator_coordinator_node` 发布，`elevator_link_node` 转给电梯 |
 | `msg/ElevatorCar` | 电梯自己报告的楼层和门，通信好不好 | `elevator_link_node` 发布 |
 

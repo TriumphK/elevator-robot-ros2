@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "visualization_msgs/msg/marker_array.hpp"
 #include "xju_elevator/doorway_monitor.hpp"
 #include "xju_elevator/floor_table.hpp"
+#include "xju_elevator/prompt_texts.hpp"
 #include "xju_elevator/ride_coordinator.hpp"
 #include "xju_interfaces/action/go_to_floor.hpp"
 #include "xju_interfaces/action/press_button.hpp"
@@ -47,7 +49,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---不在同一层就先乘电梯：去候梯点、叫电梯、让人先出、找空位置进去、选楼层、到站出来，再去目标位置
     ---叫电梯、选楼层、按住门都由机器人自己做：和电梯通信，或者用机械臂按按钮
     ---用激光看门开没开、有没有人、哪里有位置、路通不通，走路交给 Nav2
-    ---说的话发到 elevator/prompt，text 接语音播报
+    ---进出电梯、中途停靠、快到的时候都说一声，发到 elevator/prompt，由 voice_node 念出来
 */
 class ElevatorCoordinator: public rclcpp::Node
 {
@@ -67,6 +69,7 @@ public:
         RCLCPP_INFO(this->get_logger(), "This is a ElevatorCoordinator.");
         size = load_elevator_size(*this);
         floors = load_floors(*this);
+        texts.load(*this);
         global_frame = this->declare_parameter("global_frame", "map");
         base_frame = this->declare_parameter("base_frame", "base_link");
         move_timeout = this->declare_parameter("move_timeout", 90.0);
@@ -299,6 +302,7 @@ private:
         in.floor_lost = floor.status == FloorState::UNKNOWN;
         in.can_feel = ride.state != RideState::UNKNOWN || car.connected;
         in.riding = ride.state == RideState::RIDING || (car.connected && car.moving && floor.in_cabin);
+        in.arriving = is_arriving(dt);
         in.accepted = car.connected && car.destination == floors[target].name;
         in.car_away = car.connected && !car_here;
         in.car_ready = car_here && car.door == ElevatorCar::DOOR_OPEN;
@@ -393,6 +397,32 @@ private:
             coordinator.cancel();
             finish(false, "cannot change the map, " + floor.detail);
         }
+    }
+
+    // 过了前一层，再停就是目标楼层
+    bool is_arriving(double dt)
+    {
+        const bool feeling = ride.state == RideState::RIDING;
+        ride_height = feeling && std::isfinite(ride.velocity) ? ride_height + ride.velocity * dt : 0.0;
+        if (target == floor.index || floor.status != FloorState::OK)
+        {
+            return false;
+        }
+        // 电梯报告的楼层，在两层中间就会变。它说还有两层以上，就是自己算多了，比如气压计在漂
+        const int reported = car.connected && car.moving ? car.floor : -1;
+        if (reported >= 0 && std::abs(target - reported) > 1)
+        {
+            return false;
+        }
+        const int step = target > floor.index ? 1 : -1;
+        if (feeling)
+        {
+            const double gap = std::fabs(floors[target].height - floors[target - step].height);
+            const double left = (floors[target].height - floors[floor.index].height - ride_height) * step;
+            // 前一层刚停的时候，剩下的正好是 gap，高度又有误差，所以再过去一些才算
+            return left < 0.75 * gap && left > -0.5 * gap;
+        }
+        return reported == target; // 自己感觉不到升降，只能看电梯报告的
     }
 
     // ---------- 操作电梯 ----------
@@ -514,6 +544,7 @@ private:
         }
         if (paused)
         {
+            say(RideCoordinator::Prompt::RECOVERED);
             go_goal();
             return;
         }
@@ -631,103 +662,55 @@ private:
         return RideCoordinator::MoveResult::SUCCEEDED;
     }
 
-    // ---------- 提示 ----------
+    // ---------- 说话 ----------
     void say(RideCoordinator::Prompt prompt)
     {
-        using Prompt = RideCoordinator::Prompt;
+        const bool help = prompt == RideCoordinator::Prompt::HELP;
+        const std::string name = help ? get_help_name() : RideCoordinator::get_prompt_name(prompt);
+        const Sentence sentence = texts.get(name, floors[target], last_control == Control::PERSON);
+        if (sentence.text.empty())
+        {
+            return; // 配置里写成空的，就是不说
+        }
         ElevatorPrompt msg;
         msg.header.stamp = this->now();
+        msg.type = sentence.type;
         msg.floor = floors[target].name;
-        const bool by_person = last_control == Control::PERSON;
-        switch (prompt)
-        {
-            case Prompt::GO_FIRST:
-                msg.type = ElevatorPrompt::GO_FIRST;
-                msg.text = "您先请。";
-                break;
-            case Prompt::ENTERING:
-                msg.type = by_person ? ElevatorPrompt::HOLD_DOOR : ElevatorPrompt::PASSING;
-                msg.text = by_person ? "我要进电梯了，请帮我挡一下门。" : "我要进电梯了，请注意。";
-                break;
-            case Prompt::WAIT_NEXT:
-                msg.type = ElevatorPrompt::WAIT_NEXT;
-                msg.text = "您先走，我等下一趟。";
-                break;
-            case Prompt::STEP_OUT:
-                msg.type = ElevatorPrompt::GO_FIRST;
-                msg.text = "我挡着您了，我先出去，您先请。";
-                break;
-            case Prompt::EXITING:
-                msg.type = by_person ? ElevatorPrompt::HOLD_DOOR : ElevatorPrompt::PASSING;
-                msg.text = by_person ? "我要出电梯了，请帮我挡一下门。" : "我要出电梯了，请注意。";
-                break;
-            case Prompt::MAKE_WAY:
-                msg.type = ElevatorPrompt::MAKE_WAY;
-                msg.text = "不好意思，我要出电梯，麻烦让一下。";
-                break;
-            case Prompt::STAY_IN:
-                msg.type = ElevatorPrompt::WAIT_NEXT;
-                msg.text = "您先走，我等会儿再出去。";
-                break;
-            case Prompt::HELP:
-                msg.type = ElevatorPrompt::HELP;
-                msg.text = get_help_text();
-                break;
-            case Prompt::THANKS:
-                msg.type = ElevatorPrompt::THANKS;
-                msg.text = "我出来了，谢谢您。";
-                break;
-            // 下面几句只有请人代按时才说
-            case Prompt::CALL:
-                msg.type = ElevatorPrompt::CALL;
-                msg.text = "您好，我要去 " + msg.floor + "，请帮我按一下电梯，谢谢。";
-                break;
-            case Prompt::SELECT_FLOOR:
-                msg.type = ElevatorPrompt::SELECT_FLOOR;
-                msg.text = "请帮我按一下 " + msg.floor + "，谢谢。";
-                break;
-            case Prompt::NOT_MY_FLOOR:
-                msg.type = ElevatorPrompt::SELECT_FLOOR;
-                msg.text = "我还没到，我要去 " + msg.floor + "。";
-                break;
-            case Prompt::OPEN_DOOR:
-                msg.type = ElevatorPrompt::OPEN_DOOR;
-                msg.text = "请帮我按一下开门键，谢谢。";
-                break;
-            case Prompt::TELL_FLOOR:
-                msg.type = ElevatorPrompt::TELL_FLOOR;
-                msg.text = "我不确定现在是几楼，请告诉我一下，再帮我按住开门键，谢谢。";
-                break;
-            default:
-                return;
-        }
+        msg.text = sentence.text;
+        msg.detail = help ? get_help_detail() : "";
         prompt_pub_->publish(msg);
-        RCLCPP_INFO(this->get_logger(), "Say: %s", msg.text.c_str());
+        RCLCPP_INFO(this->get_logger(), "Say: %s%s", msg.text.c_str(), msg.detail.c_str());
     }
 
-    std::string get_help_text() const
+    // 求助的话按情况分：堵着门，要先把它推开；传感器都好，只是出不去；别的
+    std::string get_help_name() const
     {
+        if (!floor.in_cabin && std::fabs(robot.x - size.get_door_x()) < 0.8 && std::fabs(robot.y) < 0.6)
+        {
+            return "help_door";
+        }
+        return floor.in_cabin && health.can_move ? "help_cabin" : "help";
+    }
+
+    // 给工作人员看的，念出来路过的人也听不懂
+    std::string get_help_detail() const
+    {
+        static const std::map<std::string, std::string> names{
+            {"laser", "二维激光"}, {"lidar3d", "三维激光"}, {"depth", "深度相机"}, {"camera", "相机"},
+            {"imu", "IMU"},        {"barometer", "气压计"}, {"odom", "里程计"}};
         std::string sensors;
         for (size_t i = 0; i < health.names.size(); ++i)
         {
             if (health.states[i] != SensorHealth::OK)
             {
-                sensors += (sensors.empty() ? "" : "、") + health.names[i];
+                const auto name = names.find(health.names[i]);
+                sensors += (sensors.empty() ? "" : "、") + (name == names.end() ? health.names[i] : name->second);
             }
         }
-        std::string text = "我走不了了，请联系工作人员。";
-        if (!sensors.empty())
-        {
-            text += "出问题的传感器：" + sensors + "。";
-        }
-        if (last_control == Control::NONE)
+        std::string text = sensors.empty() ? "" : "出问题的传感器：" + sensors + "。";
+        if (stage == Stage::RIDE && last_control == Control::NONE)
         {
             text += "和电梯的通信断了。";
-        }
-        const double door_x = size.get_door_x();
-        if (!floor.in_cabin && std::fabs(robot.x - door_x) < 0.8 && std::fabs(robot.y) < 0.6)
-        {
-            text += "我挡住了电梯门，请帮忙把我推开。";
         }
         return text;
     }
@@ -751,7 +734,7 @@ private:
         }
     }
 
-    // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了
+    // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了，看不到了马上说
     void publish_door(double time)
     {
         const DoorState state = time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
@@ -761,7 +744,7 @@ private:
             new_door = name;
             new_door_time = time;
         }
-        if (name != last_door && time - new_door_time >= 0.5)
+        if (name != last_door && (state == DoorState::UNKNOWN || time - new_door_time >= 0.5))
         {
             last_door = name;
             std_msgs::msg::String msg;
@@ -853,6 +836,7 @@ private:
     // 参数
     ElevatorSize size;
     std::vector<Floor> floors;
+    PromptTexts texts;
     std::vector<Pose2D> spots;         // 轿厢里可以停车的地方，电梯坐标系，车头朝门，按喜好排
     Pose2D cabin_panel;                // 在轿厢里用机械臂按按钮时停在哪里
     double person_margin;              // 候梯时离别人至少多远
@@ -892,6 +876,7 @@ private:
     // 输入
     FloorState floor;
     RideState ride;
+    double ride_height = 0.0; // 电梯正在走的这一趟，到现在升了多少 m
     SensorHealth health;
     ElevatorCar car; // 电梯自己报告的状态
     int seen_floor = -1;

@@ -49,6 +49,12 @@ public:
         return speed;
     }
 
+    // 最近的数据够不够算速度
+    bool is_ready() const
+    {
+        return ready;
+    }
+
     int get_direction() const
     {
         return direction;
@@ -63,7 +69,7 @@ public:
     void reset()
     {
         samples.clear();
-        riding = false;
+        riding = ready = false;
         speed = 0.0;
     }
 
@@ -91,7 +97,7 @@ public:
         {
             return RideEvent::NONE;
         }
-        speed = fit_speed(time);
+        fit_speed(time);
         return riding ? update_ride(time) : try_start(time);
     }
 
@@ -109,7 +115,7 @@ private:
     };
 
     // 最近 window 秒的高度变化速度
-    double fit_speed(double time) const
+    void fit_speed(double time)
     {
         double n = 0.0;
         double sum_t = 0.0;
@@ -127,7 +133,8 @@ private:
             sum_tt += (it->time - sum_t / n) * (it->time - sum_t / n);
             sum_th += (it->time - sum_t / n) * (it->height - sum_h / n);
         }
-        return n > 4.0 && sum_tt > 0.0 ? sum_th / sum_tt : 0.0;
+        ready = n > 4.0 && sum_tt > 0.0;
+        speed = ready ? sum_th / sum_tt : 0.0;
     }
 
     // [from, to] 时间内的高度中位数
@@ -223,6 +230,7 @@ private:
     std::deque<Sample> samples;
     RideResult result;
     bool riding = false;
+    bool ready = false;
     int direction = 0;
     double speed = 0.0;
     double peak_speed = 0.0;

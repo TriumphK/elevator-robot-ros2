@@ -19,12 +19,14 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 文件 | 作用 | 说明 |
 | --- | --- | --- |
 | `elevator_launch.py` | 定位 + 导航 + 标签识别 + 乘电梯，一般用它 | [说明](doc/elevator_launch.md) |
-| `elevator_nodes_launch.py` | 只有乘电梯的五个节点，定位和导航已经在运行时用 | [说明](doc/elevator_nodes_launch.md) |
+| `elevator_nodes_launch.py` | 只有乘电梯的六个节点，定位和导航已经在运行时用 | [说明](doc/elevator_nodes_launch.md) |
 | `sensor_guard_node` | 监视每个传感器，坏了换备用的，走不了就停车；身边有人时减速 | [说明](doc/sensor_guard_node.md) |
 | `ride_detector_node` | 用 IMU 和气压计判断电梯在不在动、升降了多少 | [说明](doc/ride_detector_node.md) |
 | `elevator_link_node` | 和电梯通信：呼梯、选层、按住门，读电梯报告的楼层和门 | [说明](doc/elevator_link_node.md) |
 | `floor_manager_node` | 判断在哪一层，换地图，对准位姿 | [说明](doc/floor_manager_node.md) |
 | `elevator_coordinator_node` | 乘梯流程，提供动作 `/go_to_floor` | [说明](doc/elevator_coordinator_node.md) |
+| `voice_node` | 把机器人说的话念出来 | [说明](doc/voice_node.md) |
+| `make_voice.py` | 录音：改了说法、换了楼层以后，重新合成每一句 | [说明](doc/make_voice.md) |
 | `elevator_trial.py` | 自动测试：一趟一趟地坐，每趟安排不同的乘客或者故障 | [说明](doc/elevator_trial.md) |
 
 ### 一趟乘梯的过程
@@ -59,6 +61,16 @@ flowchart LR
 - **候梯点站着人**：换到另一边，或者排在他后面
 - **不硬挤**：走到一半位置被别人占了，就换一个或者退回来
 - **旁边有人走动**：最快 0.25 m/s；有人突然走到面前就停下，等他走开
+
+### 说什么
+自带中文录音，接上喇叭就会说话。平常的一趟：
+
+1. 进去之前：“我要进电梯了，去五楼，请注意。”
+2. 中途停靠，有人上下：“我去五楼，还没到，您先请。”
+3. 过了四楼：“快到五楼了，我要出电梯，麻烦让一让。”
+4. 门一开：“五楼到了，我要出电梯了，请注意。”
+
+另外还有礼让、机械臂要伸出来、挡着人了、出了问题要找工作人员等等，一共 26 句，[每一句什么时候说](doc/elevator_coordinator_node.md#对人说的话)。说法都写在 `config/elevator_voice.yaml` 里，可以自己改。
 
 ### 传感器怎么配合
 
@@ -99,6 +111,8 @@ flowchart LR
 | `config/elevator.yaml` | 楼层表、怎么操作电梯、停在哪里、电梯尺寸，几个节点共用 |
 | `config/elevator_nav.yaml` | 乘电梯时和 `xju_pnc` 不一样的 Nav2 参数 |
 | `config/elevator_tag.yaml` | 楼层标签的编号和大小 |
+| `config/elevator_voice.yaml` | 机器人说的每一句话 |
+| `voice/` | 录音，`index.txt` 写着每一段是哪句话 |
 | `include/xju_elevator/` | 算法，不依赖 ROS 通信，都有单元测试 |
 | `rviz/elevator.rviz` | RViz 配置 |
 
@@ -117,6 +131,9 @@ flowchart LR
 | `sensor_monitor.hpp` | 判断一个传感器是不是正常 |
 | `scan_slice.hpp` | 把三维激光、深度图切成一层二维激光 |
 | `collision_brake.hpp` | 身边有人走动、快碰上时减速 |
+| `prompt_texts.hpp`、`spoken_floor.hpp` | 每一句怎么说，楼层怎么念 |
+| `voice_queue.hpp` | 几句话挤在一起时，先说哪一句 |
+| `child_process.hpp` | 运行播放程序 |
 
 ### 编译和测试
 

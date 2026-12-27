@@ -64,7 +64,8 @@ enum class SpotState
 /*
     用激光看门、看人、看路
     ---门：激光能穿过门洞就是开着，在门的位置打到一个够宽的平面就是关着。有人站在门中间不会当成门
-       被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断
+       被人挡住的、离门近时斜着打到门套侧面的方向看不清，不算；看得清的太少就保持原来的判断，
+       一直看不清（比如转过去按按钮了）就算不知道，这期间门可能已经关了又开了
     ---人：轿厢里和门口除了墙以外的激光点。激光分不出人和东西，所以不动的也当作人
     ---位置：轿厢里有几个可以停车的地方，哪些空着、哪些有人、哪些看不到
     ---路：进电梯、出电梯的通道上有没有障碍
@@ -79,6 +80,7 @@ public:
         double closed_ratio = 0.8;   // 这么多被门挡住，是关着
         double door_flatness = 0.06; // 门是平的，打在门上的点前后差不到这么多 m
         double door_span = 0.45;     // 而且左右至少有这么宽 m
+        double door_memory = 3.0;    // 这么久没有看清门，就算不知道 s
         double compare_period = 0.4; // 隔多久比较一次有没有动 s
         double move_distance = 0.10; // 中心移动超过它，是在动 m
         int move_count = 4;          // 点数变化超过它，而且
@@ -166,7 +168,14 @@ public:
             }
         }
 
-        update_door(through, blocked);
+        if (time - door_time > params.door_memory)
+        {
+            door = DoorState::UNKNOWN;
+        }
+        if (update_door(through, blocked))
+        {
+            door_time = time;
+        }
         // 关着的门不是人。开到一半的门扇也不是：在门的平面上，而且比能看穿的范围更靠边
         points.erase(std::remove_if(points.begin(), points.end(),
                                     [&](const Point2D& p)
@@ -333,7 +342,8 @@ private:
         return point.x < door_x + size.lobby_depth && std::fabs(point.y) < size.door_width / 2.0 + size.lobby_margin;
     }
 
-    void update_door(const std::vector<char>& through, const std::vector<Point2D>& blocked)
+    // 看不清返回 false
+    bool update_door(const std::vector<char>& through, const std::vector<Point2D>& blocked)
     {
         const int bins = static_cast<int>(through.size());
         std::vector<Point2D> hits;
@@ -352,12 +362,12 @@ private:
         const int seen = through_count + static_cast<int>(hits.size());
         if (seen < params.min_seen * bins)
         {
-            return;
+            return false;
         }
         if (through_count >= params.open_ratio * seen)
         {
             door = DoorState::OPEN;
-            return;
+            return true;
         }
         std::nth_element(hits.begin(), hits.begin() + hits.size() / 2, hits.end(),
                          [](const Point2D& a, const Point2D& b) { return a.x < b.x; });
@@ -378,7 +388,9 @@ private:
         if (flat >= params.closed_ratio * seen && flat >= params.min_seen * bins && y_max - y_min > params.door_span)
         {
             door = DoorState::CLOSED;
+            return true;
         }
+        return false;
     }
 
     /*
@@ -503,8 +515,9 @@ private:
     std::vector<Pose2D> spots; // 轿厢里可以停车的地方，按喜好排
     std::vector<SpotState> spot_states;
     DoorState door = DoorState::UNKNOWN;
-    People everyone;    // 轿厢里和门口
-    People inside_only; // 只看轿厢里
+    double door_time = -1e9; // 上次看清门是什么时候
+    People everyone;         // 轿厢里和门口
+    People inside_only;      // 只看轿厢里
     bool outside_present = false;
     bool exit_clear = false;
 };

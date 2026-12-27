@@ -16,6 +16,7 @@ namespace xju_elevator
     ---气压计坏了：只用 IMU
     ---都坏了：判断不了，由看门和楼层标签来判断
     ---小车在动时 IMU 不可靠，这期间电梯动了，由气压计补上
+    ---没赶上起步的话，IMU 会把停下来时的减速当成反方向的起步，以为一直在动。气压计或者门能发现它错了
 */
 class RideEstimator
 {
@@ -53,11 +54,11 @@ public:
         this->baro_ok = baro_ok;
     }
 
-    // 门开着电梯不会动。镜面、玻璃门也可能被激光看成开着，所以只用在气压计上：
-    // 门开着时不会起步；气压计也觉得慢下来了，就是停了
-    void set_door_open(bool open)
+    // 门开着电梯不会动。玻璃门、镜面会被激光一直看成开着，所以见过它关上，才相信它开着
+    void set_door(bool open, bool closed)
     {
         door_open = open;
+        door_trusted = door_trusted || closed;
     }
 
     void add_imu(double time, double vertical_acc, bool stationary, bool in_cabin)
@@ -84,10 +85,17 @@ public:
             riding = true;
             by_baro = false;
             pure_stop_time = -1.0;
+            baro_agreed = false;
+            baro_doubt_time = door_doubt_time = time;
+            if (is_baro_usable() && baro.is_riding() && baro.get_direction() != get_direction())
+            {
+                by_baro = true; // 没赶上起步，这是停下来时的减速
+            }
         }
         else if (riding && !by_baro)
         {
             update_ride(time, fused_event, pure_event);
+            check_others(time);
         }
     }
 
@@ -120,7 +128,7 @@ public:
         {
             // IMU 正常而且小车一直停着，IMU 又没有感觉到加速，那是开关门、漂移引起的气压变化，不理它
             const bool imu_blind = !imu_ok || !fused.is_calibrated() || time - motion_time < 8.0;
-            if (in_cabin && imu_blind && !door_open && !drifting)
+            if (in_cabin && imu_blind && !is_door_open() && !drifting)
             {
                 riding = true;
                 by_baro = true;
@@ -199,29 +207,27 @@ private:
         return baro_ok && !drifting;
     }
 
+    bool is_door_open() const
+    {
+        return door_open && door_trusted;
+    }
+
     void update_ride(double time, RideEvent fused_event, RideEvent pure_event)
     {
-        const RideResult& result = fused.get_result();
         if (fused_event == RideEvent::FINISHED ||
-            (fused_event == RideEvent::REJECTED && result.note == "baro_disagree"))
+            (fused_event == RideEvent::REJECTED && fused.get_result().note == "baro_disagree"))
         {
-            finish(result);
+            finish(fused.get_result());
             return;
         }
         if (fused_event == RideEvent::REJECTED && !pure.is_riding() && pure_event != RideEvent::FINISHED)
         {
-            if (is_baro_usable() && baro.is_riding())
-            {
-                by_baro = true; // 气压计还在跟着，交给它
-            }
-            else if (result.note == "too_slow" || result.note == "too_short")
-            {
-                riding = false; // 只是晃了一下
-            }
-            else
-            {
-                finish(result);
-            }
+            give_up(fused.get_result());
+            return;
+        }
+        if (pure_event == RideEvent::REJECTED && !fused.is_riding())
+        {
+            give_up(pure.get_result()); // 只有单独用 IMU 的说在动，现在它也放弃了
             return;
         }
         // 单独用 IMU 算已经停稳了，再等 1.5 s。合在一起算的还说在动，就是气压计在漂
@@ -242,6 +248,72 @@ private:
             {
                 finish(pure.get_result());
             }
+        }
+    }
+
+    // 几个用 IMU 的都没有给出可信的结果
+    void give_up(const RideResult& value)
+    {
+        if (is_baro_usable() && baro.is_riding())
+        {
+            by_baro = true; // 气压计还在跟着，交给它
+        }
+        else if (value.note == "too_slow" || value.note == "too_short")
+        {
+            riding = false; // 只是晃了一下
+        }
+        else
+        {
+            finish(value);
+        }
+    }
+
+    // IMU 说在动，看看气压计和门同不同意
+    void check_others(double time)
+    {
+        if (!riding || by_baro)
+        {
+            return;
+        }
+        if (!is_baro_usable() || !baro.is_ready())
+        {
+            baro_doubt_time = time;
+            if (!is_door_open())
+            {
+                door_doubt_time = time;
+            }
+            else if (time - door_doubt_time > 1.5)
+            {
+                RideResult wrong; // 门都开了，电梯不会还在动。不知道是从哪里开始错的，高度不能用
+                wrong.note = "door_open";
+                finish(wrong);
+            }
+            return;
+        }
+        door_doubt_time = time;
+        if (baro.is_riding() && !fused.is_riding() && pure_stop_time < 0.0)
+        {
+            by_baro = true; // 合在一起算的没有同意，听气压计的
+        }
+        else if (baro.is_riding() || std::fabs(baro.get_velocity()) > 0.15)
+        {
+            baro_agreed = baro_agreed || baro.is_riding();
+            baro_doubt_time = time;
+        }
+        else if (baro_agreed && fused.is_riding())
+        {
+            // 气压变过，现在不变了：停下来的时候 IMU 没有发现
+            if (time - baro_doubt_time > 1.5)
+            {
+                fused.finish_now(3.0);
+                finish(fused.get_result());
+            }
+        }
+        else if (time - baro_doubt_time > 4.0)
+        {
+            riding = false; // 气压一直没有变，只是晃了一下
+            fused.cancel();
+            pure.cancel();
         }
     }
 
@@ -323,8 +395,9 @@ private:
     bool imu_ok = false;
     bool baro_ok = false;
     bool door_open = false;
-    bool drifting = false;   // 气压计在漂，暂时不用
-    double mean_speed = 0.0; // 气压算出来的升降速度，平滑过的
+    bool door_trusted = false; // 见过门关上，不是玻璃门
+    bool drifting = false;     // 气压计在漂，暂时不用
+    double mean_speed = 0.0;   // 气压算出来的升降速度，平滑过的
     double baro_time = 0.0;
     double drift_since = 0.0;
     double steady_since = 0.0;
@@ -332,6 +405,9 @@ private:
     bool by_baro = false;        // 这一趟由气压计判断什么时候停
     double handover_time = -1.0; // IMU 坏了，什么时候交给气压计的。气压计反应过来以后是 -1
     double pure_stop_time = -1.0;
+    bool baro_agreed = false;     // 这一趟气压计也说过在动
+    double baro_doubt_time = 0.0; // 气压计、门从什么时候开始不同意
+    double door_doubt_time = 0.0;
     double imu_time = std::numeric_limits<double>::quiet_NaN();
     double motion_time = -1e9;
     double new_pressure = std::numeric_limits<double>::quiet_NaN();

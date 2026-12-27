@@ -71,7 +71,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | --- | --- |
 | `arm` | 一直没有通信，全用机械臂按 |
 | `arm_takeover` | 刚进轿厢通信断了，换成机械臂 |
-| `arm_panel` | 有人站在呼梯面板前面 |
+| `arm_panel` | 有人站在呼梯面板前面：等一会儿还不走，就请他让一下 |
 | `arm_leaving`、`arm_rider`、`arm_via_in` | 用机械臂，同时有人出来、有人站在里面、中途有人上来 |
 
 **传感器**
@@ -105,5 +105,6 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 - 在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°
 - 从头到尾没有碰到人。人按半径 0.18 m 的圆算，备注里写着最近的时候车体离人多远
 - 有的项目还要求真的经过某个阶段，比如 `full` 要放电梯走过（`LET_GO`），`step_out` 要出来让过人（`STEP_OUT`）
+- 该说的话都说了，也没有说错楼层：进去之前说过去几楼，出来之前说过要出来，说“快到了”的时候离目标不到一层。有的项目还要求说过某一句，比如 `via_in` 中途停靠时要说自己还没到
 
 每走到一个阶段也会打印这时的定位误差。有失败的项目时，程序的返回值是 1，可以放进自动测试。
