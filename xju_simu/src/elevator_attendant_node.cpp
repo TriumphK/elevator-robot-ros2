@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -61,8 +62,10 @@ private:
             request_time = this->now();
         }
         // 机器人在等别人先走、正在进出、问现在是几楼，都替它按住开门键
-        holding_door = msg->type == ElevatorPrompt::HOLD_DOOR || msg->type == ElevatorPrompt::GO_FIRST ||
-                       msg->type == ElevatorPrompt::MAKE_WAY || msg->type == ElevatorPrompt::TELL_FLOOR;
+        static const std::set<uint8_t> types{ElevatorPrompt::ENTERING, ElevatorPrompt::EXITING,
+                                             ElevatorPrompt::GO_FIRST, ElevatorPrompt::STEP_OUT,
+                                             ElevatorPrompt::MAKE_WAY, ElevatorPrompt::TELL_FLOOR};
+        holding_door = types.count(msg->type) > 0;
     }
 
     void state_cb(const ros_gz_interfaces::msg::Float32Array::ConstSharedPtr msg)

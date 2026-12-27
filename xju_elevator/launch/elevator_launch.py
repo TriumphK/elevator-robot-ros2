@@ -21,6 +21,8 @@ def generate_launch_description():
     # param
     use_sim_time = DeclareLaunchArgument(name="use_sim_time", default_value="true")
     params_file = DeclareLaunchArgument(name="params_file", default_value=os.path.join(elevator_dir, "config", "elevator.yaml"), description="楼层和电梯的配置")
+    voice_file = DeclareLaunchArgument(name="voice_file", default_value=os.path.join(elevator_dir, "config", "elevator_voice.yaml"), description="机器人说的话")
+    voice = DeclareLaunchArgument(name="voice", default_value="true", description="是否出声, false 就只发文字")
     initial_floor = DeclareLaunchArgument(name="initial_floor", default_value="F1", description="启动时在哪一层")
     map_yaml = DeclareLaunchArgument(name="map", default_value="elevator_f1.yaml", description="启动时那一层的地图, xju_slam/map 目录下的文件名, 或者完整路径")
     tag = DeclareLaunchArgument(name="tag", default_value="true", description="是否识别楼层标签")
@@ -49,6 +51,8 @@ def generate_launch_description():
         launch_arguments=[
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("params_file", LaunchConfiguration("params_file")),
+            ("voice_file", LaunchConfiguration("voice_file")),
+            ("voice", LaunchConfiguration("voice")),
             ("initial_floor", LaunchConfiguration("initial_floor"))
         ]
     )
@@ -63,7 +67,7 @@ def generate_launch_description():
         output="screen"
     )
 
-    ld = LaunchDescription([use_sim_time, params_file, initial_floor, map_yaml, tag, rviz,
+    ld = LaunchDescription([use_sim_time, params_file, voice_file, voice, initial_floor, map_yaml, tag, rviz,
                             navigation, elevator_nodes, apriltag])
 
     return ld

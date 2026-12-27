@@ -2,6 +2,7 @@
 """
     乘梯自动测试: 在仿真里让机器人一趟一趟地坐电梯, 每一趟安排不同的乘客, 或者让不同的传感器出故障, 最后列一张表
     ---先启动 xju_simu 的 elevator_world_launch.py 和 xju_elevator 的 elevator_launch.py
+    ---到没到、碰没碰到人、话说得对不对, 都和仿真里的真实位置核对, 不听机器人自己说
     ---机器人从一楼出发, 每个项目都从现在所在的楼层开始, 所以可以任意组合
 """
 import argparse
@@ -109,6 +110,17 @@ EXPECTED = {"step_out": "STEP_OUT", "full": "LET_GO", "stubborn": "LET_GO", "ran
             "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
 EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
 
+# 除了每趟都要说的去几楼、要出来, 这些项目里还应该说什么
+EXPECTED_PROMPTS = {
+    "up": [ElevatorPrompt.ARRIVING], "down": [ElevatorPrompt.ARRIVING], "middle": [ElevatorPrompt.ARRIVING], "standard": [ElevatorPrompt.ARRIVING],
+    "rider": [ElevatorPrompt.ARRIVING], "via_in": [ElevatorPrompt.GOING, ElevatorPrompt.ARRIVING], "via_out": [ElevatorPrompt.GOING],
+    "step_out": [ElevatorPrompt.STEP_OUT], "full": [ElevatorPrompt.WAIT_NEXT], "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
+    "arm": [ElevatorPrompt.PRESSING], "arm_rider": [ElevatorPrompt.PRESSING, ElevatorPrompt.ARRIVING],
+    "ranging_lost": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED], "ranging_lost_cabin": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED],
+}
+PROMPT_NAMES = {getattr(ElevatorPrompt, name): name for name in ("ENTERING", "GOING", "ARRIVING", "EXITING", "PRESSING", "GO_FIRST", "WAIT_NEXT", "STEP_OUT",
+                                                                 "MAKE_WAY", "THANKS", "HELP", "RECOVERED", "CALL", "SELECT_FLOOR", "OPEN_DOOR", "TELL_FLOOR")}
+
 # 车体的范围, base_link 坐标系: x 从 -0.1 到 0.3, y 从 -0.2 到 0.2。乘客按半径 0.18 m 的圆算
 BODY = (-0.1, 0.3, 0.2)
 PERSON_RADIUS = 0.18
@@ -139,7 +151,9 @@ class ElevatorTrial(Node):
         self.stages = set()    # 这一趟经过了哪些阶段
         self.floor_state = None
         self.health = None
-        self.prompts = []
+        self.prompts = []      # 这一趟说过的话: 时间, 类型, 说的楼层, 当时真实的楼层和高度
+        self.moves = []        # 这一趟进出轿厢的时间: 时间, 进去还是出来
+        self.inside = False
         self.faults = []
         self.gap = math.inf
         latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -170,6 +184,9 @@ class ElevatorTrial(Node):
         if inside:
             self.robot_floor = self.elevator_floor
         self.elevator_height = self.height if inside else None
+        if inside != self.inside:
+            self.inside = inside
+            self.moves.append((self.get_time(), inside))
 
     def elevator_cb(self, msg):
         self.height = msg.data[0]
@@ -203,8 +220,8 @@ class ElevatorTrial(Node):
                 fault["time"] = self.get_time() + fault["delay"]
 
     def prompt_cb(self, msg):
-        self.prompts.append(msg.type)
-        self.log(f"机器人说: {msg.text}")
+        self.prompts.append((self.get_time(), msg.type, msg.floor, self.names[self.robot_floor], self.elevator_height))
+        self.log(f"机器人说: {msg.text}{msg.detail}")
 
     def on_timer(self):
         for fault in self.faults:
@@ -248,6 +265,30 @@ class ElevatorTrial(Node):
         x, y, yaw = self.to_map(self.names[self.robot_floor], *self.robot)
         return math.hypot(t.translation.x - x, t.translation.y - y), abs(math.degrees(wrap(get_yaw(t.rotation) - yaw)))
 
+    def check_prompts(self, name, start, floor):
+        """该说的说了没有, 说的对不对。返回有问题的地方"""
+        problems = []
+        types = {prompt[1] for prompt in self.prompts}
+        height = {key: value["height"] for key, value in self.floors.items()}
+        last = start
+        for when, entering in self.moves:
+            wanted = ElevatorPrompt.ENTERING if entering else ElevatorPrompt.EXITING
+            told = any(last <= prompt[0] <= when and prompt[1] == wanted and prompt[2] == floor for prompt in self.prompts)
+            # 中途让别人先下, 或者没法选楼层, 出来时说的是别的
+            if not told and (entering or self.names[self.robot_floor] == floor and when == self.moves[-1][0]):
+                problems.append("进去之前没有说去几楼" if entering else "出来之前没有说要出来")
+            last = when
+        for _, kind, target, here, elevator_height in self.prompts:
+            if target != floor or (kind == ElevatorPrompt.EXITING and here != floor) or (kind == ElevatorPrompt.GOING and here == floor):
+                problems.append(f"在 {here} 说 {PROMPT_NAMES[kind]} {target}")
+            if kind == ElevatorPrompt.ARRIVING:
+                # 说快到了的时候, 离目标应该不到一层
+                left = abs(elevator_height - height[floor]) if elevator_height is not None else math.inf
+                if left > min(abs(value - height[floor]) for key, value in height.items() if key != floor) + 0.5:
+                    problems.append(f"还差 {left:.1f} m 就说快到了")
+        problems += [f"没有说 {PROMPT_NAMES[kind]}" for kind in EXPECTED_PROMPTS.get(name, []) if kind not in types]
+        return problems
+
     # ---------- 一个项目 ----------
     def get_target(self, floor):
         if floor != "far":
@@ -258,7 +299,6 @@ class ElevatorTrial(Node):
     def run(self, name, timeout):
         description, floor, scene, faults = CASES[name]
         self.start_time = self.get_time()
-        self.prompts.clear()
         self.stages.clear()
         floor = self.get_target(floor)
         origin = self.names[self.robot_floor]
@@ -272,6 +312,8 @@ class ElevatorTrial(Node):
         self.scene_pub.publish(String(data=f"{scene} {origin} {via} {floor}"))
         self.start_time = self.get_time()
         self.gap = math.inf
+        self.prompts.clear()
+        self.moves.clear()
         self.faults = [{"when": when, "delay": delay, "args": (sensor, mode, value), "done": False,
                         "time": self.get_time() + delay if when == "start" else None} for when, delay, sensor, mode, value in faults]
         # 一开始就坏的, 等监视节点发现了再出发
@@ -300,7 +342,7 @@ class ElevatorTrial(Node):
         # 再和真实位置核对一次, 不能只听机器人自己说
         ok = success and right_floor and error < 0.35 and angle < 20.0
         notes = [text for kind, text in ((ElevatorPrompt.WAIT_NEXT, "等了下一趟"), (ElevatorPrompt.TELL_FLOOR, "问过楼层"), (ElevatorPrompt.HELP, "停下求助过"))
-                 if kind in self.prompts]
+                 if kind in {prompt[1] for prompt in self.prompts}]
         if "STEP_OUT" in self.stages:
             notes.append("中途出来过")
         if name in EXPECTED and EXPECTED[name] not in self.stages:
@@ -309,6 +351,9 @@ class ElevatorTrial(Node):
         if self.gap < 1.5:
             notes.append(f"离人最近 {self.gap:.2f} m")
             ok = ok and self.gap > 0.0
+        problems = self.check_prompts(name, self.start_time, floor)
+        notes.append("说的话不对: " + "、".join(problems) if problems else f"说了 {len(self.prompts)} 句")
+        ok = ok and not problems
         message = ", ".join([f"{origin}->{floor} 离目标 {error:.2f} m {angle:.0f} 度", f"定位误差 {self.get_localization_error()[0]:.2f} m"] + notes)
         if not ok:
             message += f", {reply.result.message}, 实际在 {self.names[self.robot_floor]}"

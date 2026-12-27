@@ -27,7 +27,10 @@
   <depend>xju_pnc</depend>
 
   <exec_depend>action_msgs</exec_depend>
+  <exec_depend>alsa-utils</exec_depend>
   <exec_depend>apriltag_ros</exec_depend>
+  <exec_depend>pulseaudio-utils</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>ros2launch</exec_depend>

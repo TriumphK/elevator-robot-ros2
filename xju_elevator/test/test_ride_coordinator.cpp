@@ -109,6 +109,11 @@ protected:
         return static_cast<int>(std::count(moves.begin(), moves.end(), value));
     }
 
+    int count(Prompt value) const
+    {
+        return static_cast<int>(std::count(prompts.begin(), prompts.end(), value));
+    }
+
     // 电梯来了，进到轿厢里
     void enter_cabin()
     {
@@ -594,7 +599,8 @@ TEST_F(CoordinatorTest, StepOut)
     in.people_present = in.people_moving = in.people_leaving = true;
     run_until(State::STEP_OUT);
     EXPECT_TRUE(said(Prompt::STEP_OUT));
-    expect_command(false, true); // 按住门，出来的时候和让人的时候都不会关
+    EXPECT_FALSE(said(Prompt::GOING)); // 马上要让路，不说自己还没到
+    expect_command(false, true);       // 按住门，出来的时候和让人的时候都不会关
     run_until(State::YIELD_ENTER);
     in.people_present = in.people_moving = in.people_leaving = false;
     run_until(State::WAIT_FLOOR);
@@ -670,6 +676,87 @@ TEST_F(CoordinatorTest, NeverGetOut)
     EXPECT_EQ(coordinator.get_reason(), "cannot leave the cabin");
 }
 
+// ---------- 说话 ----------
+// 没有别人时只说三句：进去时说去几楼，快到了说一声，门一开就说要出来
+TEST_F(CoordinatorTest, SayWhenAlone)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    run(1.0);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::ENTERING})); // 开始往里走的时候就说了
+    run_until(State::WAIT_FLOOR);
+    in.accepted = in.arriving = true;
+    ride_to(2);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::ENTERING, Prompt::ARRIVING}));
+    run_until(State::YIELD_EXIT);
+    run(0.2);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::ENTERING, Prompt::ARRIVING, Prompt::EXITING}));
+    EXPECT_EQ(count(Move::TO_EXIT), 0); // 先说，再动
+    run_until(State::DONE);
+    EXPECT_EQ(prompts.size(), 3U);
+}
+
+// 轿厢里有人：中途停靠时说自己还没到，快到了先说一声，到了直接说要出去，不请站着不动的人先走
+TEST_F(CoordinatorTest, SayToPassengers)
+{
+    enter_cabin();
+    in.accepted = true;
+    in.people_present = true;
+    run(5.0);
+    EXPECT_FALSE(said(Prompt::GOING)); // 还在上来的那一层，进来时刚说过
+    ride_to(1);
+    run(8.0);
+    EXPECT_EQ(count(Prompt::GOING), 1);
+    EXPECT_FALSE(said(Prompt::ARRIVING));
+    in.arriving = true;
+    prompts.clear();
+    ride_to(2);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::ARRIVING}));
+    in.arriving = false;
+    run_until(State::DONE);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::ARRIVING, Prompt::EXITING}));
+}
+
+// 没有选上楼层，不一定会在那里停，就不说快到了
+TEST_F(CoordinatorTest, SayNothingWhenNotSelected)
+{
+    enter_cabin();
+    in.arriving = true;
+    ride_to(2);
+    EXPECT_FALSE(said(Prompt::ARRIVING));
+}
+
+// 到了以后等别人走了很久，动身前再说一遍；没等多久就不重复
+TEST_F(CoordinatorTest, SayAgainAfterWaiting)
+{
+    enter_cabin();
+    ride_to(2);
+    in.people_present = in.people_moving = true;
+    run(12.0);
+    EXPECT_EQ(count(Prompt::EXITING), 1);
+    EXPECT_TRUE(said(Prompt::GO_FIRST));
+    in.people_present = in.people_moving = false;
+    run_until(State::EXITING);
+    EXPECT_EQ(count(Prompt::EXITING), 2);
+}
+
+// 机械臂伸出来之前先提醒，按第二下时刚说过，不重复
+TEST_F(CoordinatorTest, SayBeforePressing)
+{
+    in.control = Control::ARM;
+    arm_ok = false;
+    coordinator.start(2, false);
+    run_until(State::PRESS);
+    run(0.1);
+    EXPECT_EQ(presses.size(), 1U);
+    EXPECT_EQ(prompts, (std::vector<Prompt>{Prompt::PRESS_CALL}));
+    run(4.5);
+    EXPECT_EQ(presses.size(), 2U);
+    EXPECT_EQ(prompts.size(), 1U);
+}
+
 // ---------- 请人代按 ----------
 TEST_F(CoordinatorTest, WholeTripByPerson)
 {
@@ -679,7 +766,7 @@ TEST_F(CoordinatorTest, WholeTripByPerson)
     run(3.0);
     ride_to(2);
     run_until(State::DONE);
-    for (const Prompt prompt : {Prompt::CALL, Prompt::SELECT_FLOOR, Prompt::NOT_MY_FLOOR, Prompt::THANKS})
+    for (const Prompt prompt : {Prompt::CALL, Prompt::SELECT_FLOOR, Prompt::GOING, Prompt::THANKS})
     {
         EXPECT_TRUE(said(prompt));
     }
@@ -892,6 +979,7 @@ TEST_F(CoordinatorTest, PauseAndResume)
     run(5.0);
     in.can_move = true;
     run_until(State::DONE);
+    EXPECT_EQ(count(Prompt::RECOVERED), 3); // 每次恢复都说一声，路过的人不用再管它
 }
 
 // 一直不恢复，过 10 分钟放弃

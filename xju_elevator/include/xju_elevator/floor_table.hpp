@@ -7,12 +7,14 @@
 #include "rclcpp/rclcpp.hpp"
 #include "xju_elevator/doorway_monitor.hpp"
 #include "xju_elevator/geometry_2d.hpp"
+#include "xju_elevator/spoken_floor.hpp"
 
 namespace xju_elevator
 {
 struct Floor
 {
     std::string name;
+    std::string say;       // 名字怎么念，比如 F5 念“五楼”
     std::string map;       // 地图文件名
     double height = 0.0;   // 地面高度 m，以最低一层为 0
     Pose2D elevator;       // 电梯坐标系在这一层地图里的位姿：轿厢中心，x 轴朝门外
@@ -88,6 +90,7 @@ inline std::vector<Floor> load_floors(rclcpp::Node& node)
     {
         Floor floor;
         floor.name = name;
+        floor.say = node.declare_parameter(name + ".say", get_spoken_floor(name));
         floor.map = node.declare_parameter(name + ".map", "");
         floor.height = node.declare_parameter(name + ".height", 0.0);
         floor.tag_frame = node.declare_parameter(name + ".tag_frame", "");

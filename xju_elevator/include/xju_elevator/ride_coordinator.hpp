@@ -88,22 +88,27 @@ public:
         PERSON // 请人代按
     };
 
+    // 说什么。顺序和 get_prompt_name 一致
     enum class Prompt
     {
         NONE,
+        ENTERING,   // 要进去了，去几楼
+        GOING,      // 中途停靠，还没到
+        ARRIVING,   // 快到了，要出去
+        EXITING,    // 到了，要出去
+        PRESS_CALL, // 机械臂要伸出来了
+        PRESS_FLOOR,
         GO_FIRST,
-        ENTERING,
         WAIT_NEXT,
         STEP_OUT,
-        EXITING,
         MAKE_WAY,
         STAY_IN,
-        HELP,
         THANKS,
+        HELP,
+        RECOVERED,
         // 请人代按时才有
         CALL,
         SELECT_FLOOR,
-        NOT_MY_FLOOR,
         OPEN_DOOR,
         TELL_FLOOR
     };
@@ -157,6 +162,7 @@ public:
         // 升降
         bool can_feel = true; // IMU、气压计、电梯报告的状态，至少有一个能用
         bool riding = false;
+        bool arriving = false; // 过了前一层，再停就是目标楼层
         // 电梯报告的状态，没有通信时都是 false
         bool accepted = false;  // 接受了机器人要去的楼层
         bool car_away = false;  // 轿厢不在这一层
@@ -238,6 +244,16 @@ public:
         return names[static_cast<int>(state)];
     }
 
+    // 在 config/elevator_voice.yaml 里的名字
+    static const char* get_prompt_name(Prompt prompt)
+    {
+        static const char* names[] = {"",           "entering",     "going",     "arriving",  "exiting",
+                                      "press_call", "press_floor",  "go_first",  "wait_next", "step_out",
+                                      "make_way",   "stay_in",      "thanks",    "help",      "recovered",
+                                      "call",       "select_floor", "open_door", "tell_floor"};
+        return names[static_cast<int>(prompt)];
+    }
+
     // 开始乘梯。已经在轿厢里的话直接选楼层
     void start(int target, bool in_cabin)
     {
@@ -258,6 +274,7 @@ public:
         Output out;
         state_time += in.dt;
         prompt_time += in.dt;
+        exit_time += in.dt;
         out.move = next_move;
         next_move = Move::NONE;
         turning = turning && in.move_result == MoveResult::NONE;
@@ -558,6 +575,7 @@ private:
             let_go_count = 0;
             selected = pressed = false;
             press_wait = lost_time = 0.0;
+            told_stop = true; // 进来的时候说过去几楼了
             enter(State::WAIT_FLOOR);
         }
         else if (in.move_result == MoveResult::FAILED || (door == DoorState::CLOSED && !in.in_cabin))
@@ -668,6 +686,7 @@ private:
             // 旁边有人在动就先不伸手
             pressing = true;
             out.press = panel_inside ? Press::TARGET : Press::CALL;
+            say(out, panel_inside ? Prompt::PRESS_FLOOR : Prompt::PRESS_CALL, press_retries == 0);
         }
     }
 
@@ -733,7 +752,22 @@ private:
         {
             say(out, Prompt::SELECT_FLOOR);
         }
+        if (state == State::WAIT_FLOOR && in.floor != target)
+        {
+            tell_going(in, out);
+        }
         check_stranded(in, out);
+    }
+
+    // 中途停靠，有人上下：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡着您了”
+    void tell_going(const Input& in, Output& out)
+    {
+        if (!told_stop && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
+            (in.people_present || in.people_moving))
+        {
+            told_stop = true;
+            say(out, Prompt::GOING, true);
+        }
     }
 
     // 没有办法操作电梯，门又关着：走不了也出不去，叫工作人员来看看。这期间门开了还是照常走
@@ -781,6 +815,7 @@ private:
         if (in.riding)
         {
             settle_time = 0.0;
+            tell_arriving(in, out);
             get_ready(in, out);
             return;
         }
@@ -803,6 +838,17 @@ private:
         else
         {
             enter(State::IDENTIFY);
+        }
+    }
+
+    // 下一站就到了，先跟轿厢里的人说一声，让他们有时间挪开。激光看不到身后，所以没看见人也说
+    // 没选上楼层的话不一定会停，就不说
+    void tell_arriving(const Input& in, Output& out)
+    {
+        if (in.arriving && !told_arriving && (selected || pressed || in.control == Control::PERSON))
+        {
+            told_arriving = true;
+            say(out, Prompt::ARRIVING, true);
         }
     }
 
@@ -852,7 +898,8 @@ private:
         {
             if (in.control == Control::PERSON)
             {
-                say(out, Prompt::NOT_MY_FLOOR, true);
+                told_stop = true;
+                say(out, Prompt::GOING, true);
             }
             enter(State::WAIT_FLOOR);
         }
@@ -950,6 +997,11 @@ private:
                 let_go(in, out, Prompt::STAY_IN);
             }
         }
+        else if (!told_exiting)
+        {
+            told_exiting = true;
+            tell_exiting(out); // 门一开就说，要让路的人有时间动
+        }
         else if (is_calm(in, out))
         {
             if (!in.facing_door && state_time < params.turn_timeout)
@@ -958,7 +1010,7 @@ private:
             }
             else if (in.exit_clear)
             {
-                say(out, Prompt::EXITING, true);
+                tell_exiting(out);
                 enter(State::EXITING);
                 out.move = Move::TO_EXIT;
             }
@@ -967,6 +1019,16 @@ private:
                 asked_way = true;
                 say(out, Prompt::MAKE_WAY);
             }
+        }
+    }
+
+    // 刚说过就不重复
+    void tell_exiting(Output& out)
+    {
+        if (exit_time > params.prompt_period)
+        {
+            exit_time = 0.0;
+            say(out, Prompt::EXITING, true);
         }
     }
 
@@ -1205,9 +1267,13 @@ private:
         full_time = 0.0;
         taken_time = 0.0;
         free_time = 0.0;
-        pressing = at_panel = leaving_seen = false;
+        pressing = at_panel = leaving_seen = told_exiting = false;
         ride_turn_time = params.ride_turn_delay;
-        if (state != State::RIDING)
+        if (state == State::RIDING)
+        {
+            told_stop = told_arriving = false;
+        }
+        else
         {
             blind = false;
         }
@@ -1266,7 +1332,8 @@ private:
         {
             return true;
         }
-        if (in.people_present)
+        // 自己已经到了、正要出去时，站着不动的多半不下，就不请了
+        if (in.people_moving || (in.people_present && state != State::YIELD_EXIT))
         {
             say(out, Prompt::GO_FIRST);
         }
@@ -1292,6 +1359,7 @@ private:
     // 传感器恢复了，按现在的位置接着走
     void resume(const Input& in, Output& out)
     {
+        say(out, Prompt::RECOVERED, true);
         if (in.in_cabin)
         {
             enter(in.riding ? State::RIDING : !in.floor_known ? State::IDENTIFY : State::WAIT_FLOOR);
@@ -1327,6 +1395,7 @@ private:
     double idle_time = 0.0; // 在轿厢里多久没有动
     double lost_time = 0.0;
     double press_wait = 0.0;
+    double exit_time = 1e9; // 说过“我要出电梯了”以后多久了
 
     int waiting = 0; // 去第几个候梯点
     int spot = 0;
@@ -1341,8 +1410,11 @@ private:
     bool door_missed = false;  // 这次停靠时，没来得及出去，门又关了
     bool asked_way = false;
     bool was_leaving = false;
-    bool turning = false; // 正在轿厢里掉头，或者往门口挪
-    bool blind = false;   // 没有办法知道电梯动没动，靠门判断
+    bool turning = false;       // 正在轿厢里掉头，或者往门口挪
+    bool blind = false;         // 没有办法知道电梯动没动，靠门判断
+    bool told_stop = false;     // 这次停靠时说过自己还没到
+    bool told_arriving = false; // 这一趟说过快到了
+    bool told_exiting = false;  // 这次开门时说过要出去
 
     int waiting_retries = 0;
     int enter_retries = 0;
