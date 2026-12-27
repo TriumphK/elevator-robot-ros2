@@ -1,17 +1,39 @@
-# 临时分支用：生成录音，再用语音识别核对
-name: voice
+# 临时分支用：在 GitHub 的机器上用软件渲染跑 Gazebo，检查电梯场景
+name: gazebo
 
 on:
   push:
     branches: [ci-gazebo]
 
 jobs:
-  voice:
+  sim:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
     container:
       image: ros:jazzy
-      options: --shm-size=2g
+      options: --shm-size=4g --cap-add=SYS_PTRACE
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: g_gui, run: "gui", env: "CASES='via_in' SOUND=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_normal, run: "trip", env: "CASES='up down middle standard down' RVIZ=true", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_people1, run: "trip", env: "CASES='leaving rider full rush'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_people2, run: "trip", env: "CASES='queue spot_taken via_in via_out' SOUND=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_people3, run: "trip", env: "CASES='step_out blocker stubborn crowd'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_people4, run: "trip", env: "CASES='walker walker everyday everyday'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_link, run: "trip", env: "CASES='link_lost_call link_lost_enter link_lost_riding link_frozen link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_arm1, run: "trip", env: "CASES='arm arm arm_panel arm_takeover' SIMARGS='arm:=true miss_every:=4'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_arm2, run: "trip", env: "CASES='arm_leaving arm_rider arm_via_in arm' SIMARGS='arm:=true'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_arm3, run: "trip", env: "CASES='arm arm_panel arm arm_via_in' SOUND=1 SIMARGS='arm:=true miss_every:=3'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_laser, run: "trip", env: "CASES='laser_lost laser_frozen laser_blocked lidar3d_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_lidars, run: "trip", env: "CASES='lidars_lost lidars_lost_all camera_lost'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_imu, run: "trip", env: "CASES='imu_lost imu_lost_riding imu_frozen imu_bias'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_baro, run: "trip", env: "CASES='barometer_lost barometer_lost_riding barometer_drift imu_barometer_lost' DDS=cyclone", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_multi, run: "trip", env: "CASES='imu_barometer_link_lost only_laser camera_frozen drift_link_wrong'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_nohold, run: "trip", env: "CASES='only_laser link_lost_riding camera_frozen only_laser link_lost_riding'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_ranging, run: "trip", env: "CASES='ranging_lost ranging_lost_cabin odom_lost odom_frozen'", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
+          - {name: t_person, run: "person", env: "A=1", pkgs: "xju_elevator xju_simu xju_gz_plugins"}
     defaults:
       run:
         shell: bash
@@ -23,12 +45,12 @@ jobs:
         run: |
           apt-get update
           for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
-          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || tail -20 /tmp/rosdep.log
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
           tail -3 /tmp/rosdep.log
-          apt-get install -y pulseaudio flac wget bzip2 xz-utils python3-pip procps > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+          apt-get install -y xvfb imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-numpy gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
       - name: build
         run: |
           source /opt/ros/jazzy/setup.bash
-          colcon build --packages-up-to xju_elevator --cmake-args -DCMAKE_BUILD_TYPE=Release
+          colcon build --packages-up-to ${{ matrix.pkgs }} --cmake-args -DCMAKE_BUILD_TYPE=Release
       - name: run
-        run: bash src/elevator-robot-ros2/ci/voice.sh
+        run: ${{ matrix.env }} bash src/elevator-robot-ros2/ci/elev.sh ${{ matrix.run }}
