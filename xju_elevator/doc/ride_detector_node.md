@@ -13,7 +13,7 @@ ros2 run xju_elevator ride_detector_node --ros-args -p use_sim_time:=true
 ### 怎么判断
 - **IMU 和气压计都正常**：交互多模型（IMM），静止、变加速、匀速三个模型一直并行滤波，看哪个模型的概率大。停稳以后把整段数据重新滤一遍，算出高度变化和标准差，0.5 s 左右就有结果
 - **另外单独用 IMU 算一遍**：两边对不上时照常报告停了，但是把 `reliable` 设成 `false`，由楼层管理用别的办法核对
-- **IMU 坏了**，包括坐到一半时坏：看气压变化的快慢，晚 2 到 3 s 知道停了
+- **IMU 坏了**，包括坐到一半时坏：看气压变化的快慢，晚 2 到 3 s 知道停了。开门会让气压又变一下，可能要更久，所以看到门开了就不再等
 - **气压计坏了**：只用 IMU
 - **气压计在漂**：电梯没有动，气压却一直往一个方向变，暂时不用它，稳定 10 s 以后再用
 - **都坏了**：`state` 变成 `UNKNOWN`，乘梯流程改成看门
@@ -38,7 +38,7 @@ ros2 run xju_elevator ride_detector_node --ros-args -p use_sim_time:=true
 `pa_per_meter` 写在 `config/elevator.yaml` 里。
 
 ### 话题
-- 订阅 `/imu`、`/air_pressure`、`/odom`、`/sensor_health`、`/elevator/floor_state`（在不在轿厢里）、`/elevator/door`（门开着时不相信气压计说的升降）
+- 订阅 `/imu`、`/air_pressure`、`/odom`、`/sensor_health`、`/elevator/floor_state`（在不在轿厢里）、`/elevator/door`（门开着时不相信气压计说的升降；只用气压计时，门开了就是停了）
 - 发布 `/elevator/ride_state`（`xju_interfaces/RideState`）：`state` 是 0 不知道、1 没动、2 在升降；`ride_count` 每停稳一次加 1，同时更新 `height` 等几项
 - 发布 `/elevator/ride_debug`（`std_msgs/Float32MultiArray`）：加速度、升降速度、静止、变加速、匀速的概率，用 `rqt_plot` 看曲线
 

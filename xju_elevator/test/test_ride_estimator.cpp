@@ -69,6 +69,43 @@ TEST(RideEstimator, OnlyBarometer)
     expect_ride(s, 2, -8.1, 0.5);
 }
 
+// 只有气压计时，开门让气压又变了 8 Pa，要等好几秒才稳定。看到门开了就不用等
+TEST(RideEstimator, DoorOpensAfterStop)
+{
+    for (const bool see_door : {false, true})
+    {
+        RideSimulator s;
+        s.fail_imu();
+        s.wait(12.0);
+        s.ride(-7.2);
+        const double stop = s.time;
+        double known = 0.0;
+        s.on_step = [&](double time)
+        {
+            s.drift = -8.0 * std::clamp((time - stop - 0.5) / 4.0, 0.0, 1.0);
+            s.estimator.set_door_open(see_door && time - stop > 2.0);
+            known = known == 0.0 && s.estimator.get_ride_count() == 1 ? time - stop : known;
+        };
+        s.wait(12.0);
+        expect_ride(s, 1, -7.2, 0.9);
+        EXPECT_GT(known, see_door ? 1.9 : 4.0);
+        EXPECT_LT(known, see_door ? 2.3 : 8.0);
+    }
+}
+
+// 走到一半，玻璃门被看成开着：不能说停了
+TEST(RideEstimator, DoorLooksOpenDuringRide)
+{
+    RideSimulator s;
+    s.fail_imu();
+    s.wait(12.0);
+    double start = s.time;
+    s.on_step = [&](double time) { s.estimator.set_door_open(time - start > 4.0 && time - start < 11.0); };
+    s.ride(12.0);
+    s.wait(10.0);
+    expect_ride(s, 1, 12.0, 0.6);
+}
+
 // 坐到一半 IMU 坏了，不管坏在加速、匀速还是减速段，气压计都要接上
 TEST(RideEstimator, ImuFailsDuringRide)
 {

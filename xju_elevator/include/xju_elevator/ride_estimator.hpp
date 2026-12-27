@@ -53,7 +53,8 @@ public:
         this->baro_ok = baro_ok;
     }
 
-    // 门开着电梯不会动。只用来否定气压计，因为镜面、玻璃门也可能被激光看成开着
+    // 门开着电梯不会动。镜面、玻璃门也可能被激光看成开着，所以只用在气压计上：
+    // 门开着时不会起步；气压计也觉得慢下来了，就是停了
     void set_door_open(bool open)
     {
         door_open = open;
@@ -97,7 +98,11 @@ public:
             return;
         }
         new_pressure = pressure;
-        const RideEvent event = baro.update(time, pressure);
+        RideEvent event = baro.update(time, pressure);
+        if (event == RideEvent::NONE && riding && by_baro && door_open)
+        {
+            event = baro.finish_now(time);
+        }
         check_drift(time);
         if (riding && by_baro && handover_time >= 0.0)
         {
