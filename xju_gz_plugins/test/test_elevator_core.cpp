@@ -3,32 +3,60 @@
 
 using namespace xju_gz_plugins;
 
-// 曲线从 0 走到指定距离，速度、加速度、加加速度都不超过上限
+namespace
+{
+// 曲线从 0 走到 distance，速度、加速度、加加速度都不超过上限，前后连得上
+void check_profile(const MotionProfile& profile, double distance)
+{
+    const double dt = 0.001;
+    double last_position = profile.get_position(0.0);
+    double last_velocity = 0.0;
+    double last_acc = 0.0;
+    EXPECT_NEAR(last_position, 0.0, 1e-9);
+    for (double t = dt; t < profile.get_duration() + 0.1; t += dt)
+    {
+        const double position = profile.get_position(t);
+        const double velocity = profile.get_velocity(t);
+        const double acc = (velocity - last_velocity) / dt;
+        EXPECT_NEAR((position - last_position) / dt, 0.5 * (velocity + last_velocity), 1e-3);
+        EXPECT_LE(std::fabs(velocity), 1.0 + 1e-6);
+        EXPECT_LE(std::fabs(acc), 0.7 + 1e-3);
+        EXPECT_LE(std::fabs(acc - last_acc) / dt, 1.0 + 0.02);
+        last_position = position;
+        last_velocity = velocity;
+        last_acc = acc;
+    }
+    EXPECT_NEAR(last_position, distance, 1e-6);
+    EXPECT_NEAR(last_velocity, 0.0, 1e-6);
+}
+} // namespace
+
 TEST(MotionProfile, Limits)
 {
     for (const double distance : {0.3, -0.8, 3.6, -4.5, 8.1})
     {
-        const MotionProfile profile(distance, 1.0, 0.7, 1.0);
-        const double dt = 0.001;
-        double last_position = profile.get_position(0.0);
-        double last_velocity = 0.0;
-        double last_acc = 0.0;
-        EXPECT_NEAR(last_position, 0.0, 1e-9);
-        for (double t = dt; t < profile.get_duration() + 0.1; t += dt)
+        SCOPED_TRACE(distance);
+        check_profile(MotionProfile(distance, 1.0, 0.7, 1.0), distance);
+    }
+}
+
+// 双速梯：停之前以 0.2 m/s 爬行 1.5 s
+TEST(MotionProfile, Creep)
+{
+    for (const double distance : {0.05, 0.3, -0.8, 3.6, -4.5, 15.3})
+    {
+        SCOPED_TRACE(distance);
+        const MotionProfile profile(distance, 1.0, 0.7, 1.0, 0.2, 1.5);
+        check_profile(profile, distance);
+        double creep_time = 0.0;
+        for (double t = 0.0; t < profile.get_duration(); t += 0.001)
         {
-            const double position = profile.get_position(t);
-            const double velocity = profile.get_velocity(t);
-            const double acc = (velocity - last_velocity) / dt;
-            EXPECT_NEAR((position - last_position) / dt, 0.5 * (velocity + last_velocity), 1e-3);
-            EXPECT_LE(std::fabs(velocity), 1.0 + 1e-6);
-            EXPECT_LE(std::fabs(acc), 0.7 + 1e-3);
-            EXPECT_LE(std::fabs(acc - last_acc) / dt, 1.0 + 0.02);
-            last_position = position;
-            last_velocity = velocity;
-            last_acc = acc;
+            creep_time += std::fabs(std::fabs(profile.get_velocity(t)) - 0.2) < 1e-6 ? 0.001 : 0.0;
         }
-        EXPECT_NEAR(last_position, distance, 1e-6);
-        EXPECT_NEAR(last_velocity, 0.0, 1e-6);
+        if (std::fabs(distance) > 1.0)
+        {
+            EXPECT_NEAR(creep_time, 1.5, 0.01);
+        }
     }
 }
 
@@ -68,6 +96,25 @@ TEST(ElevatorCore, OneTrip)
     EXPECT_NEAR(run_until(elevator, ElevatorState::CLOSING), 5.0, 0.05);
     EXPECT_GE(run_until(elevator, ElevatorState::IDLE), 0.0);
     EXPECT_NEAR(elevator.get_door(), 0.0, 1e-9);
+}
+
+// 改成双速梯，从下一趟开始；改回来也是
+TEST(ElevatorCore, SetCreep)
+{
+    ElevatorCore elevator;
+    const auto ride = [&elevator](int floor)
+    {
+        elevator.press_floor(floor);
+        run_until(elevator, ElevatorState::MOVING);
+        const double time = run_until(elevator, ElevatorState::STOPPING);
+        EXPECT_EQ(elevator.get_floor(), floor);
+        return time;
+    };
+    const double normal = ride(1);
+    elevator.set_creep(0.2, 1.5);
+    EXPECT_GT(ride(0), normal + 1.0);
+    elevator.set_creep(0.0, 0.0);
+    EXPECT_NEAR(ride(1), normal, 0.05);
 }
 
 // 顺路的楼层先停，再去更高的楼层，最后才掉头

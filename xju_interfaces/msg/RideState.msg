@@ -18,4 +18,4 @@ float32 height_std    # 高度变化的标准差 m
 float32 height_imu    # 只用 IMU 算的，没有时是 nan
 float32 height_baro   # 只用气压计算的，没有时是 nan
 bool reliable         # false 表示 IMU 和气压计对不上，或者中途丢了数据，高度只能参考
-string note           # reliable 为 false 时的原因
+string note           # reliable 为 false 时的原因，见 xju_elevator/doc/ride_detector_node.md

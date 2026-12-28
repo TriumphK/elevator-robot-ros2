@@ -103,6 +103,13 @@
   gz_type_name: "gz.msgs.Empty"
   direction: ROS_TO_GZ
 
+# 停层前爬行：[速度, 时间]，都是 0 就不爬行
+- ros_topic_name: "elevator_sim/creep"
+  gz_topic_name: "elevator_sim/creep"
+  ros_type_name: "ros_gz_interfaces/msg/Float32Array"
+  gz_type_name: "gz.msgs.Float_V"
+  direction: ROS_TO_GZ
+
 - ros_topic_name: "elevator_sim/state"
   gz_topic_name: "elevator_sim/state"
   ros_type_name: "ros_gz_interfaces/msg/Float32Array"

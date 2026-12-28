@@ -15,6 +15,8 @@ ros2 run xju_simu sensor_fault_node --ros-args -p use_sim_time:=true
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: laser, mode: drop}"
 # 气压计每秒漂 5 Pa
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: barometer, mode: drift, value: 5.0}"
+# 气压像在昆明一样低
+ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: barometer, mode: scale, value: 0.8}"
 # 和电梯的通信断开
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: drop}"
 # 电梯报告的楼层一直高一层
@@ -34,8 +36,9 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: no
 | `bias` | 读数加上 `value`：激光、超声波是距离，IMU 是竖直方向的加速度，气压计是气压，里程计是线速度，`lift` 是报告的楼层 |
 | `drift` | 读数每秒加 `value`，越来越大 |
 | `noise` | 加上标准差为 `value` 的噪声 |
+| `scale` | 读数乘上 `value`。气压计乘 0.8 就像在昆明，气压低，每升高 1 m 降得也少 |
 
-`camera` 同时影响彩色图和深度图，`bias`、`drift`、`noise` 对它没有作用。
+`camera` 同时影响彩色图和深度图，`bias`、`drift`、`noise`、`scale` 对它没有作用，`scale` 对 `lift` 也没有作用。
 
 ### 参数
 

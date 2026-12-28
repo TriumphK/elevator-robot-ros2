@@ -65,6 +65,24 @@ TEST(FloorEstimator, Height)
     EXPECT_GT(estimator.get_probability(1), 0.95);
 }
 
+// 楼层多的时候，光凭高度也要能定下来
+TEST(FloorEstimator, TallBuilding)
+{
+    for (const int count : {2, 5, 12, 40})
+    {
+        std::vector<double> heights;
+        for (int i = 0; i < count; ++i)
+        {
+            heights.push_back(3.0 * i);
+        }
+        FloorEstimator estimator(heights, FloorEstimator::Params());
+        estimator.set_floor(0, 0.999, "start");
+        estimator.move({heights.back() + 0.1}, 0.3);
+        EXPECT_EQ(estimator.get_best(), count - 1);
+        EXPECT_GT(estimator.get_probability(count - 1), 0.95) << count;
+    }
+}
+
 // 高度在两层中间，或者标准差太大，不能下结论
 TEST(FloorEstimator, NotSure)
 {

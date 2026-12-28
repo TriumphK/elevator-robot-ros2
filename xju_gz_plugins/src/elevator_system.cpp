@@ -28,6 +28,7 @@ namespace xju_gz_plugins
        用 ROS 节点隔几十毫秒发一次速度的话，加速度会变成一串尖峰
     ---模型坐标系的原点是轿厢地面中心（最低一层），x 轴朝门外
     ---按键：<topic>/press（楼层序号）、<topic>/open_door、<topic>/close_door
+    ---<topic>/creep，[速度, 时间]：停层前爬行，双速梯就是这样。从下一趟开始，都是 0 就不爬行
     ---状态：<topic>/state，[轿厢高度, 升降速度, 门开度, 楼层序号, 状态, 门口有没有东西]
 */
 class ElevatorSystem: public gz::sim::System,
@@ -51,6 +52,8 @@ public:
         params.max_jerk = sdf->Get<double>("max_jerk", params.max_jerk).first;
         params.door_time = sdf->Get<double>("door_time", params.door_time).first;
         params.door_dwell = sdf->Get<double>("door_dwell", params.door_dwell).first;
+        params.creep_speed = sdf->Get<double>("creep_speed", params.creep_speed).first;
+        params.creep_time = sdf->Get<double>("creep_time", params.creep_time).first;
         door_travel = sdf->Get<double>("door_travel", door_travel).first;
         door_x = sdf->Get<double>("door_x", door_x).first;
         door_width = sdf->Get<double>("door_width", door_width).first;
@@ -83,6 +86,7 @@ public:
         node.Subscribe(topic + "/press", &ElevatorSystem::press_cb, this);
         node.Subscribe(topic + "/open_door", &ElevatorSystem::open_cb, this);
         node.Subscribe(topic + "/close_door", &ElevatorSystem::close_cb, this);
+        node.Subscribe(topic + "/creep", &ElevatorSystem::creep_cb, this);
         state_pub = node.Advertise<gz::msgs::Float_V>(topic + "/state");
     }
 
@@ -196,6 +200,15 @@ private:
     {
         std::lock_guard<std::mutex> lock(mutex);
         core->press_close();
+    }
+
+    void creep_cb(const gz::msgs::Float_V& msg)
+    {
+        if (msg.data_size() == 2)
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            core->set_creep(msg.data(0), msg.data(1));
+        }
     }
 
     std::mutex mutex;

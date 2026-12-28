@@ -83,7 +83,7 @@ TEST(RideEstimator, DoorOpensAfterStop)
         s.on_step = [&](double time)
         {
             s.drift = -8.0 * std::clamp((time - stop - 0.5) / 4.0, 0.0, 1.0);
-            s.estimator.set_door(see_door && time - stop > 2.0, false);
+            s.set_door(see_door && time - stop > 2.0, false);
             known = known == 0.0 && s.estimator.get_ride_count() == 1 ? time - stop : known;
         };
         s.wait(12.0);
@@ -100,8 +100,13 @@ TEST(RideEstimator, DoorLooksOpenDuringRide)
     s.fail_imu();
     s.wait(12.0);
     double start = s.time;
-    s.estimator.set_door(false, true);
-    s.on_step = [&](double time) { s.estimator.set_door(time - start > 4.0 && time - start < 11.0, false); };
+    s.set_door(false, true);
+    s.on_step = [&](double time)
+    {
+        s.set_door(time - start > 4.0 && time - start < 11.0, false);
+        EXPECT_TRUE(time - start < 4.0 || time - start > 11.0 ||
+                    s.estimator.get_state() == RideEstimator::State::RIDING);
+    };
     s.ride(12.0);
     s.wait(10.0);
     expect_ride(s, 1, 12.0, 0.6);
@@ -253,13 +258,13 @@ TEST(RideEstimator, MissTheStart)
                     s.fail_baro();
                 }
                 s.wait(12.0);
-                s.estimator.set_door(false, true);
+                s.set_door(false, true);
                 const double start = s.time + 4.0;
                 double stop = 1e9;
                 s.on_step = [&](double time)
                 {
                     s.stationary = time < start - 3.5 || time > start + still + 0.5;
-                    s.estimator.set_door(time < start - 0.5 || time > stop + 5.0, false);
+                    s.set_door(time < start - 0.5 || time > stop + 5.0, false);
                 };
                 s.wait(4.0);
                 s.ride(distance);
@@ -415,6 +420,280 @@ TEST(RideEstimator, OutsideCabin)
     s.ride(4.5);
     s.wait(10.0);
     EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+}
+
+// 双速梯停层前以 0.1 到 0.2 m/s 爬行一会儿，还没有停稳，不能报停了；真的停了也要很快知道
+TEST(RideEstimator, CreepBeforeStop)
+{
+    for (const bool has_baro : {true, false})
+    {
+        for (const double creep : {0.12, 0.2, 0.3})
+        {
+            for (const double duration : {0.5, 1.0, 2.0})
+            {
+                RideSimulator s;
+                if (!has_baro)
+                {
+                    s.fail_baro();
+                }
+                s.wait(12.0);
+                s.ride(-8.1, 1.0, 0.7, creep, duration, 0.5);
+                SCOPED_TRACE(creep);
+                SCOPED_TRACE(duration);
+                EXPECT_NEAR(s.height, -8.1, 0.12);
+                EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+                EXPECT_EQ(s.estimator.get_state(), RideEstimator::State::RIDING);
+                s.wait(3.5);
+                expect_ride(s, 1, -8.1, 0.4);
+                s.wait(10.0); // 停稳以后不能又以为在动
+                expect_ride(s, 1, -8.1, 0.4);
+            }
+        }
+    }
+}
+
+// 停得很缓：最后一段只有 0.1 m/s2
+TEST(RideEstimator, GentleStop)
+{
+    for (const bool has_baro : {true, false})
+    {
+        for (const double speed : {0.3, 0.4, 0.5})
+        {
+            RideSimulator s;
+            if (!has_baro)
+            {
+                s.fail_baro();
+            }
+            s.wait(12.0);
+            s.ride(7.2, 1.0, 0.7, speed, 0.0, 0.1);
+            SCOPED_TRACE(speed);
+            s.wait(4.0);
+            expect_ride(s, 1, 7.2, 0.4);
+            s.wait(10.0);
+            expect_ride(s, 1, 7.2, 0.4);
+        }
+    }
+}
+
+// 0.3 m/s 的慢速梯，起步也很缓
+TEST(RideEstimator, SlowLift)
+{
+    for (const double distance : {3.6, -8.1})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        s.ride(distance, 0.3, 0.2);
+        s.wait(5.0);
+        SCOPED_TRACE(distance);
+        expect_ride(s, 1, distance, 0.6);
+    }
+}
+
+// 昆明、拉萨的气压低，每米差的帕数也少；冬天、夏天井道里的气温又不一样。不用改参数，高度也要对
+TEST(RideEstimator, AltitudeAndTemperature)
+{
+    const double places[][2] = {
+        {101325.0, 20.0}, {81000.0, 18.0}, {65200.0, 10.0}, {101325.0, -10.0}, {101325.0, 40.0}};
+    for (const auto& place : places)
+    {
+        for (const bool has_imu : {true, false})
+        {
+            RideSimulator s;
+            s.air_pressure = place[0];
+            s.air_temperature = place[1];
+            if (!has_imu)
+            {
+                s.fail_imu();
+            }
+            s.wait(12.0);
+            s.ride(15.3, 1.5);
+            s.wait(5.0);
+            SCOPED_TRACE(place[0]);
+            SCOPED_TRACE(place[1]);
+            // 只有气压计时，气温差 25 度，高度就差 8%，但是标准差要把它算进去
+            expect_ride(s, 1, 15.3, has_imu ? 0.4 : 1.6);
+            EXPECT_LT(std::fabs(s.estimator.get_result().height - 15.3), 2.0 * s.estimator.get_result().height_std);
+        }
+    }
+}
+
+// 有的气压计上电以后头几个读数是默认值，在高原上不能按它算
+TEST(RideEstimator, WrongFirstPressure)
+{
+    RideSimulator s;
+    s.air_pressure = 81000.0;
+    s.bad_pressures = 5;
+    s.wait(12.0);
+    EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+    s.ride(8.1);
+    s.wait(5.0);
+    expect_ride(s, 1, 8.1, 0.4);
+    EXPECT_NEAR(s.estimator.get_result().height_baro, 8.1, 0.6);
+}
+
+// 途中 IMU 断一小会儿：这一趟还算数，断的时候也不能说停了
+TEST(RideEstimator, ImuGapDuringRide)
+{
+    for (const bool has_baro : {true, false})
+    {
+        for (const double duration : {0.25, 0.4, 1.0, 2.0})
+        {
+            if (!has_baro && duration > 0.5)
+            {
+                continue;
+            }
+            for (double when = 2.0; when < 7.0; when += 0.5)
+            {
+                RideSimulator s;
+                if (!has_baro)
+                {
+                    s.fail_baro();
+                }
+                s.wait(12.0);
+                s.lose_imu(when, duration);
+                bool stopped = false;
+                const double start = s.time;
+                s.on_step = [&](double time) {
+                    stopped =
+                        stopped || (time > start + 1.0 && s.estimator.get_state() != RideEstimator::State::RIDING);
+                };
+                s.ride(8.1);
+                s.on_step = nullptr;
+                SCOPED_TRACE(duration);
+                SCOPED_TRACE(when);
+                EXPECT_FALSE(stopped);
+                s.wait(8.0);
+                expect_ride(s, 1, 8.1, 0.7);
+            }
+        }
+    }
+}
+
+// 正好在起步的时候断了，没有看到加速：气压计要补上
+TEST(RideEstimator, ImuGapAtStart)
+{
+    for (const double when : {-0.5, -0.2, 0.0, 0.3})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        s.lose_imu(1.0 + when, 0.6);
+        s.wait(1.0);
+        s.ride(-8.1);
+        s.wait(8.0);
+        SCOPED_TRACE(when);
+        expect_ride(s, 1, -8.1, 0.7);
+    }
+}
+
+// 起步的时候小车还在转身。没有气压计，也要从加速度里认出来
+TEST(RideEstimator, TurningAtStart)
+{
+    for (const bool has_baro : {true, false})
+    {
+        for (const double duration : {0.5, 1.5, 3.0})
+        {
+            RideSimulator s;
+            if (!has_baro)
+            {
+                s.fail_baro();
+            }
+            s.wait(12.0);
+            s.set_door(false, true);
+            const double start = s.time + 2.0;
+            s.on_step = [&](double time) { s.stationary = time < start - 1.0 || time > start + duration; };
+            s.wait(2.0);
+            s.ride(-8.1);
+            s.wait(8.0);
+            SCOPED_TRACE(duration);
+            expect_ride(s, 1, -8.1, 0.5);
+        }
+    }
+}
+
+// 小车刚停下，一阵风让气压计以为电梯在动，紧接着电梯真的开了：由 IMU 接着算，不能跟着气压计一起作废
+TEST(RideEstimator, GustBeforeStart)
+{
+    for (const double distance : {8.1, -8.1})
+    {
+        for (double delay = 2.0; delay < 6.0; delay += 0.25)
+        {
+            RideSimulator s;
+            s.wait(12.0);
+            s.stationary = false;
+            s.wait(1.0);
+            s.stationary = true;
+            const double start = s.time;
+            s.on_step = [&](double time) { s.drift = 16.0 * std::clamp((time - start) / 2.5, 0.0, 1.0); };
+            s.wait(delay);
+            s.ride(distance, 1.0, 0.5);
+            s.wait(8.0);
+            SCOPED_TRACE(delay);
+            EXPECT_EQ(s.estimator.get_ride_count(), 1U);
+            EXPECT_EQ(s.estimator.get_result().note, "");
+            EXPECT_NEAR(s.estimator.get_result().height_imu, distance, 0.5);
+        }
+    }
+}
+
+// 停稳以后气压计马上还能用：电梯刚才走得快，不能算成气压计在漂
+TEST(RideEstimator, TrustBarometerAfterRide)
+{
+    RideSimulator s;
+    s.wait(12.0);
+    for (const double distance : {15.3, -10.8})
+    {
+        s.ride(distance, 2.0, 1.0);
+        s.on_step = [&s](double) { EXPECT_EQ(s.estimator.get_source(), "imu+barometer"); };
+        s.wait(12.0);
+        s.on_step = nullptr;
+    }
+    expect_ride(s, 2, -10.8, 0.4);
+}
+
+// 停了 1.5 s 没有开门，又往回走：两段合在一起算，要么算得对，要么说不知道
+TEST(RideEstimator, TurnBackWithoutOpening)
+{
+    for (const double pause : {0.3, 0.8, 1.5, 3.0})
+    {
+        RideSimulator s;
+        s.wait(12.0);
+        s.set_door(false, true);
+        s.ride(-4.5);
+        s.wait(pause);
+        s.ride(8.1, 1.5);
+        s.wait(8.0);
+        SCOPED_TRACE(pause);
+        EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+        ASSERT_GE(s.estimator.get_ride_count(), 1U);
+        const RideResult& r = s.estimator.get_result();
+        const double expected = s.estimator.get_ride_count() == 1U ? 3.6 : 8.1;
+        EXPECT_TRUE(!r.note.empty() || std::fabs(r.height - expected) < 1.0) << r.height;
+    }
+}
+
+// 没有动，却以为在动，气压又被风吹得忽高忽低：看到门开了就知道停着
+TEST(RideEstimator, OpenDoorMeansStopped)
+{
+    for (const bool has_baro : {true, false})
+    {
+        RideSimulator s;
+        if (!has_baro)
+        {
+            s.fail_baro();
+        }
+        s.wait(12.0);
+        s.set_door(false, true);
+        const double start = s.time;
+        s.on_step = [&](double time)
+        {
+            s.imu_bias = 0.05 + (time > start && time < start + 1.0 ? 0.6 : 0.0);
+            s.drift = 6.0 * std::sin(1.5 * (time - start));
+            s.set_door(time > start + 2.0, time < start + 1.0);
+        };
+        s.wait(6.0);
+        EXPECT_NE(s.estimator.get_state(), RideEstimator::State::RIDING);
+        EXPECT_EQ(s.estimator.get_ride_count(), 0U);
+    }
 }
 
 // 不同的速度、加速度、层数、噪声，各种传感器组合，统计能不能判断出正确的楼层

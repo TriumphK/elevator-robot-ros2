@@ -31,7 +31,7 @@ using SetFault = xju_interfaces::srv::SetFault;
 
 /*
     传感器故障注入：仿真的原始数据在 sim/ 下面，经过这个节点再发给机器人
-    ---平时原样转发。用服务 set_fault 可以让某个传感器断流、卡死、被挡住、读数偏移、漂移、变吵
+    ---平时原样转发。用服务 set_fault 可以让某个传感器断流、卡死、被挡住、读数偏移、漂移、变吵、按比例变
     ---里程计的 TF 也由它发布，里程计断了以后 TF 跟着断，和真车一样
     ---Gazebo 的深度图没有噪声，停着时一直一模一样，这里加一点，和真的深度相机一样
     ---相机这样的大话题，没有人订阅时不转发，Gazebo 也就不渲染
@@ -68,7 +68,7 @@ public:
         const double depth_noise = this->get_parameter("depth_noise").as_double();
         for (auto& scale : depth_scales)
         {
-            scale = static_cast<float>(1.0 + get_error("noise", depth_noise));
+            scale = static_cast<float>(1.0 + get_noise(depth_noise));
         }
         for (const auto& sensor : {"laser", "lidar3d", "camera", "imu", "barometer", "odom", "ultrasonic", "lift"})
         {
@@ -198,17 +198,22 @@ private:
         }
     }
 
-    // 每个值加上偏移或者噪声
-    double get_error(const std::string& mode, double value)
+    // 读数乘上 value，或者加上偏移、噪声
+    double change(double reading, const std::string& mode, double value)
     {
-        return mode == "noise" ? std::normal_distribution<double>(0.0, value)(random) : value;
+        return mode == "scale" ? reading * value : mode == "noise" ? reading + get_noise(value) : reading + value;
+    }
+
+    double get_noise(double std)
+    {
+        return std::normal_distribution<double>(0.0, std)(random);
     }
 
     void disturb(sensor_msgs::msg::LaserScan& msg, const std::string& mode, double value)
     {
         for (auto& range : msg.ranges)
         {
-            range = mode == "block" ? 0.05F : static_cast<float>(range + get_error(mode, value));
+            range = mode == "block" ? 0.05F : static_cast<float>(change(range, mode, value));
         }
     }
 
@@ -224,7 +229,7 @@ private:
         }
         for (sensor_msgs::PointCloud2Iterator<float> x(msg, "x"); x != x.end(); ++x)
         {
-            *x += static_cast<float>(get_error(mode, value));
+            *x = static_cast<float>(change(*x, mode, value));
         }
     }
 
@@ -232,7 +237,7 @@ private:
     {
         if (mode != "block")
         {
-            msg.linear_acceleration.z += get_error(mode, value);
+            msg.linear_acceleration.z = change(msg.linear_acceleration.z, mode, value);
         }
     }
 
@@ -240,7 +245,7 @@ private:
     {
         if (mode != "block")
         {
-            msg.fluid_pressure += get_error(mode, value);
+            msg.fluid_pressure = change(msg.fluid_pressure, mode, value);
         }
     }
 
@@ -248,7 +253,7 @@ private:
     {
         if (mode != "block")
         {
-            msg.twist.twist.linear.x += get_error(mode, value);
+            msg.twist.twist.linear.x = change(msg.twist.twist.linear.x, mode, value);
         }
     }
 
@@ -266,7 +271,7 @@ private:
 
     void disturb(sensor_msgs::msg::Range& msg, const std::string& mode, double value)
     {
-        msg.range = mode == "block" ? msg.min_range : static_cast<float>(msg.range + get_error(mode, value));
+        msg.range = mode == "block" ? msg.min_range : static_cast<float>(change(msg.range, mode, value));
     }
 
     template <typename MsgT>
@@ -323,7 +328,8 @@ private:
 
     void handle_set_fault(const SetFault::Request::SharedPtr request, SetFault::Response::SharedPtr response)
     {
-        static const std::vector<std::string> modes{"none", "drop", "freeze", "block", "bias", "drift", "noise"};
+        static const std::vector<std::string> modes{"none", "drop",  "freeze", "block",
+                                                    "bias", "drift", "noise",  "scale"};
         response->success = false;
         if (std::find(modes.begin(), modes.end(), request->mode) == modes.end())
         {

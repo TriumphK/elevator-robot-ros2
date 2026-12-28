@@ -138,6 +138,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_ride_estimator test/test_ride_estimator.cpp)
 
+  ament_add_gtest(test_sensor_input test/test_sensor_input.cpp)
+
   ament_add_gtest(test_link_monitor test/test_link_monitor.cpp)
 
   ament_add_gtest(test_sensor_monitor test/test_sensor_monitor.cpp)

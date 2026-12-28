@@ -25,7 +25,7 @@ from ros_gz_interfaces.msg import Float32Array
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 from xju_interfaces.action import GoToFloor, PressButton
-from xju_interfaces.msg import ElevatorPrompt, FloorState, SensorHealth
+from xju_interfaces.msg import ElevatorPrompt, FloorState, RideState, SensorHealth
 from xju_interfaces.srv import SetFault
 
 # 每一层的目标位置, 世界坐标 x, y, 朝向(度)
@@ -35,6 +35,8 @@ GOALS = {"F1": (0.0, 0.0, 0.0), "F2": (0.5, 0.0, 180.0), "F3": (-0.5, -3.0, 90.0
 # 目标楼层写 far 表示离现在最远的那一层。场面见 xju_simu 的 elevator_passengers.yaml
 # 故障: (什么时候, 过几秒, 传感器, 方式, 数值)。时候是 start 或者流程里的一个阶段, 见 elevator_coordinator_node 的说明
 LIFT_LOST = ("RIDING", 1, "lift", "drop", 0)
+# creep 不是故障, 是把电梯换成双速梯: 停层前以多快的速度爬行, 爬行多久
+TWO_SPEED = ("start", 0, "creep", 0.2, 1.5)
 CASES = {
     # 正常
     "up": ("正常, 去五楼", "F5", "empty", []),
@@ -86,6 +88,12 @@ CASES = {
     "barometer_lost_riding": ("电梯走到一半气压计坏了", "far", "empty", [("RIDING", 2, "barometer", "drop", 0)]),
     "barometer_drift": ("乘梯时气压计每秒漂 5 Pa", "far", "empty", [("RIDING", 0, "barometer", "drift", 5.0)]),
     "imu_barometer_lost": ("IMU 和气压计从头就没有数据", "far", "empty", [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0)]),
+    # 不一样的电梯, 不一样的地方, 通信也断了, 在哪一层只能自己判断
+    "two_speed": ("双速梯, 停层前以 0.2 m/s 爬行 1.5 s", "far", "empty", [TWO_SPEED, LIFT_LOST]),
+    "two_speed_imu": ("双速梯, 气压计没有数据", "far", "empty", [TWO_SPEED, ("start", 0, "barometer", "drop", 0), LIFT_LOST]),
+    "highland": ("气压像在昆明一样低, IMU 没有数据", "far", "empty", [("start", 0, "barometer", "scale", 0.8), ("start", 0, "imu", "drop", 0), LIFT_LOST]),
+    "imu_gap": ("电梯走的时候 IMU 断了两次, 0.4 s 和 1.5 s", "far", "empty",
+                [("RIDING", 2, "imu", "drop", 0), ("RIDING", 2.4, "imu", "none", 0), ("RIDING", 7, "imu", "drop", 0), ("RIDING", 8.5, "imu", "none", 0), LIFT_LOST]),
     # 几样一起坏
     "imu_barometer_link_lost": ("IMU、气压计坏了, 走到一半通信也断了", "far", "empty",
                                 [("start", 0, "imu", "drop", 0), ("start", 0, "barometer", "drop", 0), LIFT_LOST]),
@@ -109,6 +117,10 @@ CASES = {
 EXPECTED = {"step_out": "STEP_OUT", "full": "LET_GO", "stubborn": "LET_GO", "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED",
             "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
 EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
+
+# 这些项目里升降检测必须每趟都给出可信的高度。其他项目只要不算错就行, 也可以说不知道
+SURE_RIDES = {"up", "down", "middle", "standard", "imu_lost", "imu_lost_riding", "imu_frozen", "barometer_lost", "barometer_lost_riding",
+              "two_speed", "two_speed_imu", "highland", "imu_gap"}
 
 # 除了每趟都要说的去几楼、要出来, 这些项目里还应该说什么
 EXPECTED_PROMPTS = {
@@ -155,6 +167,9 @@ class ElevatorTrial(Node):
         self.prompts = []      # 这一趟说过的话: 时间, 类型, 说的楼层, 当时真实的楼层和高度
         self.moves = []        # 这一趟进出轿厢的时间: 时间, 进去还是出来
         self.inside = False
+        self.rides = []        # 机器人在轿厢里时, 电梯真正的每次升降, 和升降检测说的
+        self.lift_moving = False
+        self.ride_count = None
         self.faults = []
         self.gap = math.inf
         latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -165,6 +180,8 @@ class ElevatorTrial(Node):
         self.create_subscription(ElevatorPrompt, "elevator/prompt", self.prompt_cb, 10)
         self.create_subscription(FloorState, "elevator/floor_state", lambda msg: setattr(self, "floor_state", msg), latched)
         self.create_subscription(SensorHealth, "sensor_health", lambda msg: setattr(self, "health", msg), latched)
+        self.create_subscription(RideState, "elevator/ride_state", self.ride_cb, latched)
+        self.creep_pub = self.create_publisher(Float32Array, "elevator_sim/creep", 10)
         self.scene_pub = self.create_publisher(String, "elevator_sim/scene", 10)
         self.fault_client = self.create_client(SetFault, "set_fault")
         self.buffer = Buffer()
@@ -192,6 +209,22 @@ class ElevatorTrial(Node):
     def elevator_cb(self, msg):
         self.height = msg.data[0]
         self.elevator_floor = int(round(msg.data[3]))
+        moving = int(round(msg.data[4])) == 5  # 在升降
+        if moving and not self.lift_moving and self.inside:
+            self.rides.append({"from": self.height, "stop": None, "told": None})
+        if not moving and self.rides and self.rides[-1]["stop"] is None:
+            self.rides[-1]["stop"] = self.get_time()
+        self.lift_moving = moving
+
+    def ride_cb(self, msg):
+        """升降检测给出了一趟的结果, 记下来和真实的高度比"""
+        new = self.ride_count is not None and msg.ride_count != self.ride_count
+        self.ride_count = msg.ride_count
+        if not new or not self.rides or self.rides[-1]["told"] is not None:
+            return
+        change = self.height - self.rides[-1]["from"]
+        self.rides[-1]["told"] = {"reliable": msg.reliable, "note": msg.note, "error": msg.height - change, "time": self.get_time()}
+        self.log(f"升降检测: {msg.height:.2f} m, 真的升降了 {change:.2f} m {msg.note}")
 
     def people_cb(self, msg):
         """这一趟里离人最近的时候, 车体和人之间还有多远"""
@@ -234,8 +267,16 @@ class ElevatorTrial(Node):
         print(f"  [{self.get_time() - self.start_time:6.1f}] {text}", flush=True)
 
     def set_fault(self, sensor, mode, value=0.0):
+        if sensor == "creep":
+            self.set_creep(mode, value)
+            return
         self.fault_client.call_async(SetFault.Request(sensor=sensor, mode=mode, value=float(value)))
         self.log(f"故障 {sensor}: {mode}")
+
+    def set_creep(self, speed, duration):
+        self.creep_pub.publish(Float32Array(data=[float(speed), float(duration)]))
+        if speed > 0.0:
+            self.log(f"电梯停层前以 {speed} m/s 爬行 {duration} s")
 
     # ---------- 等待, 时间按仿真时钟算 ----------
     def wait(self, condition, timeout):
@@ -290,6 +331,26 @@ class ElevatorTrial(Node):
         problems += [f"没有说 {PROMPT_NAMES[kind]}" for kind in EXPECTED_PROMPTS.get(name, []) if kind not in types]
         return problems
 
+    def check_rides(self, name):
+        """升降检测说的和电梯真正的升降比。返回有问题的地方, 和每趟差多少"""
+        problems = []
+        told = []
+        for ride in self.rides:
+            if ride["told"] is None or not ride["told"]["reliable"]:
+                note = "没有结果" if ride["told"] is None else ride["told"]["note"]
+                told.append(note)
+                if name in SURE_RIDES:
+                    problems.append(f"升降没有算出来 {note}")
+                continue
+            error = ride["told"]["error"]
+            delay = ride["told"]["time"] - ride["stop"] if ride["stop"] is not None else -1.0
+            told.append(f"差 {error:+.2f} m, {delay:.1f} s 知道停了")
+            if abs(error) > 1.0:
+                problems.append(f"升降算错了 {error:+.2f} m")
+            elif name in SURE_RIDES and not -0.1 < delay < 4.0:
+                problems.append("还没停就说停了" if delay < 0.0 else "过了很久才知道停了")
+        return problems, told
+
     # ---------- 一个项目 ----------
     def get_target(self, floor):
         if floor != "far":
@@ -305,6 +366,7 @@ class ElevatorTrial(Node):
         origin = self.names[self.robot_floor]
         print(f"\n===== {name}: {description}, {origin} -> {floor}", flush=True)
         self.set_fault("all", "none")
+        self.set_creep(0.0, 0.0)
         if not self.wait(self.all_sensors_ok, 20.0):
             print("  有传感器一直没有恢复:", self.health.names, list(self.health.states), flush=True)
         # 途经的楼层取中间那一层
@@ -315,6 +377,7 @@ class ElevatorTrial(Node):
         self.gap = math.inf
         self.prompts.clear()
         self.moves.clear()
+        self.rides = []
         self.faults = [{"when": when, "delay": delay, "args": (sensor, mode, value), "done": False,
                         "time": self.get_time() + delay if when == "start" else None} for when, delay, sensor, mode, value in faults]
         # 一开始就坏的, 等监视节点发现了再出发
@@ -355,6 +418,9 @@ class ElevatorTrial(Node):
         problems = self.check_prompts(name, self.start_time, floor)
         notes.append("说的话不对: " + "、".join(problems) if problems else f"说了 {len(self.prompts)} 句")
         ok = ok and not problems
+        problems, told = self.check_rides(name)
+        notes.append("升降 " + "; ".join(problems if problems else told) if told else "没有乘梯")
+        ok = ok and not problems
         message = ", ".join([f"{origin}->{floor} 离目标 {error:.2f} m {angle:.0f} 度", f"定位误差 {self.get_localization_error()[0]:.2f} m"] + notes)
         if not ok:
             message += f", {reply.result.message}, 实际在 {self.names[self.robot_floor]}"
@@ -394,6 +460,7 @@ def main():
         results.append(trial.run(name, args.timeout))
         print(f"  {'通过' if results[-1]['ok'] else '失败'} {results[-1]['message']}", flush=True)
     trial.set_fault("all", "none")
+    trial.set_creep(0.0, 0.0)
     print("\n| 项目 | 说明 | 结果 | 用时 | 备注 |\n| --- | --- | --- | --- | --- |")
     for result in results:
         print(f"| {result['name']} | {CASES[result['name']][0]} | {'通过' if result['ok'] else '**失败**'} | {result['time']:.0f} s | {result['message']} |")
