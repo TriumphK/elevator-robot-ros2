@@ -515,7 +515,8 @@ private:
                 send_goal(turn(floors[floor.index].waiting[out.option], out.backward), move_timeout);
                 break;
             case RideCoordinator::Move::TO_LOOK:
-                send_goal(turn(floors[floor.index].look, out.backward), move_timeout);
+                // 已经背对着电梯的话，倒着挪过去，少转半圈
+                send_goal(turn(floors[floor.index].look, out.backward), move_timeout, out.backward && in.back_to_door);
                 break;
             case RideCoordinator::Move::TO_CABIN:
                 send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
