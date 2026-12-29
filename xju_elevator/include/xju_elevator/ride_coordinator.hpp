@@ -11,7 +11,7 @@ namespace xju_elevator
 /*
     乘电梯的流程，全部由机器人自己完成
     ---操作电梯有三种办法：和电梯通信、用机械臂按按钮、请人代按。哪种能用就用哪种，中途可以换
-    ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，多等一会儿；路不通只提示，不硬挤
+    ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，还在候梯的，多等一会儿；路不通只提示，不硬挤
     ---一直让会一直坐不上，所以连着让过几趟以后按先来后到：里面的人出来了就进。让几趟可以改，也可以一直让
     ---轿厢里没有合适的位置就等下一趟；停在门口挡了别人的路，就先出来让一让
     ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人
@@ -439,6 +439,19 @@ private:
         return -1;
     }
 
+    // 别的候梯点还站着人，多半也在等这部电梯，只是还没有迈步
+    bool is_anyone_waiting(const Input& in) const
+    {
+        for (size_t i = 0; i < in.waiting_taken.size(); ++i)
+        {
+            if (in.waiting_taken[i] && (to_front || static_cast<int>(i) != waiting))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool is_waiting_taken(const Input& in) const
     {
         return !to_front && waiting < static_cast<int>(in.waiting_taken.size()) && in.waiting_taken[waiting];
@@ -565,9 +578,11 @@ private:
         {
             return;
         }
-        if (in.possible_spot != in.spot && (in.spot < 0 || in.spot_in_the_way) && !looked && can_hold(in))
+        // 已经让过一趟的，看到的位置能用就不去看了，这几秒里又会被别人占掉
+        const bool good_enough = let_go_count > 0 && in.spot >= 0 && !in.spot_in_the_way;
+        if (in.possible_spot != in.spot && !good_enough && !looked && can_hold(in))
         {
-            enter(State::LOOK); // 没有看到合适的位置，但是有的地方看不到，去门前面看一眼
+            enter(State::LOOK); // 还有更好的位置，但是看不到，去门前面看一眼
             out.move = Move::TO_LOOK;
         }
         else if (in.spot >= 0)
@@ -1204,10 +1219,10 @@ private:
         }
     }
 
-    // 正往外走，在门口又被人堵住了，请他让一下
+    // 正往外走，在门口又被人堵住了，请他让一下。没有人，或者是门关上了，就不用说
     void ask_in_doorway(const Input& in, Output& out)
     {
-        if (!in.out_of_door && state_time > params.ask_way_time)
+        if (!in.out_of_door && in.people_present && in.door != DoorState::CLOSED && state_time > params.ask_way_time)
         {
             asked_way = true;
             say(out, Prompt::MAKE_WAY);
@@ -1431,8 +1446,9 @@ private:
     bool is_calm(const Input& in, Output& out)
     {
         calm_time = in.people_moving ? 0.0 : calm_time + in.dt;
+        const bool present = in.people_present || (state == State::YIELD_ENTER && is_anyone_waiting(in));
         if (calm_time >=
-            (in.people_present ? params.person_delay : params.yield_time) * (can_hold(in) ? 1.0 : params.hurry_ratio))
+            (present ? params.person_delay : params.yield_time) * (can_hold(in) ? 1.0 : params.hurry_ratio))
         {
             return true;
         }

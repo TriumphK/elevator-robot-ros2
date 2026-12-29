@@ -383,7 +383,7 @@ private:
                PERSON_RADIUS;
     }
 
-    // 绕开机器人时能走的地方：轿厢里、门中间、大厅
+    // 能走的地方：轿厢里、门中间、大厅
     bool is_walkable(const Point& p) const
     {
         const double inside = cabin_size / 2.0 - PERSON_RADIUS;
@@ -394,11 +394,12 @@ private:
         return p.x > cabin_size / 2.0 + 0.5 || std::fabs(p.y) < 0.27;
     }
 
-    // 直着走离机器人太近的话，往旁边偏一点，偏多少都不行就返回 false。next 是下一步的位置
+    // 直着走离机器人太近，或者会从门框里穿过去的话，往旁边偏一点，偏多少都不行就返回 false。next 是下一步的位置
     bool avoid_robot(Passenger& passenger, double heading, double length, Point& next)
     {
         const double gap = get_gap(passenger.position);
-        const auto is_ok = [&](const Point& p) { return get_gap(p) >= keep_distance || get_gap(p) > gap + 1e-4; };
+        const auto is_ok = [&](const Point& p)
+        { return is_walkable(p) && (get_gap(p) >= keep_distance || get_gap(p) > gap + 1e-4); };
         if (is_ok(next))
         {
             return true;
@@ -410,7 +411,7 @@ private:
                 const double angle = heading + side * turn;
                 const Point p{passenger.position.x + length * std::cos(angle),
                               passenger.position.y + length * std::sin(angle)};
-                if (is_ok(p) && is_walkable(p))
+                if (is_ok(p))
                 {
                     passenger.side = side;
                     next = p;

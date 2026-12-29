@@ -589,6 +589,24 @@ TEST_F(CoordinatorTest, TakeTurn)
     run_until(State::WAIT_FLOOR);
 }
 
+// 门边还站着等电梯的人，只是没有迈步，先让他们进
+TEST_F(CoordinatorTest, OthersWaiting)
+{
+    in.waiting_taken = {true, true, false, false}; // 前面两个候梯点都有人，自己排在后面
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::YIELD_ENTER);
+    run(3.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.people_present = in.people_moving = true; // 他们往里走
+    in.waiting_taken = {false, false, false, false};
+    run(5.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.people_moving = false;
+    run_until(State::ENTERING);
+}
+
 // 可以设成一直让
 TEST_F(CoordinatorTest, AlwaysYield)
 {
@@ -602,11 +620,10 @@ TEST_F(CoordinatorTest, AlwaysYield)
     EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
 }
 
-// 看到的位置在门的正前方，更好的位置从候梯点看不到，到门前面看一眼再决定
+// 更好的位置从候梯点看不到，到门前面看一眼再决定
 TEST_F(CoordinatorTest, LookBeforeEntering)
 {
-    in.spot = 4;
-    in.spot_in_the_way = true;
+    in.spot = 2;
     in.possible_spot = 0;
     coordinator.start(2, false);
     run_until(State::WAIT_CALL);
@@ -614,23 +631,35 @@ TEST_F(CoordinatorTest, LookBeforeEntering)
     run_until(State::LOOK);
     run_until(State::YIELD_ENTER);
     in.spot = in.possible_spot = 1; // 那里有人
-    in.spot_in_the_way = false;
     run_until(State::ENTERING);
     EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_LOOK, Move::TO_CABIN}));
     EXPECT_EQ(options.back(), 1);
 }
 
-// 看到的位置已经够好了，就不去看，看一眼要好几秒
+// 让过一趟以后，看到的位置能用就直接进。去看一眼要好几秒，又会被别人占掉
 TEST_F(CoordinatorTest, GoodEnough)
 {
+    pass_full_elevators(1);
+    moves.clear();
+    in.people_present = false;
     in.spot = 2;
     in.possible_spot = 0;
-    coordinator.start(2, false);
-    run_until(State::WAIT_CALL);
     in.door = DoorState::OPEN;
     run_until(State::ENTERING);
-    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN}));
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_CABIN}));
     EXPECT_EQ(options.back(), 2);
+}
+
+// 看到的只有门正前方那个，停在那里会挡路，让过一趟也还是先去看一眼
+TEST_F(CoordinatorTest, SpotInTheWay)
+{
+    pass_full_elevators(1);
+    in.people_present = false;
+    in.spot = 4;
+    in.spot_in_the_way = true;
+    in.possible_spot = 0;
+    in.door = DoorState::OPEN;
+    run_until(State::LOOK);
 }
 
 // 到门前面还是看不清位置空不空，但是路是通的：看 3 s 就进去，边走边看，不能当成满了
@@ -907,10 +936,11 @@ TEST_F(CoordinatorTest, AskInDoorway)
     enter_cabin();
     ride_to(2);
     run_until(State::EXITING);
-    move_time = -10.0; // 走得比平时慢
-    run(4.0);
-    EXPECT_FALSE(said(Prompt::MAKE_WAY));
-    run(3.0);
+    move_time = -20.0; // 走得比平时慢
+    run(7.0);
+    EXPECT_FALSE(said(Prompt::MAKE_WAY)); // 没有人，说了也没有用
+    in.people_present = true;
+    run(1.0);
     EXPECT_TRUE(said(Prompt::MAKE_WAY));
     run_until(State::DONE);
     EXPECT_TRUE(said(Prompt::THANKS));
