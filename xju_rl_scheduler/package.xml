@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>xju_rl_scheduler</name>
+  <version>1.0.0</version>
+  <description>用强化学习给机器人派活、安排充电：训练好的网络、训练程序、和别的派法比较。和 xju_scheduler 的规则法二选一</description>
+  <maintainer email="1327935436@qq.com">zk</maintainer>
+  <license>GPL-3.0-only</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>xju_scheduler</depend>
+
+  <exec_depend>ros2launch</exec_depend>
+  <exec_depend>xju_elevator</exec_depend>
+  <exec_depend>xju_simu</exec_depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

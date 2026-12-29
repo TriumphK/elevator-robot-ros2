@@ -19,6 +19,8 @@
   <exec_depend>xju_interfaces</exec_depend>
   <exec_depend>xju_perception</exec_depend>
   <exec_depend>xju_pnc</exec_depend>
+  <exec_depend>xju_rl_scheduler</exec_depend>
+  <exec_depend>xju_scheduler</exec_depend>
   <exec_depend>xju_simu</exec_depend>
   <exec_depend>xju_slam</exec_depend>
 
