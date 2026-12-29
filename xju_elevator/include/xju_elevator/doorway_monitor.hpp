@@ -128,7 +128,7 @@ public:
         std::fill(spot_states.begin(), spot_states.end(), SpotState::UNSEEN);
     }
 
-    // 定位刚刚修正过，看到的东西都挪了一点，不是有人在动
+    // 定位刚刚修正过，或者自己在走，看到的东西都会挪一点，不是有人在动
     void rebase()
     {
         everyone.rebase();

@@ -63,7 +63,8 @@ class ElevatorCoordinator: public rclcpp::Node
         GO_GOAL // 去目标位置
     };
 
-    // 一个往后看的传感器最近看到的，laser 是那时候它在电梯坐标系里的位姿
+    // 一个往后看的传感器最近看到的，laser 是那时候它在里程计坐标系里的位姿。用的时候再按现在的定位换算，
+    // 不然定位一修正，几个传感器看到的就对不上了
     struct Sight
     {
         sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
@@ -277,15 +278,27 @@ private:
         const Pose2D& elevator = floors[floor.index].elevator;
         robot = relative_to(elevator, base);
         const double time = this->now().seconds();
+        Pose2D odom;
+        const bool has_odom = get_pose(global_frame, odom_frame, odom);
+        const bool corrected = has_odom && is_changed(last_odom, odom, 0.01, 0.005);
+        if (corrected)
+        {
+            last_odom = odom;
+            correction_time = time;
+        }
+        // 自己动没动只看里程计，定位修正也会让位姿变
+        const Pose2D here = relative_to(odom, base);
+        const bool moving = has_odom && is_changed(last_here, here, 0.01, 0.01);
+        last_here = here;
         std::vector<DoorwayMonitor::View> views{{msg.get(), relative_to(elevator, laser)}};
-        if (is_facing_away())
+        if (has_odom && is_facing_away())
         {
             for (const Sight* sight : {&back, &around})
             {
                 // 二维激光坏了时，scan 就是三维激光切出来的那一圈，不用再看一遍
                 if (time - sight->time < 0.5 && sight->scan->header.frame_id != msg->header.frame_id)
                 {
-                    views.push_back({sight->scan.get(), sight->laser});
+                    views.push_back({sight->scan.get(), relative_to(elevator, compose(odom, sight->laser))});
                 }
             }
         }
@@ -295,7 +308,7 @@ private:
             doorway.reset(); // 离得远或者角度太偏，看不准门
             return;
         }
-        if (time - correction_time < 0.5)
+        if (moving || time - correction_time < 0.5)
         {
             doorway.rebase();
         }
@@ -303,18 +316,23 @@ private:
         scan_time = time;
     }
 
-    // 记下往后看的传感器看到的，和那时候它在哪里
+    static bool is_changed(const Pose2D& last, const Pose2D& now, double distance, double angle)
+    {
+        const Pose2D step = relative_to(last, now);
+        return std::hypot(step.x, step.y) > distance || std::fabs(step.yaw) > angle;
+    }
+
+    // 记下往后看的传感器看到的，和那时候它在哪里。全是 nan 就是什么都没有看到
     void look(const sensor_msgs::msg::LaserScan::ConstSharedPtr& scan, Sight& sight)
     {
         Pose2D laser;
         const bool blank = std::all_of(scan->ranges.begin(), scan->ranges.end(), [](float r) { return std::isnan(r); });
-        if (!enter_backward || blank || floor.name.empty() || floor.status == FloorState::SWITCHING ||
-            !get_pose(global_frame, scan->header.frame_id, laser))
+        if (!enter_backward || blank || !get_pose(odom_frame, scan->header.frame_id, laser))
         {
             return;
         }
         sight.scan = scan;
-        sight.laser = relative_to(floors[floor.index].elevator, laser);
+        sight.laser = laser;
         sight.time = this->now().seconds();
     }
 
@@ -519,8 +537,7 @@ private:
                 send_goal(turn(floors[floor.index].look, out.backward), move_timeout, out.backward && in.back_to_door);
                 break;
             case RideCoordinator::Move::TO_CABIN:
-                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
-                          out.backward);
+                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option)), move_timeout, out.backward);
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
                 send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
@@ -646,12 +663,12 @@ private:
         return {pose.x, pose.y, normalize_angle(pose.yaw + (backward ? M_PI : 0.0))};
     }
 
-    // 第几个停车位，-1 是就在原地，车头转到朝着门。倒着进的话，从门的中间倒过去，停下时正好朝着门，不用再转
-    Pose2D get_park_pose(int index, bool backward = false) const
+    // 第几个停车位，-1 是就在原地，车头转到朝着门
+    Pose2D get_park_pose(int index) const
     {
         if (index >= 0 && index < static_cast<int>(spots.size()))
         {
-            return backward ? face_door(spots[index]) : spots[index];
+            return spots[index];
         }
         // 离壁太近转不开，往里收一点
         const double x = size.cabin_length / 2.0 - size.spot_radius;
@@ -1084,6 +1101,8 @@ private:
     bool back_lost = false;        // 开了好一会儿，还是看不到身后
     double track_time = -1e9;      // 上次看轿厢里的人想不想出去的时间
     double correction_time = -1e9; // 上次修正定位的时间
+    Pose2D last_odom;              // 那时候里程计坐标系在地图里的位姿
+    Pose2D last_here;              // 上一帧激光时，机器人在里程计坐标系里的位姿
     double last_time = 0.0;
     std::string last_stage;
     std::string last_door; // 发布出去的
