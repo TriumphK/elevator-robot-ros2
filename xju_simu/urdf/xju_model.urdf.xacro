@@ -74,6 +74,16 @@
   <xacro:fixed_frame link="camera_front_link" joint="camera_front_joint" parent="camera_front_base"
                      xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
 
+  <!-- 后置深度相机，倒着进轿厢时看身后，朝下 15°。camera_back_scan 在它的位置上，水平朝后，深度图切成一层以后用这个坐标系 -->
+  <xacro:if value="$(arg back_camera)">
+    <xacro:fixed_box link="camera_back_base" joint="camera_back_base_joint" parent="base_link"
+                     xyz="-0.105 0 0.495" rpy="0 ${pi/12} ${pi}" size="0.01 0.09 0.025" color="black"/>
+    <xacro:fixed_frame link="camera_back_link" joint="camera_back_joint" parent="camera_back_base"
+                       xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <xacro:fixed_frame link="camera_back_scan" joint="camera_back_scan_joint" parent="base_link"
+                       xyz="-0.105 0 0" rpy="0 0 ${pi}"/>
+  </xacro:if>
+
   <!-- 超声 -->
   <xacro:fixed_box link="ultra_left_front_link" joint="ultra_left_front_joint" parent="base_link"
                    xyz="0.3 0.195 0.1" rpy="0 0 ${pi/4}" size="0.01 0.01 0.01" color="red"/>

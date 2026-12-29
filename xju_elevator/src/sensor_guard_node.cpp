@@ -16,6 +16,7 @@
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "sensor_msgs/msg/point_cloud2.hpp"
 #include "sensor_msgs/msg/range.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "tf2/utils.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "tf2_ros/buffer.h"
@@ -37,6 +38,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---用备用传感器时降低速度，并且用超声波防止撞到低处的东西
     ---速度指令经过这里再给底盘：一个测距传感器都没有，或者里程计坏了，立刻停车
     ---身边有人走动时放慢，快碰上了就停下。突然走过来的人，导航来不及绕
+    ---倒着进轿厢时（look_back）打开后相机，切成一层发到 scan_back。倒车时身后有人走动也一样放慢；看不到身后就只许慢慢挪
 */
 class SensorGuard: public rclcpp::Node
 {
@@ -64,18 +66,21 @@ public:
         brake_params.horizon = this->declare_parameter("brake_time", brake_params.horizon);
         brake_params.person_distance = this->declare_parameter("person_distance", brake_params.person_distance);
         brake_params.person_speed = this->declare_parameter("person_speed", brake_params.person_speed);
-        brake = CollisionBrake(brake_params);
+        brake = back_brake = around_brake = CollisionBrake(brake_params);
         slice.min_height = this->declare_parameter("min_height", 0.1);
         slice.max_height = this->declare_parameter("max_height", 1.2);
         slice.base_height = this->declare_parameter("base_height", 0.07);
         depth_slice = slice;
         depth_slice.range_max = this->declare_parameter("depth_range", 4.5);
+        back_scan_frame = this->declare_parameter("back_scan_frame", "camera_back_scan");
+        blind_speed = this->declare_parameter("blind_speed", 0.05);
 
         // 超时按正常周期的几倍取
         add_monitor("laser", 0.5, 1.0);
         add_monitor("lidar3d", 0.6, 1.0);
         add_monitor("depth", 1.5, 3.0);
         add_monitor("camera", 2.0, 2.0);
+        add_monitor("back_camera", 1.5, 3.0);
         add_monitor("imu", 0.3, 0.5);
         add_monitor("barometer", 1.0, 3.0);
         add_monitor("odom", 0.4, 0.5);
@@ -86,6 +91,7 @@ public:
         scan_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan", 5);
         points_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("obstacle_points", 5);
         around_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan_around", 5);
+        back_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan_back", 5);
         vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 5);
         limit_pub_ = this->create_publisher<nav2_msgs::msg::SpeedLimit>("speed_limit", 1);
         health_pub_ = this->create_publisher<SensorHealth>("sensor_health", rclcpp::QoS(1).transient_local());
@@ -106,6 +112,9 @@ public:
             "odom", qos, std::bind(&SensorGuard::odom_cb, this, std::placeholders::_1));
         vel_sub_ = this->create_subscription<geometry_msgs::msg::Twist>(
             "cmd_vel_smoothed", 5, std::bind(&SensorGuard::vel_cb, this, std::placeholders::_1));
+        look_back_sub_ = this->create_subscription<std_msgs::msg::Bool>(
+            "look_back", rclcpp::QoS(1).transient_local(),
+            [this](const std_msgs::msg::Bool::ConstSharedPtr msg) { switch_back_camera(msg->data); });
         timer_ = rclcpp::create_timer(this, this->get_clock(), 100ms, std::bind(&SensorGuard::on_timer, this));
     }
 
@@ -156,13 +165,19 @@ private:
     void publish_scan(const sensor_msgs::msg::LaserScan& scan)
     {
         scan_pub_->publish(scan);
+        set_brake(brake, scan);
+    }
+
+    bool set_brake(CollisionBrake& target, const sensor_msgs::msg::LaserScan& scan)
+    {
         tf2::Transform to_base;
         if (!get_transform(base_frame, scan.header.frame_id, to_base))
         {
-            return;
+            return false;
         }
         const Pose2D laser{to_base.getOrigin().x(), to_base.getOrigin().y(), tf2::getYaw(to_base.getRotation())};
-        brake.set_scan(scan, laser, robot, get_time());
+        target.set_scan(scan, laser, robot, get_time());
+        return true;
     }
 
     void lidar3d_cb(const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg)
@@ -189,6 +204,10 @@ private:
         if (around)
         {
             around_pub_->publish(scan);
+            if (look_back && set_brake(around_brake, scan))
+            {
+                around_time = get_time();
+            }
         }
         if (source == LIDAR3D)
         {
@@ -198,22 +217,65 @@ private:
 
     void depth_cb(const sensor_msgs::msg::Image::ConstSharedPtr msg)
     {
-        tf2::Transform to_base;
-        tf2::Transform to_scan;
-        if (!camera_info || !get_transform(base_frame, camera_info->header.frame_id, to_base) ||
-            !get_transform(depth_scan_frame, base_frame, to_scan))
-        {
-            return;
-        }
-        auto scan = slice_depth(*msg, *camera_info, to_base, to_scan, depth_slice);
-        scan.header.frame_id = depth_scan_frame;
-        const auto valid =
-            std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return !std::isnan(r); });
-        const bool fresh = receive("depth", msg->header, get_digest(msg->data.data(), msg->data.size(), 61),
-                                   valid < 5 ? "too few points" : "");
-        if (source == DEPTH && fresh)
+        sensor_msgs::msg::LaserScan scan;
+        if (get_depth_scan("depth", *msg, camera_info, depth_scan_frame, scan) && source == DEPTH)
         {
             publish_scan(scan);
+        }
+    }
+
+    void back_cb(const sensor_msgs::msg::Image::ConstSharedPtr msg)
+    {
+        sensor_msgs::msg::LaserScan scan;
+        if (get_depth_scan("back_camera", *msg, back_info, back_scan_frame, scan) && monitors["back_camera"].is_ok())
+        {
+            back_pub_->publish(scan);
+            if (set_brake(back_brake, scan))
+            {
+                back_time = get_time();
+            }
+        }
+    }
+
+    // 深度图切成一层，frame 是输出的坐标系，要水平。用不了返回 false
+    bool get_depth_scan(const std::string& name, const sensor_msgs::msg::Image& image,
+                        const sensor_msgs::msg::CameraInfo::ConstSharedPtr& info, const std::string& frame,
+                        sensor_msgs::msg::LaserScan& scan)
+    {
+        tf2::Transform to_base;
+        tf2::Transform to_scan;
+        if (!info || !get_transform(base_frame, info->header.frame_id, to_base) ||
+            !get_transform(frame, base_frame, to_scan))
+        {
+            return false;
+        }
+        scan = slice_depth(image, *info, to_base, to_scan, depth_slice);
+        scan.header.frame_id = frame;
+        const auto valid =
+            std::count_if(scan.ranges.begin(), scan.ranges.end(), [](float r) { return !std::isnan(r); });
+        return receive(name, image.header, get_digest(image.data.data(), image.data.size(), 61),
+                       valid < 5 ? "too few points" : "");
+    }
+
+    // 只在要倒着走的时候打开后相机
+    void switch_back_camera(bool on)
+    {
+        look_back = on;
+        if (on && !back_sub_)
+        {
+            monitors["back_camera"].reset();
+            back_used = true;
+            back_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
+                "camera_back/camera_info", rclcpp::SensorDataQoS(),
+                [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { back_info = msg; });
+            back_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
+                "camera_back/depth/image", rclcpp::BestAvailableQoS().keep_last(2),
+                std::bind(&SensorGuard::back_cb, this, std::placeholders::_1));
+        }
+        else if (!on && back_sub_)
+        {
+            back_sub_.reset();
+            back_info_sub_.reset();
         }
     }
 
@@ -319,7 +381,7 @@ private:
             const SensorState old_state = monitor.get_state();
             const std::string old_detail = monitor.get_detail();
             const SensorState state = monitor.update(time);
-            if (state == old_state || (name == "depth" && !depth_sub_))
+            if (state == old_state || !is_used(name))
             {
                 continue;
             }
@@ -344,6 +406,15 @@ private:
             empty.header.stamp = this->now();
             empty.header.frame_id = base_frame;
             points_pub_->publish(empty);
+        }
+        if (back_used && time - back_time > 0.5 && time - blank_time > 0.5)
+        {
+            // 后相机关了、坏了也一样，发一帧什么都不知道的
+            blank_time = time;
+            sensor_msgs::msg::LaserScan blank = ScanSlice(depth_slice).scan;
+            blank.header.stamp = this->now();
+            blank.header.frame_id = back_scan_frame;
+            back_pub_->publish(blank);
         }
         update_backup(laser_ok, lidar3d_ok);
         const Source old_source = source;
@@ -424,13 +495,18 @@ private:
         }
         // 身边有人在走动，线速度和角速度一起减
         const double time = get_time();
-        const double scale = brake.update(vel.linear.x, vel.angular.z, std::clamp(time - vel_time, 0.0, 0.2));
+        const double dt = std::clamp(time - vel_time, 0.0, 0.2);
+        double scale = brake.update(vel.linear.x, vel.angular.z, dt);
+        if (look_back)
+        {
+            scale = std::min(scale, get_back_scale(vel, time, dt));
+        }
         vel_time = time;
         vel.linear.x *= scale;
         vel.angular.z *= scale;
         if (scale < 0.3)
         {
-            RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Someone is in front, slow down.");
+            RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Someone is close, slow down.");
         }
         for (size_t i = 0; i < ultrasonic_subs_.size(); ++i)
         {
@@ -444,6 +520,26 @@ private:
         send_velocity(vel);
     }
 
+    // 倒着走应该降到几成：身后有人走动就慢，看不到身后就几乎停下
+    double get_back_scale(const geometry_msgs::msg::Twist& vel, double time, double dt)
+    {
+        const double v = vel.linear.x;
+        const double back_scale = back_brake.update(v, vel.angular.z, dt);
+        const double around_scale = around_brake.update(v, vel.angular.z, dt);
+        if (v >= 0.0)
+        {
+            return 1.0;
+        }
+        const bool back_seen = time - back_time < 0.6;
+        const bool around_seen = time - around_time < 0.6;
+        if (!back_seen && !around_seen)
+        {
+            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 3000, "Cannot see behind, slow down.");
+            return blind_speed / std::max(-v, blind_speed);
+        }
+        return std::min(back_seen ? back_scale : 1.0, around_seen ? around_scale : 1.0);
+    }
+
     void send_velocity(const geometry_msgs::msg::Twist& vel)
     {
         sent_vel = vel;
@@ -451,6 +547,12 @@ private:
     }
 
     // ---------- 发布 ----------
+    // 深度图和后相机平时没有订阅，不知道好坏
+    bool is_used(const std::string& name) const
+    {
+        return name == "depth" ? depth_sub_ != nullptr : name != "back_camera" || back_sub_ != nullptr;
+    }
+
     std::string get_source_name() const
     {
         static const char* names[] = {"laser", "lidar3d", "depth", "none"};
@@ -463,8 +565,7 @@ private:
         health.header.stamp = this->now();
         for (const auto& [name, monitor] : monitors)
         {
-            // 深度图平时没有订阅，不知道好坏
-            if (name == "depth" && !depth_sub_)
+            if (!is_used(name))
             {
                 continue;
             }
@@ -493,6 +594,8 @@ private:
     // 参数
     std::string base_frame;
     std::string depth_scan_frame;
+    std::string back_scan_frame;
+    double blind_speed; // 看不到身后时最多倒多快 m/s
     double lidar3d_speed;
     double depth_speed;
     double pause_delay;
@@ -505,6 +608,11 @@ private:
     std::map<std::string, SensorMonitor> monitors;
     Source source = NO_SOURCE;
     double empty_time = 0.0; // 上次发空点云的时间
+    bool look_back = false;  // 要倒着走，看着身后
+    bool back_used = false;  // 后相机打开过
+    double back_time = -1e9; // 上次用后相机看到身后的时间
+    double around_time = -1e9;
+    double blank_time = 0.0;
     bool stopped = true;
     double speed_limit = 0.0;
     double sent_limit = -1.0;
@@ -523,17 +631,21 @@ private:
     uint64_t odom_count = 0;
     geometry_msgs::msg::Twist sent_vel;
     CollisionBrake brake;
+    CollisionBrake back_brake;   // 后相机看到的
+    CollisionBrake around_brake; // 三维激光那一圈
     double vel_time = 0.0;
     Pose2D robot; // 里程计坐标系
     std::vector<double> ultrasonic_ranges;
     std::vector<double> ultrasonic_times;
     sensor_msgs::msg::CameraInfo::ConstSharedPtr camera_info;
+    sensor_msgs::msg::CameraInfo::ConstSharedPtr back_info;
 
     std::unique_ptr<tf2_ros::Buffer> tf_buffer_;
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_pub_;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr around_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr back_pub_;
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr vel_pub_;
     rclcpp::Publisher<nav2_msgs::msg::SpeedLimit>::SharedPtr limit_pub_;
     rclcpp::Publisher<SensorHealth>::SharedPtr health_pub_;
@@ -542,6 +654,9 @@ private:
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr image_sub_;
     rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_sub_;
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr info_sub_;
+    rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr look_back_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr back_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr back_info_sub_;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr imu_sub_;
     rclcpp::Subscription<sensor_msgs::msg::FluidPressure>::SharedPtr baro_sub_;
     rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr odom_sub_;

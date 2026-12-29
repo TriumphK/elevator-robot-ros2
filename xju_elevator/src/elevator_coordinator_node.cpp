@@ -10,6 +10,7 @@
 #include "geometry_msgs/msg/pose_with_covariance_stamped.hpp"
 #include "nav2_msgs/action/navigate_to_pose.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "std_msgs/msg/bool.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2/utils.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
@@ -50,6 +51,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---叫电梯、选楼层、按住门都由机器人自己做：和电梯通信，或者用机械臂按按钮
     ---用激光看门开没开、有没有人、哪里有位置、路通不通，走路交给 Nav2
     ---停靠时用三维激光看身后有没有人想出去，被自己挡住了就让
+    ---enter_backward 打开时，等电梯就转过身背对着门，用后相机和三维激光看门、看人，倒着进轿厢
     ---进出电梯、中途停靠、快到的时候都说一声，发到 elevator/prompt，由 voice_node 念出来
 */
 class ElevatorCoordinator: public rclcpp::Node
@@ -59,6 +61,14 @@ class ElevatorCoordinator: public rclcpp::Node
         IDLE,
         RIDE,   // 乘电梯
         GO_GOAL // 去目标位置
+    };
+
+    // 一个往后看的传感器最近看到的，laser 是那时候它在电梯坐标系里的位姿
+    struct Sight
+    {
+        sensor_msgs::msg::LaserScan::ConstSharedPtr scan;
+        Pose2D laser;
+        double time = -1e9;
     };
 
 public:
@@ -104,6 +114,10 @@ public:
         params.help_timeout = this->declare_parameter("help_timeout", params.help_timeout);
         params.max_yields = this->declare_parameter("max_yields", params.max_yields);
         params.max_retries = this->declare_parameter("max_retries", params.max_retries);
+        enter_backward = this->declare_parameter("enter_backward", params.enter_backward);
+        params.enter_backward = enter_backward;
+        forward_controller = this->declare_parameter("forward_controller", "FollowPath");
+        backward_controller = this->declare_parameter("backward_controller", "BackIn");
         help_timeout = params.help_timeout;
         coordinator = RideCoordinator(params);
         doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots);
@@ -124,7 +138,16 @@ public:
             {
                 around_time = this->now().seconds();
                 track_people(*msg);
+                look(msg, around);
             });
+        if (enter_backward)
+        {
+            back_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
+                "scan_back", rclcpp::SensorDataQoS(),
+                [this](const sensor_msgs::msg::LaserScan::ConstSharedPtr msg) { look(msg, back); });
+            look_back_pub_ = this->create_publisher<std_msgs::msg::Bool>("look_back", latched);
+            controller_pub_ = this->create_publisher<std_msgs::msg::String>("controller_selector", latched);
+        }
         floor_sub_ = this->create_subscription<FloorState>(
             "elevator/floor_state", latched, [this](const FloorState::ConstSharedPtr msg) { floor = *msg; });
         ride_sub_ = this->create_subscription<RideState>("elevator/ride_state", latched,
@@ -253,19 +276,93 @@ private:
         }
         const Pose2D& elevator = floors[floor.index].elevator;
         robot = relative_to(elevator, base);
-        check_places(*msg, relative_to(elevator, laser));
+        const double time = this->now().seconds();
+        std::vector<DoorwayMonitor::View> views{{msg.get(), relative_to(elevator, laser)}};
+        if (is_facing_away())
+        {
+            for (const Sight* sight : {&back, &around})
+            {
+                // 二维激光坏了时，scan 就是三维激光切出来的那一圈，不用再看一遍
+                if (time - sight->time < 0.5 && sight->scan->header.frame_id != msg->header.frame_id)
+                {
+                    views.push_back({sight->scan.get(), sight->laser});
+                }
+            }
+        }
+        check_places(views);
         if (std::fabs(robot.x) > 4.0 || std::fabs(robot.y) > 3.0)
         {
             doorway.reset(); // 离得远或者角度太偏，看不准门
             return;
         }
-        const double time = this->now().seconds();
         if (time - correction_time < 0.5)
         {
             doorway.rebase();
         }
-        doorway.update(*msg, relative_to(elevator, laser), robot, time);
+        doorway.update(views, robot, time);
         scan_time = time;
+    }
+
+    // 记下往后看的传感器看到的，和那时候它在哪里
+    void look(const sensor_msgs::msg::LaserScan::ConstSharedPtr& scan, Sight& sight)
+    {
+        Pose2D laser;
+        const bool blank = std::all_of(scan->ranges.begin(), scan->ranges.end(), [](float r) { return std::isnan(r); });
+        if (!enter_backward || blank || floor.name.empty() || floor.status == FloorState::SWITCHING ||
+            !get_pose(global_frame, scan->header.frame_id, laser))
+        {
+            return;
+        }
+        sight.scan = scan;
+        sight.laser = relative_to(floors[floor.index].elevator, laser);
+        sight.time = this->now().seconds();
+    }
+
+    // 在厅外或者门中间，背对着电梯。正往外走的时候要看的是前面，不算
+    bool is_facing_away() const
+    {
+        const auto state = coordinator.get_state();
+        const bool leaving = state == RideCoordinator::State::EXITING || state == RideCoordinator::State::STEP_OUT;
+        return enter_backward && !floor.in_cabin && std::fabs(robot.yaw) < M_PI / 2.0 &&
+               !(leaving && !is_out_of_door());
+    }
+
+    bool is_out_of_door() const
+    {
+        return robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
+    }
+
+    // 看得清门和人。背对着电梯的话，要有往后看的传感器
+    bool is_seeing(double time) const
+    {
+        return time - scan_time < 1.0 && (!is_facing_away() || time - std::max(back.time, around.time) < 1.0);
+    }
+
+    // 看不看得到身后。后相机刚打开时要等一会儿；在轿厢里它是关着的，先当作看得到，出去以后再看
+    bool can_see_back(double time)
+    {
+        if (time - std::max(back.time, around.time) < 1.0)
+        {
+            back_lost = false;
+        }
+        else if (looking_back && time - look_back_time > 5.0)
+        {
+            back_lost = true;
+        }
+        return enter_backward && !back_lost;
+    }
+
+    // 只有在厅外乘电梯时才用后相机
+    void switch_back_camera(bool on, double time)
+    {
+        if (enter_backward && on != looking_back)
+        {
+            looking_back = on;
+            look_back_time = time;
+            std_msgs::msg::Bool msg;
+            msg.data = on;
+            look_back_pub_->publish(msg);
+        }
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。换地图的时候机器人停着，按刚才的位置接着看
@@ -285,11 +382,11 @@ private:
     }
 
     // 要去的地方有没有站着人
-    void check_places(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser)
+    void check_places(const std::vector<DoorwayMonitor::View>& views)
     {
         const Floor& here = floors[floor.index];
         const auto is_taken = [&](const Pose2D& place, double radius)
-        { return doorway.is_place_taken(scan, laser, robot, place, radius); };
+        { return doorway.is_place_taken(views, robot, place, radius); };
         waiting_taken.resize(here.waiting.size());
         for (size_t i = 0; i < here.waiting.size(); ++i)
         {
@@ -307,6 +404,7 @@ private:
         const double dt = std::clamp(time - last_time, 0.0, 0.5);
         last_time = time;
         publish_door(time);
+        switch_back_camera(stage == Stage::RIDE && !floor.in_cabin, time);
         if (stage == Stage::IDLE)
         {
             publish_stage("IDLE");
@@ -351,7 +449,7 @@ private:
     void update_ride(double time, double dt)
     {
         // 靠近门时才看得清门，看不到就用电梯报告的
-        const bool seeing = time - scan_time < 1.0;
+        const bool seeing = is_seeing(time);
         const bool car_here = car.connected && car.floor == floor.index && !car.moving;
         RideCoordinator::Input in;
         in.dt = dt;
@@ -367,14 +465,17 @@ private:
         in.car_away = car.connected && !car_here;
         in.car_ready = car_here && car.door == ElevatorCar::DOOR_OPEN;
         in.in_cabin = floor.in_cabin;
-        in.out_of_door = robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
+        in.out_of_door = is_out_of_door();
         in.facing_door =
             std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;
         in.near_door = is_near_door(robot);
         in.in_the_way = is_in_the_way(robot);
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
                       std::fabs(robot.y) < size.door_width / 2.0 + size.robot_width / 2.0;
+        in.back_to_door = !floor.in_cabin && std::fabs(robot.yaw) < M_PI / 2.0;
+        in.near_goal = navigating && is_near(move_goal, 0.35);
         in.can_move = health.can_move;
+        in.can_see_back = can_see_back(time);
         in.door = seeing ? doorway.get_door() : DoorState::UNKNOWN;
         if (in.door == DoorState::UNKNOWN && car.connected && (car_here || floor.in_cabin))
         {
@@ -411,13 +512,14 @@ private:
         switch (out.move)
         {
             case RideCoordinator::Move::TO_WAITING:
-                send_goal(floors[floor.index].waiting[out.option], move_timeout);
+                send_goal(turn(floors[floor.index].waiting[out.option], out.backward), move_timeout);
                 break;
             case RideCoordinator::Move::TO_LOOK:
-                send_goal(floors[floor.index].look, move_timeout);
+                send_goal(turn(floors[floor.index].look, out.backward), move_timeout);
                 break;
             case RideCoordinator::Move::TO_CABIN:
-                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option)), move_timeout);
+                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
+                          out.backward);
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
                 send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
@@ -537,12 +639,18 @@ private:
         return {pose.x, pose.y, std::atan2(-pose.y, std::max(size.get_door_x() - pose.x, 0.3))};
     }
 
-    // 第几个停车位，-1 是就在原地，车头转到朝着门
-    Pose2D get_park_pose(int index) const
+    // 掉过头来，背对着门
+    static Pose2D turn(const Pose2D& pose, bool backward)
+    {
+        return {pose.x, pose.y, normalize_angle(pose.yaw + (backward ? M_PI : 0.0))};
+    }
+
+    // 第几个停车位，-1 是就在原地，车头转到朝着门。倒着进的话，从门的中间倒过去，停下时正好朝着门，不用再转
+    Pose2D get_park_pose(int index, bool backward = false) const
     {
         if (index >= 0 && index < static_cast<int>(spots.size()))
         {
-            return spots[index];
+            return backward ? face_door(spots[index]) : spots[index];
         }
         // 离壁太近转不开，往里收一点
         const double x = size.cabin_length / 2.0 - size.spot_radius;
@@ -633,10 +741,11 @@ private:
     // ---------- 导航 ----------
     // 上一个目标还没走完，就先取消，过一会儿再发新的。直接换的话，Nav2 要等下一次规划才换路，最多晚 1 s，
     // 还可能把上一个目标的“到了”当成新目标的
-    void send_goal(const Pose2D& pose, double timeout)
+    void send_goal(const Pose2D& pose, double timeout, bool backward = false)
     {
         const double time = this->now().seconds();
         move_goal = pose;
+        move_backward = backward;
         move_deadline = time + timeout;
         resends = 0;
         navigating = true;
@@ -662,8 +771,23 @@ private:
         goal.pose.pose.position.y = pose.y;
         goal.pose.pose.orientation.z = std::sin(pose.yaw / 2.0);
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
+        if (enter_backward)
+        {
+            // 行为树里的 ControllerSelector 按它换控制器
+            std_msgs::msg::String msg;
+            msg.data = move_backward ? backward_controller : forward_controller;
+            controller_pub_->publish(msg);
+        }
         navigator.send_goal(goal);
-        RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f.", pose.x, pose.y, pose.yaw);
+        RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f%s.", pose.x, pose.y, pose.yaw,
+                    move_backward ? " backward" : "");
+    }
+
+    // 离这个位置多近，地图坐标
+    bool is_near(const Pose2D& pose, double distance) const
+    {
+        const Pose2D place = relative_to(floors[floor.index].elevator, pose);
+        return std::hypot(robot.x - place.x, robot.y - place.y) < distance;
     }
 
     void stop_moving()
@@ -760,8 +884,8 @@ private:
     std::string get_help_detail() const
     {
         static const std::map<std::string, std::string> names{
-            {"laser", "二维激光"}, {"lidar3d", "三维激光"}, {"depth", "深度相机"}, {"camera", "相机"},
-            {"imu", "IMU"},        {"barometer", "气压计"}, {"odom", "里程计"}};
+            {"laser", "二维激光"},     {"lidar3d", "三维激光"}, {"depth", "深度相机"},   {"camera", "相机"},
+            {"back_camera", "后相机"}, {"imu", "IMU"},          {"barometer", "气压计"}, {"odom", "里程计"}};
         std::string sensors;
         for (size_t i = 0; i < health.names.size(); ++i)
         {
@@ -801,7 +925,7 @@ private:
     // 门的状态也给楼层管理和升降检测用。持续 0.5 s 才算变了，看不到了马上说
     void publish_door(double time)
     {
-        const DoorState state = time - scan_time < 1.0 ? doorway.get_door() : DoorState::UNKNOWN;
+        const DoorState state = is_seeing(time) ? doorway.get_door() : DoorState::UNKNOWN;
         const std::string name = state == DoorState::OPEN ? "open" : state == DoorState::CLOSED ? "closed" : "unknown";
         if (name != new_door)
         {
@@ -912,6 +1036,9 @@ private:
     double goal_timeout;
     double help_timeout;
     int goal_retries;
+    bool enter_backward;            // 等电梯时背对着门，倒着进轿厢
+    std::string forward_controller; // 平时用哪个控制器
+    std::string backward_controller;
 
     // 任务
     Stage stage = Stage::IDLE;
@@ -933,6 +1060,7 @@ private:
     double cancel_time = 0.0;
     double move_deadline = 0.0;
     Pose2D move_goal;
+    bool move_backward = false;      // 倒着走过去
     int resends = 0;                 // 同一个目标重发了几次
     std::vector<bool> waiting_taken; // 每个候梯点有没有站着人
     bool goal_taken = false;         // 要去的地方有没有站着人
@@ -948,6 +1076,11 @@ private:
     Pose2D robot; // 机器人在电梯坐标系里的位姿
     double scan_time = -1e9;
     double around_time = -1e9;     // 上次收到三维激光那一圈的时间
+    Sight back;                    // 后相机看到的
+    Sight around;                  // 三维激光那一圈
+    bool looking_back = false;     // 后相机开着
+    double look_back_time = 0.0;   // 什么时候开的
+    bool back_lost = false;        // 开了好一会儿，还是看不到身后
     double track_time = -1e9;      // 上次看轿厢里的人想不想出去的时间
     double correction_time = -1e9; // 上次修正定位的时间
     double last_time = 0.0;
@@ -963,6 +1096,9 @@ private:
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr door_pub_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr around_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr back_sub_;
+    rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr look_back_pub_;
+    rclcpp::Publisher<std_msgs::msg::String>::SharedPtr controller_pub_;
     rclcpp::Subscription<FloorState>::SharedPtr floor_sub_;
     rclcpp::Subscription<RideState>::SharedPtr ride_sub_;
     rclcpp::Subscription<ElevatorCar>::SharedPtr car_sub_;

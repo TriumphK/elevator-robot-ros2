@@ -86,6 +86,13 @@ CASES = {
     "lidars_lost": ("在轿厢里时二维、三维激光都坏了", "far", "empty", [("WAIT_FLOOR", 1, "laser", "drop", 0), ("WAIT_FLOOR", 1, "lidar3d", "drop", 0)]),
     "lidars_lost_all": ("二维、三维激光从头就没有数据", "far", "empty", [("start", 0, "laser", "drop", 0), ("start", 0, "lidar3d", "drop", 0)]),
     "camera_lost": ("相机从头就没有数据", "far", "empty", [("start", 0, "camera", "drop", 0)]),
+    # 倒着进的时候才用得到后相机
+    "back_camera_lost": ("后相机没有数据, 靠三维激光看身后", "far", "leaving", [("start", 0, "back_camera", "drop", 0)]),
+    "back_lidar3d_lost": ("三维激光没有数据, 靠后相机看身后", "far", "leaving", [("start", 0, "lidar3d", "drop", 0)]),
+    "back_blind": ("等电梯时后相机、三维激光都坏了, 看不到身后, 要转过来正着进", "far", "empty",
+                   [("WAIT_CALL", 1, "back_camera", "drop", 0), ("WAIT_CALL", 1, "lidar3d", "drop", 0)]),
+    "back_blind_enter": ("正在往里走时后相机、三维激光都坏了", "far", "empty",
+                         [("ENTERING", 1, "back_camera", "drop", 0), ("ENTERING", 1, "lidar3d", "drop", 0)]),
     # IMU、气压计
     "imu_lost": ("IMU 从头就没有数据", "far", "empty", [("start", 0, "imu", "drop", 0)]),
     "imu_lost_riding": ("电梯走到一半 IMU 坏了", "far", "empty", [("RIDING", 2, "imu", "drop", 0)]),
@@ -187,6 +194,11 @@ class ElevatorTrial(Node):
         self.ride_count = None
         self.faults = []
         self.gap = math.inf
+        self.gap_stage = ""
+        self.door = 0.0
+        self.closed_time = -1e9
+        self.open_time = 0.0   # 电梯停在这里以后, 门是什么时候开的
+        self.boardings = []    # 每次进轿厢: 门什么时候开的, 什么时候整个车都进去了, 停好了, 电梯走了, 在里面一共转了多少
         latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Odometry, "sim/odom", self.odom_cb, qos_profile_sensor_data)
         self.create_subscription(Float32Array, "elevator_sim/state", self.elevator_cb, 10)
@@ -220,11 +232,44 @@ class ElevatorTrial(Node):
         if inside != self.inside:
             self.inside = inside
             self.moves.append((self.get_time(), inside))
+        self.watch_boarding(msg.twist.twist)
+
+    def watch_boarding(self, twist):
+        """记下每次进轿厢花的时间。走了多少、转了多少都看真实的位姿"""
+        now = self.get_time()
+        # 车体的四个角离门最近的那个, 电梯坐标系, 门在 0.8
+        cx, cy, cyaw = self.cabin[0], self.cabin[1], math.radians(self.cabin[2])
+        yaw = wrap(self.robot[2] - cyaw)
+        x = (self.robot[0] - cx) * math.cos(cyaw) + (self.robot[1] - cy) * math.sin(cyaw)
+        front = max(x + a * math.cos(yaw) - b * math.sin(yaw) for a in BODY[:2] for b in (-BODY[2], BODY[2]))
+        last = self.boardings[-1] if self.boardings else None
+        if front < 0.8 and self.inside and (last is None or last["out"]):
+            self.boardings.append({"open": self.open_time, "in": now, "still": None, "go": None, "out": False, "turn": 0.0, "yaw": yaw, "rest": None})
+            return
+        if last is None or last["out"]:
+            return
+        if not self.inside:
+            last["out"] = True
+        if last["still"] is None:
+            last["turn"] += abs(wrap(yaw - last["yaw"]))
+            last["yaw"] = yaw
+            resting = abs(twist.linear.x) < 0.02 and abs(twist.angular.z) < 0.05
+            last["rest"] = (last["rest"] or now) if resting else None
+            if resting and now - last["rest"] > 0.5:
+                last["still"] = last["rest"]
 
     def elevator_cb(self, msg):
         self.height = msg.data[0]
         self.elevator_floor = int(round(msg.data[3]))
         moving = int(round(msg.data[4])) == 5  # 在升降
+        now = self.get_time()
+        if self.door <= 0.9 < msg.data[2] and now - self.closed_time > 3.0:
+            self.open_time = now  # 关上又马上打开的, 还算上一次
+        if self.door > 0.02 >= msg.data[2]:
+            self.closed_time = now
+        self.door = msg.data[2]
+        if moving and not self.lift_moving and self.inside and self.boardings and self.boardings[-1]["go"] is None:
+            self.boardings[-1]["go"] = now
         if moving and not self.lift_moving and self.inside:
             self.rides.append({"from": self.height, "stop": None, "told": None})
         if not moving and self.rides and self.rides[-1]["stop"] is None:
@@ -255,6 +300,7 @@ class ElevatorTrial(Node):
             gap = math.hypot(max(BODY[0] - x, 0.0, x - BODY[1]), max(abs(y) - BODY[2], 0.0)) - PERSON_RADIUS
             if gap < self.gap:
                 self.gap = gap
+                self.gap_stage = self.stage
 
     def stage_cb(self, msg):
         self.stage = msg.data
@@ -366,6 +412,16 @@ class ElevatorTrial(Node):
                 problems.append("还没停就说停了" if delay < 0.0 else "过了很久才知道停了")
         return problems, told
 
+    def tell_boardings(self):
+        """每次上车从开门到电梯走了多久, 占用电梯的时间主要是这一段"""
+        texts = []
+        for b in self.boardings:
+            if b["go"] is None:
+                continue  # 又出来了, 比如让里面的人先下
+            still = b["still"] or b["go"]
+            texts.append(f"开门到出发 {b['go'] - b['open']:.1f} s (车全进去 {b['in'] - b['open']:.1f} s, 再停好 {still - b['in']:.1f} s, 在里面转了 {math.degrees(b['turn']):.0f} 度)")
+        return texts
+
     # ---------- 一个项目 ----------
     def get_target(self, floor):
         if floor != "far":
@@ -393,6 +449,7 @@ class ElevatorTrial(Node):
         self.prompts.clear()
         self.moves.clear()
         self.rides = []
+        self.boardings = []
         self.faults = [{"when": when, "delay": delay, "args": (sensor, mode, value), "done": False,
                         "time": self.get_time() + delay if when == "start" else None} for when, delay, sensor, mode, value in faults]
         # 一开始就坏的, 等监视节点发现了再出发
@@ -431,7 +488,7 @@ class ElevatorTrial(Node):
             notes.append(f"不应该经过 {FORBIDDEN[name]}")
             ok = False
         if self.gap < 1.5:
-            notes.append(f"离人最近 {self.gap:.2f} m")
+            notes.append(f"离人最近 {self.gap:.2f} m, 在 {self.gap_stage}")
             ok = ok and self.gap > 0.0
         problems = self.check_prompts(name, self.start_time, floor)
         notes.append("说的话不对: " + "、".join(problems) if problems else f"说了 {len(self.prompts)} 句")
@@ -439,6 +496,7 @@ class ElevatorTrial(Node):
         problems, told = self.check_rides(name)
         notes.append("升降 " + "; ".join(problems if problems else told) if told else "没有乘梯")
         ok = ok and not problems
+        notes += self.tell_boardings()
         message = ", ".join([f"{origin}->{floor} 离目标 {error:.2f} m {angle:.0f} 度", f"定位误差 {self.get_localization_error()[0]:.2f} m"] + notes)
         if not ok:
             message += f", {reply.result.message}, 实际在 {self.names[self.robot_floor]}"

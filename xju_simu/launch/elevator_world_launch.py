@@ -37,7 +37,8 @@ def generate_launch_description():
             ("bridge_config", "bridge_elevator.yaml"),
             ("gui_config", os.path.join(get_package_share_directory("xju_simu"), "config", "elevator_gui.config")),
             # 图像超过 0.5 MB, 默认的 DDS 设置容易丢。标签比较大, 480 x 270 就够看清。加一点噪声, 和真的相机一样
-            ("model_args", ["camera_width:=480 camera_height:=270 camera_noise:=0.007 camera_rate:=", LaunchConfiguration("camera_rate")]),
+            # 后相机倒着进轿厢时才用, 没有人订阅就不渲染
+            ("model_args", ["back_camera:=true camera_width:=480 camera_height:=270 camera_noise:=0.007 camera_rate:=", LaunchConfiguration("camera_rate")]),
             ("x_pos", LaunchConfiguration("x_pos")),
             ("y_pos", LaunchConfiguration("y_pos")),
             ("z_pos", LaunchConfiguration("z_pos")),

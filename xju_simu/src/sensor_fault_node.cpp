@@ -70,7 +70,8 @@ public:
         {
             scale = static_cast<float>(1.0 + get_noise(depth_noise));
         }
-        for (const auto& sensor : {"laser", "lidar3d", "camera", "imu", "barometer", "odom", "ultrasonic", "lift"})
+        for (const auto& sensor :
+             {"laser", "lidar3d", "camera", "back_camera", "imu", "barometer", "odom", "ultrasonic", "lift"})
         {
             faults[sensor] = Fault();
         }
@@ -85,6 +86,9 @@ public:
         add_channel(image, "camera", "sim/camera_front/image", "camera_front/image", true);
         add_channel(depth, "camera", "sim/camera_front/depth/image", "camera_front/depth/image", true);
         add_channel(info, "camera", "sim/camera_front/camera_info", "camera_front/camera_info", true);
+        add_channel(back_image, "back_camera", "sim/camera_back/image", "camera_back/image", true);
+        add_channel(back_depth, "back_camera", "sim/camera_back/depth/image", "camera_back/depth/image", true);
+        add_channel(back_info, "back_camera", "sim/camera_back/camera_info", "camera_back/camera_info", true);
         for (const auto& side : {"left_front", "left_back", "right_back", "right_front"})
         {
             ultrasonics.push_back(std::make_shared<Channel<sensor_msgs::msg::Range>>());
@@ -370,6 +374,9 @@ private:
     Channel<sensor_msgs::msg::Image> image;
     Channel<sensor_msgs::msg::Image> depth;
     Channel<sensor_msgs::msg::CameraInfo> info;
+    Channel<sensor_msgs::msg::Image> back_image;
+    Channel<sensor_msgs::msg::Image> back_depth;
+    Channel<sensor_msgs::msg::CameraInfo> back_info;
     std::vector<std::shared_ptr<Channel<sensor_msgs::msg::Range>>> ultrasonics;
     LiftState lift_state; // 最近一条
     rclcpp::Publisher<LiftState>::SharedPtr lift_state_pub_;

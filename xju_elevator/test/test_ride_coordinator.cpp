@@ -56,9 +56,11 @@ protected:
         {
             moves.push_back(out.move);
             options.push_back(out.option);
+            backward.push_back(out.backward);
             move = out.move == Move::CANCEL ? Move::NONE : out.move;
             move_time = 0.0;
         }
+        in.near_goal = move != Move::NONE && move_time > 1.5; // 走到了，剩下的时间在转身
         if (out.press != Press::NONE)
         {
             presses.push_back(out.press);
@@ -80,6 +82,7 @@ protected:
         in.out_of_door = to_hall;
         in.in_front = move == Move::TO_LOOK || move == Move::TO_HALL_PANEL;
         in.facing_door = move != Move::TO_CABIN_PANEL;
+        in.back_to_door = to_hall && backward.back();
     }
 
     void run(double duration)
@@ -172,6 +175,7 @@ protected:
     RideCoordinator::Command command;
     std::vector<Move> moves;
     std::vector<int> options;
+    std::vector<bool> backward;
     std::vector<Press> presses;
     std::vector<Prompt> prompts;
     Move move = Move::NONE;
@@ -180,6 +184,21 @@ protected:
     double press_time = 0.0;
     bool navigation_ok = true;
     bool arm_ok = true;
+};
+
+/*
+    倒着进：等电梯时转过身
+*/
+class BackwardTest: public CoordinatorTest
+{
+protected:
+    BackwardTest()
+    {
+        RideCoordinator::Params params;
+        params.enter_backward = true;
+        coordinator = RideCoordinator(params);
+        in.can_see_back = true;
+    }
 };
 } // namespace
 
@@ -1317,4 +1336,153 @@ TEST_F(CoordinatorTest, Cancel)
     EXPECT_EQ(moves.back(), Move::CANCEL);
     EXPECT_FALSE(coordinator.is_active());
     EXPECT_FALSE(command.active);
+}
+
+// ---------- 倒着进 ----------
+// 背对着门等，倒着进去，出来直接往前走
+TEST_F(BackwardTest, WholeTrip)
+{
+    in.car_away = true;
+    coordinator.start(2, false);
+    run(1.0);
+    EXPECT_FALSE(command.active); // 还在路上
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::GO_WAITING);
+    expect_command(false, false); // 走到了，正在转身。电梯在别的楼层，就先叫，还不用按住门
+    run_until(State::WAIT_CALL);
+    run(1.0);
+    expect_command(false, true);
+    in.car_away = false;
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
+    ride_to(2);
+    run_until(State::DONE);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN, Move::TO_EXIT}));
+    EXPECT_EQ(backward, (std::vector<bool>{true, true, false}));
+}
+
+// 电梯就在这一层：先叫的话门会开着等它转身，所以转好了再叫
+TEST_F(BackwardTest, CallAfterTurning)
+{
+    coordinator.start(2, false);
+    run(2.5);
+    EXPECT_EQ(coordinator.get_state(), State::GO_WAITING);
+    EXPECT_FALSE(command.active);
+    run_until(State::WAIT_CALL);
+    step();
+    expect_command(false, true);
+}
+
+// 没有开这个功能，或者看不到身后，就和原来一样
+TEST_F(BackwardTest, CannotSeeBack)
+{
+    in.can_see_back = false;
+    enter_cabin();
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN}));
+    EXPECT_EQ(backward, (std::vector<bool>{false, false}));
+}
+
+TEST_F(CoordinatorTest, BackwardIsOff)
+{
+    in.can_see_back = in.back_to_door = true;
+    enter_cabin();
+    EXPECT_EQ(std::count(backward.begin(), backward.end(), true), 0);
+}
+
+// 等着的时候看不到身后了：转过来，还是正着进。闪一下不算
+TEST_F(BackwardTest, LoseSightWhileWaiting)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.can_see_back = false;
+    run(1.0);
+    in.can_see_back = true;
+    run(3.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+    in.can_see_back = false;
+    run_until(State::GO_WAITING);
+    EXPECT_FALSE(backward.back());
+    run_until(State::WAIT_CALL);
+    in.can_see_back = true; // 又看得到了，也不用再转回去
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_WAITING, Move::TO_CABIN}));
+    EXPECT_EQ(backward, (std::vector<bool>{true, false, false}));
+}
+
+// 倒着进的时候看不到身后了：先出来，转过来再进
+TEST_F(BackwardTest, LoseSightWhileEntering)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    EXPECT_TRUE(backward.back());
+    run(0.5);
+    in.out_of_door = false; // 到门口了
+    in.can_see_back = false;
+    run_until(State::STEP_OUT);
+    EXPECT_EQ(moves.back(), Move::TO_WAITING);
+    EXPECT_FALSE(backward.back());
+    expect_command(false, true); // 出来以前按住门
+    run_until(State::ENTERING);
+    EXPECT_FALSE(backward.back());
+    run_until(State::WAIT_FLOOR);
+    // 已经进去了就不管
+    enter_cabin();
+}
+
+// 用机械臂：按完转过身在门前面等；门马上就开的话，正对着面板，直接正着进去，不在门外转
+TEST_F(BackwardTest, ByArm)
+{
+    in.control = Control::ARM;
+    coordinator.start(2, false);
+    run(10.0);
+    run_until(State::WAIT_CALL);
+    run(3.0);
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_LOOK, Move::TO_CABIN}));
+    EXPECT_EQ(backward, (std::vector<bool>{false, true, true}));
+}
+
+TEST_F(BackwardTest, ByArmFromPanel)
+{
+    in.control = Control::ARM;
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_CABIN}));
+    EXPECT_EQ(backward, (std::vector<bool>{false, false}));
+}
+
+// 中途出来让人：往前走出来，等他走了再倒着进去，前后都不用掉头
+TEST_F(BackwardTest, StepOut)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = in.others_inside = in.people_present = true;
+    ride_to(1);
+    in.stuck_time = 3.0;
+    run_until(State::STEP_OUT);
+    EXPECT_TRUE(backward.back());
+    in.near_door = in.in_the_way = in.others_inside = in.people_present = false;
+    in.stuck_time = 0.0;
+    run_until(State::WAIT_FLOOR);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN, Move::TO_WAITING, Move::TO_CABIN}));
+    EXPECT_EQ(backward, (std::vector<bool>{true, true, true, true}));
+}
+
+// 要去的位置被人占了，换一个，还是倒着进
+TEST_F(BackwardTest, SpotTaken)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    in.spot = 1;
+    in.spot_taken = true;
+    run(2.0);
+    EXPECT_EQ(options.back(), 1);
+    EXPECT_TRUE(backward.back());
 }

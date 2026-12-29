@@ -27,6 +27,20 @@ public:
     bool sparse = false;
     std::vector<Person> people;
 
+    // 像深度相机切出来的，只看得到正前方 87° 以内，别的方向是 nan
+    sensor_msgs::msg::LaserScan camera(const Pose2D& pose) const
+    {
+        sensor_msgs::msg::LaserScan result = scan(pose, true);
+        for (size_t i = 0; i < result.ranges.size(); ++i)
+        {
+            if (std::fabs(result.angle_min + static_cast<double>(i) * result.angle_increment) > 0.759)
+            {
+                result.ranges[i] = std::numeric_limits<float>::quiet_NaN();
+            }
+        }
+        return result;
+    }
+
     // around 时像三维激光切出来的，四周都看得到
     sensor_msgs::msg::LaserScan scan(const Pose2D& laser, bool around = false) const
     {
@@ -80,6 +94,8 @@ private:
 const Pose2D PARK{-0.25, -0.32, 0.0};
 const Pose2D WAITING{2.2, 0.9, -2.57};
 const Pose2D FRONT{2.0, 0.0, 3.1416};
+const Pose2D WAITING_BACK{2.2, 0.9, 0.5716}; // 背对着门等
+const Pose2D FRONT_BACK{2.0, 0.0, 0.0};
 // config/elevator.yaml 里 park_spots 的前五个
 const std::vector<Pose2D> SPOTS{
     {-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0}, {0.1, 0.32, 0.0}, {0.15, 0.0, 0.0}};
@@ -106,6 +122,34 @@ protected:
             }
             const Pose2D laser = compose(robot, {0.29, 0.0, 0.0});
             monitor.update(scene.scan(laser), laser, robot, time);
+            time += 0.1;
+        }
+    }
+
+    // 背对着电梯，前面的激光加上后面的相机、三维激光一起看
+    void look_back(const Pose2D& robot, double duration, bool camera, bool around,
+                   const std::function<void(double)>& change = nullptr)
+    {
+        for (double t = 0.0; t < duration; t += 0.1)
+        {
+            if (change)
+            {
+                change(t);
+            }
+            const Pose2D poses[3] = {compose(robot, {0.29, 0.0, 0.0}), compose(robot, {-0.105, 0.0, M_PI}),
+                                     compose(robot, {0.1, 0.0, 0.0})};
+            const sensor_msgs::msg::LaserScan scans[3] = {scene.scan(poses[0]), scene.camera(poses[1]),
+                                                          scene.scan(poses[2], true)};
+            std::vector<DoorwayMonitor::View> views{{&scans[0], poses[0]}};
+            if (camera)
+            {
+                views.push_back({&scans[1], poses[1]});
+            }
+            if (around)
+            {
+                views.push_back({&scans[2], poses[2]});
+            }
+            monitor.update(views, robot, time);
             time += 0.1;
         }
     }
@@ -540,5 +584,74 @@ TEST_F(DoorwayTest, DoorOutOfSight)
         scene.door = 1.0 - door;
         look(PARK, 0.5);
         EXPECT_EQ(monitor.get_door(), door > 0.5 ? DoorState::CLOSED : DoorState::OPEN);
+    }
+}
+
+// 背对着门等：前面的激光看不到门，靠后面的相机，或者三维激光，有一个就行
+TEST_F(DoorwayTest, WaitBackward)
+{
+    for (const auto& [camera, around] : {std::pair{true, false}, std::pair{false, true}, std::pair{true, true}})
+    {
+        monitor.reset();
+        scene.people.clear();
+        scene.door = 0.0;
+        look_back(WAITING_BACK, 1.0, false, false);
+        EXPECT_EQ(monitor.get_door(), DoorState::UNKNOWN);
+        look_back(WAITING_BACK, 2.0, camera, around);
+        EXPECT_EQ(monitor.get_door(), DoorState::CLOSED);
+        EXPECT_FALSE(monitor.is_people_present());
+        scene.door = 1.0;
+        look_back(WAITING_BACK, 2.0, camera, around);
+        EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
+        EXPECT_FALSE(monitor.is_people_present());
+        EXPECT_EQ(monitor.get_free_spot(), 0);
+        // 第一个位置上站着人，换一个
+        scene.people = {{-0.4, -0.4}};
+        look_back(WAITING_BACK, 2.0, camera, around);
+        EXPECT_TRUE(monitor.is_people_present());
+        EXPECT_FALSE(monitor.is_people_moving());
+        EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN);
+        look_back(FRONT_BACK, 2.0, camera, around);
+        EXPECT_EQ(monitor.get_free_spot(), 1);
+        // 他往外走
+        bool moving = false;
+        look_back(FRONT_BACK, 2.0, camera, around,
+                  [&](double t)
+                  {
+                      scene.people[0].x = -0.4 + 0.6 * t;
+                      moving = moving || monitor.is_cabin_moving();
+                  });
+        EXPECT_TRUE(moving);
+    }
+}
+
+// 后相机刚打开、三维激光断了一下，看到的点一下子变多变少，不是有人在动
+TEST_F(DoorwayTest, SensorComesAndGoes)
+{
+    scene.people = {{0.4, 0.3}, {-0.4, -0.4}};
+    look_back(FRONT_BACK, 2.0, true, false);
+    EXPECT_FALSE(monitor.is_people_moving());
+    for (const bool around : {true, false, true})
+    {
+        for (int i = 0; i < 8; ++i)
+        {
+            look_back(FRONT_BACK, 0.1, true, around);
+            EXPECT_FALSE(monitor.is_people_moving());
+        }
+    }
+}
+
+// 倒着往里走的时候，要去的位置被人占了，看得到
+TEST_F(DoorwayTest, SpotTakenWhileBacking)
+{
+    for (const double x : {1.4, 0.9, 0.6})
+    {
+        monitor.reset();
+        scene.people.clear();
+        look_back({x, 0.0, 0.0}, 1.5, true, false);
+        EXPECT_NE(monitor.get_spot(0), SpotState::TAKEN) << x;
+        scene.people = {{-0.35, -0.35}};
+        look_back({x, 0.0, 0.0}, 1.5, true, false);
+        EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN) << x;
     }
 }

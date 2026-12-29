@@ -17,8 +17,10 @@ find_package(ament_index_cpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(map_msgs REQUIRED)
 find_package(nav2_core REQUIRED)
+find_package(nav2_costmap_2d REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(nav2_regulated_pure_pursuit_controller REQUIRED)
+find_package(nav2_rotation_shim_controller REQUIRED)
 find_package(nav2_smac_planner REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -62,6 +64,17 @@ ament_target_dependencies(
   "pluginlib"
   "tf2"
   "tf2_geometry_msgs"
+)
+
+# 倒着走的控制器插件
+add_library(backward_plugins SHARED src/backward_controller.cpp)
+ament_target_dependencies(
+  backward_plugins
+  "geometry_msgs"
+  "nav2_core"
+  "nav2_costmap_2d"
+  "nav2_rotation_shim_controller"
+  "pluginlib"
 )
 
 # 任务状态机
@@ -118,10 +131,12 @@ ament_target_dependencies(
 
 install(TARGETS
   xju_pnc_core
+  backward_plugins
   lattice_plugins
   DESTINATION lib)
 
 pluginlib_export_plugin_description_file(nav2_core lattice_plugins.xml)
+pluginlib_export_plugin_description_file(nav2_core backward_plugins.xml)
 
 install(DIRECTORY
   include/

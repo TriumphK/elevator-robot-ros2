@@ -18,6 +18,8 @@ namespace xju_elevator
     ---不在目标楼层时留在原地，中途停靠不受影响
     ---传感器都坏到不能走时停在原地求助，恢复以后根据当时的情况接着走
     ---IMU 和气压计都坏了，又没有电梯报告的状态：门关上就当作电梯在走，门打开以后再判断是几楼
+    ---可以倒着进：等电梯时就转过身，背对着门，倒进去以后正好朝着门，不用在轿厢里掉头，出来时直接往前走
+       要看得到身后才这样做；看不到了就转回来，正着进
 */
 class RideCoordinator
 {
@@ -48,6 +50,8 @@ public:
         double press_gap = 2.0;       // 没按到的话隔多久再按 s
         double turn_timeout = 4.0;    // 出去之前最多花多久转到朝着门 s
         double ride_turn_delay = 3.0; // 电梯走了多久，才算走稳了 s
+        double back_lost_time = 2.0;  // 背对着门，看不到身后多久，就转过来正着进 s
+        bool enter_backward = false;  // 倒着进轿厢
         double panel_time = 4.0;      // 按完先在面板前面等多久 s，电梯可能就在这一层
         double ask_panel_time = 5.0;  // 有人站在面板前面，多久以后请他让一下 s
         double ask_way_time = 5.0;    // 往外走，多久还没有出门，就请人让一下 s
@@ -179,14 +183,17 @@ public:
         bool car_away = false;  // 轿厢不在这一层
         bool car_ready = false; // 轿厢在这一层，门开着
         // 位置
-        bool in_cabin = false;    // 整个机器人都在轿厢里
-        bool out_of_door = false; // 已经完全出了电梯门
-        bool facing_door = true;  // 在轿厢里时车头朝着门
-        bool in_the_way = false;  // 在轿厢里，停在门的正前方，别人不好进出
-        bool near_door = false;   // 在轿厢里，停的位置靠近门，里面的人要从旁边过
-        bool in_front = false;    // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
+        bool in_cabin = false;     // 整个机器人都在轿厢里
+        bool out_of_door = false;  // 已经完全出了电梯门
+        bool facing_door = true;   // 在轿厢里时车头朝着门
+        bool in_the_way = false;   // 在轿厢里，停在门的正前方，别人不好进出
+        bool near_door = false;    // 在轿厢里，停的位置靠近门，里面的人要从旁边过
+        bool in_front = false;     // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
+        bool back_to_door = false; // 在厅外，车尾朝着电梯
+        bool near_goal = false;    // 已经走到要去的地方，最多还差转身
         // 看
-        bool can_move = true; // 测距传感器和里程计能用
+        bool can_move = true;      // 测距传感器和里程计能用
+        bool can_see_back = false; // 看得到身后，可以倒着走
         DoorState door = DoorState::UNKNOWN;
         bool people_present = false;
         bool people_moving = false;
@@ -212,6 +219,7 @@ public:
     {
         Move move = Move::NONE;
         int option = 0;
+        bool backward = false; // 去候梯点、门前面时，停成背对着门；进轿厢时，倒着进去
         Press press = Press::NONE;
         Prompt prompt = Prompt::NONE;
         Command command;
@@ -307,6 +315,13 @@ public:
         {
             just_started = false;
             call_elevator(in, out);
+        }
+        if (is_back_lost(in))
+        {
+            face_elevator(in, out);
+            check_idle(in);
+            out.command = get_command(in);
+            return out;
         }
 
         switch (state)
@@ -417,14 +432,49 @@ private:
         waiting = std::max(0, find_waiting(in, waiting_retries));
         out.move = Move::TO_WAITING;
         out.option = waiting;
+        out.backward = backward = wants_backward(in);
     }
 
     // 用机械臂叫的电梯没有人按住门，在门的正前方等，门开了直接进去
-    void go_front(Output& out)
+    void go_front(const Input& in, Output& out)
     {
         enter(State::GO_WAITING);
         to_front = true;
         out.move = Move::TO_LOOK;
+        out.backward = backward = wants_backward(in);
+    }
+
+    // 等电梯的时候要不要转过身，背对着门
+    bool wants_backward(const Input& in) const
+    {
+        return params.enter_backward && in.can_see_back;
+    }
+
+    // 背对着门等着，或者正在倒着进，却看不到身后了
+    bool is_back_lost(const Input& in)
+    {
+        const bool outside = state == State::GO_WAITING || state == State::WAIT_CALL || state == State::YIELD_ENTER ||
+                             state == State::LOOK || (state == State::ENTERING && !in.in_cabin);
+        back_time = outside && backward && !in.can_see_back ? back_time + in.dt : 0.0;
+        return back_time > params.back_lost_time;
+    }
+
+    // 转过来朝着电梯，还是正着进。已经倒到门口的，先出来
+    void face_elevator(const Input& in, Output& out)
+    {
+        back_time = 0.0;
+        if (state == State::ENTERING)
+        {
+            back_out(in, out);
+        }
+        else if (to_front)
+        {
+            go_front(in, out);
+        }
+        else
+        {
+            go_waiting(in, out);
+        }
     }
 
     // 都有人返回 -1
@@ -532,7 +582,7 @@ private:
         }
         else if (at_panel && state_time > params.panel_time)
         {
-            go_front(out); // 电梯在别的楼层，把面板让出来
+            go_front(in, out); // 电梯在别的楼层，把面板让出来
         }
         else if (in.control == Control::PERSON)
         {
@@ -572,7 +622,7 @@ private:
         if (params.max_yields > 0 && let_go_count >= params.max_yields && enter_calm_time > params.enter_calm &&
             in.spot >= 0)
         {
-            start_entering(in.spot, out);
+            start_entering(in, in.spot, out);
             return;
         }
         if (!is_calm(in, out))
@@ -585,15 +635,16 @@ private:
         {
             enter(State::LOOK); // 还有更好的位置，但是看不到，去门前面看一眼
             out.move = Move::TO_LOOK;
+            out.backward = backward = wants_backward(in);
         }
         else if (in.spot >= 0)
         {
-            start_entering(in.spot, out);
+            start_entering(in, in.spot, out);
         }
         else if (in.possible_spot >= 0 && (!can_hold(in) || (full_time += in.dt) > params.full_time))
         {
             // 没有人按住门，来不及先看一眼；或者到门前面看了一会儿，还是看不清：路是通的，边走边看
-            start_entering(in.possible_spot, out);
+            start_entering(in, in.possible_spot, out);
         }
         else if (in.possible_spot < 0 && (full_time += in.dt) > params.full_time)
         {
@@ -601,13 +652,21 @@ private:
         }
     }
 
-    void start_entering(int where, Output& out)
+    // 背对着门就倒着进，进去以后正好朝着门。朝着门的话，转身要的时间一样，就先进去再转
+    void start_entering(const Input& in, int where, Output& out)
     {
-        spot = where;
+        backward = wants_backward(in) && in.back_to_door;
         say(out, Prompt::ENTERING, true);
         enter(State::ENTERING);
+        go_spot(where, out);
+    }
+
+    void go_spot(int where, Output& out)
+    {
+        spot = where;
         out.move = Move::TO_CABIN;
         out.option = spot;
+        out.backward = backward;
     }
 
     void update_entering(const Input& in, Output& out)
@@ -640,9 +699,7 @@ private:
             taken_time = 0.0;
             if (in.spot >= 0)
             {
-                spot = in.spot;
-                out.move = Move::TO_CABIN;
-                out.option = spot;
+                go_spot(in.spot, out);
             }
             else
             {
@@ -685,6 +742,7 @@ private:
     void go_panel(Output& out, bool inside)
     {
         panel_inside = inside;
+        backward = false; // 按钮在前面按
         hold_time = 0.0;
         turn_time = 0.0; // 按完要转回来朝着门，不用等
         door_missed = false;
@@ -1318,6 +1376,9 @@ private:
         const Command here{true, false, true};
         switch (state)
         {
+            case State::GO_WAITING:
+                // 走到了，正在转身。轿厢还在别的楼层，就先叫，它来的时候正好转完
+                return backward && in.near_goal && in.car_away ? Command{true, false, false} : none;
             case State::WAIT_CALL:
             case State::YIELD_ENTER:
             case State::LOOK:
@@ -1514,11 +1575,13 @@ private:
     double lost_time = 0.0;
     double press_wait = 0.0;
     double exit_time = 1e9; // 说过“我要出电梯了”以后多久了
+    double back_time = 0.0; // 背对着门，多久没有看到身后了
 
     int waiting = 0; // 去第几个候梯点
     int spot = 0;
     bool looked = false;   // 已经到门前面看过
     bool to_front = false; // 去的是门的正前方，不是候梯点
+    bool backward = false; // 背对着门等，或者正在倒着进
     bool selected = false; // 电梯接受过目标楼层
     bool pressed = false;  // 机械臂按过了
     bool pressing = false;

@@ -71,10 +71,18 @@ enum class SpotState
        从里面往外走的、走到一半过不来的，由 PeopleTracker 跟着看
     ---位置：轿厢里有几个可以停车的地方，哪些空着、哪些有人、哪些看不到
     ---路：进电梯、出电梯的通道上有没有障碍。门的正中间站着人，就看能不能从旁边过；直着走不通，就看拐一下行不行
+    ---可以同时用几个传感器看：背对着门的时候，前面的激光看不到门，要靠后面的相机和三维激光
 */
 class DoorwayMonitor
 {
 public:
+    // 一个传感器看到的。laser 是它在电梯坐标系里的位姿
+    struct View
+    {
+        const sensor_msgs::msg::LaserScan* scan = nullptr;
+        Pose2D laser;
+    };
+
     struct Params
     {
         double min_seen = 0.35;      // 门洞至少有这么多看得清，才判断门
@@ -130,9 +138,14 @@ public:
     // laser 和 robot 是电梯坐标系里的位姿，time 是秒
     void update(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot, double time)
     {
+        update({{&scan, laser}}, robot, time);
+    }
+
+    // 几个传感器一起看
+    void update(const std::vector<View>& views, const Pose2D& robot, double time)
+    {
         const double door_x = size.get_door_x();
         const double half_door = size.door_width / 2.0 - 0.05;
-        const bool inside = laser.x < door_x;
         const int bins = std::max(1, static_cast<int>(std::lround(size.door_width / 0.1)));
         std::vector<char> through(bins, 0);
         std::vector<Point2D> blocked(bins); // 打在门的位置的点，x 是 0 就是没有
@@ -141,42 +154,54 @@ public:
         const double leaf_x = door_x + (size.cabin_door + size.hall_door) / 2.0;
         double open_min = size.door_width;
         double open_max = -size.door_width;
-
-        for (size_t i = 0; i < scan.ranges.size(); ++i)
+        if (views.size() != view_count)
         {
-            const double range = scan.ranges[i];
-            const bool valid = std::isfinite(range) && range >= scan.range_min && range <= scan.range_max;
-            const bool no_return = !valid && range > scan.range_min;
-            const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
-            const double dx = std::cos(angle);
-            const double dy = std::sin(angle);
-            const Point2D point{laser.x + range * dx, laser.y + range * dy};
+            view_count = views.size();
+            rebase(); // 多了、少了一个传感器，点数会变，不是有人在动
+        }
 
-            // 这条射线经过门洞的话，看它是穿过去了还是被门挡住了
-            const double distance = std::fabs(dx) > 1e-3 ? (door_x - laser.x) / dx : -1.0;
-            const double cross_y = laser.y + distance * dy;
-            if (distance > 0.05 && std::fabs(cross_y) < half_door)
+        for (const View& view : views)
+        {
+            const sensor_msgs::msg::LaserScan& scan = *view.scan;
+            const Pose2D& laser = view.laser;
+            const bool inside = laser.x < door_x;
+            for (size_t i = 0; i < scan.ranges.size(); ++i)
             {
-                const int bin = get_bin(cross_y, bins);
-                if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
+                const double range = scan.ranges[i];
+                const bool valid = std::isfinite(range) && range >= scan.range_min && range <= scan.range_max;
+                const bool no_return = !valid && range > scan.range_min;
+                const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
+                const double dx = std::cos(angle);
+                const double dy = std::sin(angle);
+                const Point2D point{laser.x + range * dx, laser.y + range * dy};
+
+                // 这条射线经过门洞的话，看它是穿过去了还是被门挡住了
+                const double distance = std::fabs(dx) > 1e-3 ? (door_x - laser.x) / dx : -1.0;
+                const double cross_y = laser.y + distance * dy;
+                if (distance > 0.05 && std::fabs(cross_y) < half_door)
                 {
-                    if (std::fabs(point.y) < size.door_width / 2.0 - 0.08)
+                    const int bin = get_bin(cross_y, bins);
+                    if (valid && point.x > door_x - size.door_inner && point.x < door_x + size.door_outer)
                     {
-                        blocked[bin] = point;
+                        if (std::fabs(point.y) < size.door_width / 2.0 - 0.08)
+                        {
+                            blocked[bin] = point;
+                        }
+                    }
+                    else if (no_return || (valid && (inside ? point.x >= door_x + size.door_outer
+                                                            : point.x <= door_x - size.door_inner)))
+                    {
+                        through[bin] = 1;
+                        const double leaf_y = laser.y + (leaf_x - laser.x) / dx * dy;
+                        open_min = std::min(open_min, leaf_y);
+                        open_max = std::max(open_max, leaf_y);
                     }
                 }
-                else if (no_return || (valid && (inside ? point.x >= door_x + size.door_outer
-                                                        : point.x <= door_x - size.door_inner)))
+                if (valid && is_people_area(point) &&
+                    std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius)
                 {
-                    through[bin] = 1;
-                    const double leaf_y = laser.y + (leaf_x - laser.x) / dx * dy;
-                    open_min = std::min(open_min, leaf_y);
-                    open_max = std::max(open_max, leaf_y);
+                    points.push_back(point);
                 }
-            }
-            if (valid && is_people_area(point) && std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius)
-            {
-                points.push_back(point);
             }
         }
 
@@ -225,8 +250,8 @@ public:
             }
             else
             {
-                spot_states[i] = parked || get_seen_ratio(scan, laser, spot) >= params.spot_seen ? SpotState::FREE
-                                                                                                 : SpotState::UNSEEN;
+                spot_states[i] =
+                    parked || get_seen_ratio(views, spot) >= params.spot_seen ? SpotState::FREE : SpotState::UNSEEN;
             }
         }
         exit_clear = can_pass(points, gaps, here);
@@ -294,6 +319,12 @@ public:
                      std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius && !is_wall_area(point);
         }
         return count >= params.min_points;
+    }
+
+    bool is_place_taken(const std::vector<View>& views, const Pose2D& robot, const Pose2D& place, double radius) const
+    {
+        return std::any_of(views.begin(), views.end(), [&](const View& view)
+                           { return is_place_taken(*view.scan, view.laser, robot, place, radius); });
     }
 
     DoorState get_door() const
@@ -528,8 +559,8 @@ private:
         Point2D reference;
     };
 
-    // 停车位的范围里，有多少地方是激光看得到的
-    double get_seen_ratio(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Point2D& spot) const
+    // 停车位的范围里，有多少地方是看得到的，哪个传感器看到都行
+    double get_seen_ratio(const std::vector<View>& views, const Point2D& spot) const
     {
         int seen = 0;
         int total = 0;
@@ -545,20 +576,28 @@ private:
                 continue; // 在墙里
             }
             ++total;
-            const double distance = std::hypot(point.x - laser.x, point.y - laser.y);
-            const double angle = normalize_angle(std::atan2(point.y - laser.y, point.x - laser.x) - laser.yaw);
-            // 没有打到东西也算看得到，nan 是不知道。三维激光切出来的比较稀，有的方向空着，就看旁边一条
-            const auto index = std::lround((angle - scan.angle_min) / scan.angle_increment);
-            for (const long i : {index, index - 1, index + 1})
-            {
-                if (i >= 0 && i < static_cast<long>(scan.ranges.size()) && !std::isnan(scan.ranges[i]))
-                {
-                    seen += scan.ranges[i] > distance - 0.05;
-                    break;
-                }
-            }
+            seen += std::any_of(views.begin(), views.end(), [&](const View& view) { return is_seen(view, point); });
         }
         return total > 0 ? static_cast<double>(seen) / total : 0.0;
+    }
+
+    // 能不能看到这一点
+    static bool is_seen(const View& view, const Point2D& point)
+    {
+        const sensor_msgs::msg::LaserScan& scan = *view.scan;
+        const double distance = std::hypot(point.x - view.laser.x, point.y - view.laser.y);
+        const double angle =
+            normalize_angle(std::atan2(point.y - view.laser.y, point.x - view.laser.x) - view.laser.yaw);
+        // 没有打到东西也算看得到，nan 是不知道。三维激光切出来的比较稀，有的方向空着，就看旁边一条
+        const auto index = std::lround((angle - scan.angle_min) / scan.angle_increment);
+        for (const long i : {index, index - 1, index + 1})
+        {
+            if (i >= 0 && i < static_cast<long>(scan.ranges.size()) && !std::isnan(scan.ranges[i]))
+            {
+                return scan.ranges[i] > distance - 0.05;
+            }
+        }
+        return false;
     }
 
     // 从门的哪些位置能过去：正中间，或者往旁边让一点
@@ -636,6 +675,7 @@ private:
     std::vector<SpotState> spot_states;
     DoorState door = DoorState::UNKNOWN;
     double door_time = -1e9; // 上次看清门是什么时候
+    size_t view_count = 1;   // 上一次用了几个传感器
     People everyone;         // 轿厢里和门口
     People inside_only;      // 只看轿厢里
     PeopleTracker tracker;

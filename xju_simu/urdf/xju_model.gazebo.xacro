@@ -7,6 +7,7 @@
   <xacro:arg name="camera_width" default="1280"/>
   <xacro:arg name="camera_height" default="720"/>
   <xacro:arg name="camera_noise" default="0"/>
+  <xacro:arg name="back_camera" default="false"/>
 
   <!-- 差速驱动。里程计话题改名为 wheel_odom，避免和下面的真值里程计冲突 -->
   <gazebo>
@@ -40,35 +41,42 @@
   <xacro:vlp16_sensor/>
 
   <xacro:property name="noise" value="$(arg camera_noise)"/>
-  <!-- 深度相机，话题 camera_front/image、depth_image、points、camera_info -->
-  <gazebo reference="camera_front_base">
-    <sensor name="camera_front" type="rgbd_camera">
-      <topic>camera_front</topic>
-      <gz_frame_id>camera_front_base</gz_frame_id>
-      <always_on>1</always_on>
-      <update_rate>$(arg camera_rate)</update_rate>
-      <camera>
-        <horizontal_fov>1.2386</horizontal_fov>
-        <image>
-          <width>$(arg camera_width)</width>
-          <height>$(arg camera_height)</height>
-          <format>R8G8B8</format>
-        </image>
-        <clip>
-          <near>0.1</near>
-          <far>5</far>
-        </clip>
-        <xacro:if value="${float(noise) > 0}">
-          <noise>
-            <type>gaussian</type>
-            <mean>0</mean>
-            <stddev>${noise}</stddev>
-          </noise>
-        </xacro:if>
-        <optical_frame_id>camera_front_link</optical_frame_id>
-      </camera>
-    </sensor>
-  </gazebo>
+  <!-- 深度相机，话题 <name>/image、<name>/depth_image、<name>/points、<name>/camera_info。fov 是左右看得到多宽 rad -->
+  <xacro:macro name="depth_camera" params="name fov">
+    <gazebo reference="${name}_base">
+      <sensor name="${name}" type="rgbd_camera">
+        <topic>${name}</topic>
+        <gz_frame_id>${name}_base</gz_frame_id>
+        <always_on>1</always_on>
+        <update_rate>$(arg camera_rate)</update_rate>
+        <camera>
+          <horizontal_fov>${fov}</horizontal_fov>
+          <image>
+            <width>$(arg camera_width)</width>
+            <height>$(arg camera_height)</height>
+            <format>R8G8B8</format>
+          </image>
+          <clip>
+            <near>0.1</near>
+            <far>5</far>
+          </clip>
+          <xacro:if value="${float(noise) > 0}">
+            <noise>
+              <type>gaussian</type>
+              <mean>0</mean>
+              <stddev>${noise}</stddev>
+            </noise>
+          </xacro:if>
+          <optical_frame_id>${name}_link</optical_frame_id>
+        </camera>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <xacro:depth_camera name="camera_front" fov="1.2386"/>
+  <!-- 后相机用广角的，87° -->
+  <xacro:if value="$(arg back_camera)">
+    <xacro:depth_camera name="camera_back" fov="1.5184"/>
+  </xacro:if>
 
   <!-- 超声：用一小束激光模拟，桥接时转成 sensor_msgs/Range -->
   <xacro:macro name="ultrasonic" params="name">
