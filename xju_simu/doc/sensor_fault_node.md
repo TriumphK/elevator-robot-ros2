@@ -25,7 +25,7 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: lift, mode: b
 ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: none}"
 ```
 
-`sensor`：`laser`、`lidar3d`、`camera`、`imu`、`barometer`、`odom`、`ultrasonic`，还有 `lift` 是和电梯的通信，`all` 表示全部。可以同时让几样坏掉。
+`sensor`：`laser`、`lidar3d`、`camera`、`back_camera`（后相机）、`imu`、`barometer`、`odom`、`ultrasonic`，还有 `lift` 是和电梯的通信，`all` 表示全部。可以同时让几样坏掉。
 
 | `mode` | 效果 |
 | --- | --- |
@@ -38,7 +38,7 @@ ros2 service call /set_fault xju_interfaces/srv/SetFault "{sensor: all, mode: no
 | `noise` | 加上标准差为 `value` 的噪声 |
 | `scale` | 读数乘上 `value`。气压计乘 0.8 就像在昆明，气压低，每升高 1 m 降得也少 |
 
-`camera` 同时影响彩色图和深度图，`bias`、`drift`、`noise`、`scale` 对它没有作用，`scale` 对 `lift` 也没有作用。
+`camera`、`back_camera` 同时影响彩色图和深度图，`bias`、`drift`、`noise`、`scale` 对它们没有作用，`scale` 对 `lift` 也没有作用。
 
 ### 参数
 

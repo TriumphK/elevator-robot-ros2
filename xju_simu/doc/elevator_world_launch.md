@@ -75,6 +75,7 @@ ros2 topic echo /elevator_sim/state
 | `/sim/scan` | `/scan_front` | `sensor_msgs/LaserScan` |
 | `/sim/vlp_points` | `/vlp_points` | `sensor_msgs/PointCloud2` |
 | `/sim/camera_front/...` | `/camera_front/image`、`/camera_front/depth/image`、`/camera_front/camera_info` | `sensor_msgs/Image` 等，480×270 |
+| `/sim/camera_back/...` | `/camera_back/image`、`/camera_back/depth/image`、`/camera_back/camera_info` | 同上，装在背面，左右看得到 87°，朝下 15°。[倒着进轿厢](../../xju_elevator/doc/elevator_coordinator_node.md#倒着进) 时才用，没有人订阅就不渲染 |
 | `/sim/imu` | `/imu` | `sensor_msgs/Imu` |
 | `/sim/air_pressure` | `/air_pressure` | `sensor_msgs/FluidPressure` |
 | `/sim/wheel_odom` | `/odom` 和 TF | `nav_msgs/Odometry`，由轮速推算，有误差 |

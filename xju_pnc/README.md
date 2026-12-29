@@ -24,12 +24,13 @@
 | `mprim_to_lattice.py` | 把 SBPL 的运动基元转成 Nav2 的格式 | [说明](doc/mprim_to_lattice.md) |
 
 ### 插件
-都只在 Nav2 原有的插件上改了一处，参数和原来相同，`config/planner_lattice.yaml` 里用到。
+都只在 Nav2 原有的插件上改了一处，参数和原来相同。前两个在 `config/planner_lattice.yaml` 里用到，第三个在 [xju_elevator](../xju_elevator/README.md) 的 `config/elevator_nav.yaml` 里用到。
 
 | 插件 | 原来的插件 | 改了什么 |
 | --- | --- | --- |
 | `xju_pnc::LatticePlanner` | `nav2_smac_planner::SmacPlannerLattice` | 补上路径里缺的点。相邻两点隔得太远时，Nav2 1.3.14 的 `controller_server` 会崩溃 |
 | `xju_pnc::LatticeController` | `RegulatedPurePursuitController` | 前视距离随速度变化时，也能把路径在终点后面延长，停下来时车头更准 |
+| `xju_pnc::BackwardController` | `RotationShimController` | 倒着走用：先原地转到车尾对着路，再交给里面的控制器倒过去 |
 
 ### 参数文件
 

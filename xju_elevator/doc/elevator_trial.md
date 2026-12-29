@@ -96,6 +96,14 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | `ranging_lost`、`ranging_lost_cabin` | 三种测距传感器全坏一阵子：候梯时、在轿厢里时 |
 | `odom_lost`、`odom_frozen` | 里程计断流、卡死一阵子 |
 
+**看身后的传感器**，[倒着进](elevator_coordinator_node.md#倒着进) 时才有影响
+
+| 项目 | 内容 |
+| --- | --- |
+| `back_camera_lost`、`back_lidar3d_lost` | 后相机、三维激光只剩一个，里面还有人要出来：照样倒着进 |
+| `back_blind` | 等电梯时两个都坏了：转过来朝着门，正着进 |
+| `back_blind_enter` | 正在往里倒时两个都坏了：停下、出来，转过来再进 |
+
 **不一样的电梯、不一样的地方**，走到一半通信也断了，升降了多少只能自己判断
 
 | 项目 | 内容 |
@@ -122,5 +130,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 - 有的项目还要求真的经过某个阶段，比如 `full` 要放电梯走过（`LET_GO`），`step_out` 要出来让过人（`STEP_OUT`）；有的不能经过，比如 `boarding` 没有人要下，就不能出来（`STEP_OUT`）
 - 升降检测没有把高度算错 1 m 以上，说不知道可以。`up`、`down` 这些传感器够用的项目，要求每趟都给出可信的高度，没有停不能说停了，停稳 4 s 以内要知道。备注里写着每趟和真实的高度差多少、停稳多久知道的
 - 该说的话都说了，也没有说错楼层：进去之前说过去几楼，出来之前说过要出来，说“快到了”的时候离目标不到一层。有的项目还要求说过某一句，比如 `via_in` 中途停靠时要说自己还没到
+
+备注里还写着每次上车占用电梯多久：从门开到电梯出发几秒，其中车全进去用了几秒、再过几秒停好、在里面一共转了多少度。都按仿真里的真实位姿算。
 
 每走到一个阶段也会打印这时的定位误差。有失败的项目时，程序的返回值是 1，可以放进自动测试。

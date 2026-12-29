@@ -39,7 +39,7 @@ ros2 launch xju_pnc navigation_launch.py localization:=none
 | `controller_server` | 路径跟踪，含局部代价地图。`FollowPath` 走点到点的路径，平时用 MPPI（目标在侧面、后面时先原地转过去），配状态格子规划器时用纯跟踪；`TrackPath` 走录好的路径，用纯跟踪 |
 | `behavior_server` | 等待、后退、直行 |
 | `velocity_smoother` | 限制加速度 |
-| `bt_navigator` | 点到点导航的行为树 |
+| `bt_navigator` | 点到点导航的行为树。想临时换控制器，往 `/controller_selector`（`std_msgs/String`，要用 `transient_local`）发它的名字，没有人发就用 `FollowPath` |
 | `lifecycle_manager_navigation` | 依次激活上面几个 |
 | `state_machine_node`、`nav2_bridge_node`、`path_planning_node` | `tasks:=true` 时才有 |
 

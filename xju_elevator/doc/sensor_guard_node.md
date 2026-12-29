@@ -43,11 +43,23 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 
 线速度和角速度一起降，走的路线不变。车体的形状写在 `include/xju_elevator/collision_brake.hpp`，和 `xju_pnc/config/nav2.yaml` 的 `footprint` 一样，换了底盘两边都要改。
 
+### 看身后
+[倒着进轿厢](elevator_coordinator_node.md#倒着进) 时，乘梯流程往 `/look_back` 发 `true`，这里才订阅后相机，平时不占带宽：
+
+- 后相机的深度图也切成离地 0.1 到 1.2 m 的一层，发到 `/scan_back`，看门、看人、代价地图都用它。三维激光装得高，身后近处矮的东西看不到，后相机看得到
+- 倒车时，身后有人走动也放慢、快碰到就停，做法和前面一样，后相机和三维激光看到的都算
+- 后相机和三维激光都没有数据，最多倒 `blind_speed`，等于停下，由乘梯流程决定转过来还是出来
+- 后相机关了、坏了，发一帧什么都不知道的，免得代价地图一直拿最后一帧当真
+
+装在哪里都行，要在 URDF 里写上两个坐标系：相机自己的，和同一个位置上水平朝后的 `camera_back_scan`。
+
 ### 参数
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
 | `base_frame` | `base_link` | 车体坐标系 |
+| `back_scan_frame` | `camera_back_scan` | 后相机切出来的一层放在哪个坐标系，要求水平 |
+| `blind_speed` | 0.05 | 看不到身后时最多倒多快 m/s |
 | `depth_scan_frame` | `laser_link` | 深度相机切出来的一层放在哪个坐标系，要求水平 |
 | `lidar3d_speed` | 0.4 | 用三维激光时最快多少 m/s |
 | `depth_speed` | 0.25 | 用深度相机时最快多少 m/s |
@@ -66,6 +78,7 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `lidar3d_timeout` | 0.6 | 三维激光 |
 | `depth_timeout` | 1.5 | 深度图 |
 | `camera_timeout` | 2.0 | 彩色图像 |
+| `back_camera_timeout` | 1.5 | 后相机的深度图 |
 | `imu_timeout` | 0.3 | IMU |
 | `barometer_timeout` | 1.0 | 气压计 |
 | `odom_timeout` | 0.4 | 里程计 |
@@ -78,6 +91,8 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `/vlp_points` | `sensor_msgs/PointCloud2`，三维激光 | 订阅 |
 | `/camera_front/image` | `sensor_msgs/Image` | 订阅，只看好不好 |
 | `/camera_front/depth/image`、`/camera_front/camera_info` | 深度图和内参 | 两种激光都坏了才订阅 |
+| `/look_back` | `std_msgs/Bool`，要不要看身后 | 订阅 |
+| `/camera_back/depth/image`、`/camera_back/camera_info` | 后相机的深度图和内参 | 要看身后才订阅 |
 | `/ultra_left_front`、`/ultra_right_front` | `sensor_msgs/Range` | 二维激光坏了才订阅 |
 | `/imu` | `sensor_msgs/Imu` | 订阅，只看好不好 |
 | `/air_pressure` | `sensor_msgs/FluidPressure` | 订阅，只看好不好 |
@@ -86,6 +101,7 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `/scan` | `sensor_msgs/LaserScan`，给定位、导航、看门用 | 发布 |
 | `/obstacle_points` | `sensor_msgs/PointCloud2`，给代价地图用 | 发布 |
 | `/scan_around` | `sensor_msgs/LaserScan`，三维激光切出来的一圈，看身后的人用 | 发布 |
+| `/scan_back` | `sensor_msgs/LaserScan`，后相机切出来的一层，倒着进轿厢时用 | 发布 |
 | `/cmd_vel` | `geometry_msgs/Twist`，给底盘 | 发布 |
 | `/speed_limit` | `nav2_msgs/SpeedLimit`，让 Nav2 按限速规划 | 发布 |
 | `/sensor_health` | `xju_interfaces/SensorHealth` | 发布 |

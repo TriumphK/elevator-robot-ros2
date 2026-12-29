@@ -33,7 +33,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `WAIT_CALL` | 叫电梯，等它来 | 门开了 |
 | `YIELD_ENTER` | 按住门，让里面的人先出来，再看哪里有位置 | 没有人在动，有位置。连着让过几趟以后，里面的人出来了就进 |
 | `LOOK` | 从候梯点看不全，到门前面看一眼。让过一趟以后，看到的位置能用就不看了 | 看过了 |
-| `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门 | 到了。位置被占了就换一个，被挡住就退回去重来 |
+| `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门。[倒着进](#倒着进) 的话不用掉头 | 到了。位置被占了就换一个，被挡住就退回去重来 |
 | `WAIT_FLOOR` | 选目标楼层，放开门 | 电梯动了 |
 | `RIDING` | 电梯在动。还没有朝着门的话，走稳以后转过来；到站以后没有人按住门的话，再往门口挪一点 | 停稳了。不是目标楼层就回到 `WAIT_FLOOR`，留在里面 |
 | `IDENTIFY` | 停了，但是不确定是几楼，按住门看标签和激光 | 楼层管理判断出来了 |
@@ -50,6 +50,15 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `LET_GO` | 里面满了，或者一直出不去，放电梯走，过一会儿再来 |
 | `GO_PANEL`、`PRESS` | 用机械臂时，走到按钮面板前面，按按钮 |
 | `PAUSED` | 传感器坏到不能走了，停在原地求助。恢复了按当时的情况接着走 |
+
+### 倒着进
+`enter_backward` 设成 `true`：等电梯的时候就转过身，背对着门；门开了倒着进去，停下时正好朝着门，不用在轿厢里掉头，出来时直接往前走。中途出来让人也一样，往前走出来，等他走了再倒回去。
+
+- **要看得到身后**：背面装一个深度相机，或者有三维激光，有一样就行。[sensor_guard_node](sensor_guard_node.md#看身后) 把后相机切成一层发到 `/scan_back`，这时看门、看人、找空位置都用它和 `/scan_around`
+- **看不到身后就正着进**：两样都没有数据，过 2 s 就转过来朝着门，和原来一样；正在往里倒的时候看不到了，先停下、出来，再转过来进
+- **什么时候叫电梯**：电梯在别的楼层，走到候梯点就先叫，一边转身一边等它来；就在这一层，转好了再叫，免得门开着等
+- **倒车用另一个控制器**：每次导航前往话题 `/controller_selector` 发名字，[行为树](../../xju_pnc/doc/navigation_launch.md) 按它换。倒着进用 `backward_controller`，别的时候用 `forward_controller`
+- 用机械臂时，按完呼梯键在门前面等的那一会儿转过身；门马上就开的话，正对着面板，就直接正着进去
 
 ### 怎么操作电梯
 按 `controls` 的顺序，用第一个现在能用的办法，中途随时会换：
@@ -137,6 +146,9 @@ ros2 topic echo /elevator/prompt --field text
 | `stuck_time` | 2.0 | 里面的人往门口走，停在半路多久，就出去让他 s |
 | `front_time` | 0.3 | 自己停在门的正前方时，用这个代替 `stuck_time` s |
 | `open_timeout` | 10.0 | 门开着、没有人进出，电梯多久不走就出去让一下 s。要比电梯自己关门的时间长，不然每一站都会白出去 |
+| `enter_backward` | false | 等电梯时转过身，倒着进轿厢 |
+| `forward_controller` | `FollowPath` | 倒着进打开时，平时用哪个控制器 |
+| `backward_controller` | `BackIn` | 倒着进时用哪个控制器，在 `config/elevator_nav.yaml` 里 |
 | `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
 | `ask_open_time` | 6.0 | 用机械臂或者请人代按时，到站以后门多久没开就再按一次 s |
 | `prompt_period` | 8.0 | 同一句话隔多久重复 s |
@@ -152,6 +164,7 @@ ros2 topic echo /elevator/prompt --field text
 楼层表、电梯尺寸、候梯点的参数见 [config/elevator.yaml](../config/elevator.yaml) 里的注释。
 
 ### 话题
-- 订阅 `/scan`、`/scan_around`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
+- 订阅 `/scan`、`/scan_around`、`/scan_back`（倒着进时）、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
 - 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/command`、`/elevator/door`（激光看到的门：`open`、`closed`，3 s 没有看清就是 `unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
+- `enter_backward` 打开时还发布 `/look_back`（`std_msgs/Bool`，要不要打开后相机）、`/controller_selector`（`std_msgs/String`，用哪个控制器）
 - 用 Nav2 的动作 `/navigate_to_pose` 走路，用动作 `/press_button` 按按钮
