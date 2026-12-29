@@ -83,4 +83,4 @@ ros2 service call /scheduler/add_task xju_interfaces/srv/AddTask "{name: 文件,
 - 给电梯选派法时，楼小、电梯少，强化学习没有好处：[KTH 学位论文，2015](https://www.kth.se/social/files/588617c2f276547fe1dbf8d2/AJanssonKUgglaLingvall_dkand15.pdf)。所以一定要和调好的规则比，不能只和常见派法比
 - 办公楼什么时候坐电梯的人多：[Designing Buildings](https://www.designingbuildings.co.uk/wiki/Lifts_for_office_buildings)
 - 电池和充电时间：[普渡 BellaBot Pro](https://academy.pudutech.com/en/docs/bei-la-Pro-jian-jie)
-- 机器人种类多、台数多，可以换成 [Open-RMF](https://github.com/open-rmf/rmf_task)。它不考虑机器人占着电梯让人多等
+- 机器人种类多、台数多，可以换成 [Open-RMF](https://github.com/open-rmf/rmf_task)。它的文档里没有提到会考虑机器人占着电梯让人多等

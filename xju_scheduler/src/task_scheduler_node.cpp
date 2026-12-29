@@ -139,14 +139,6 @@ public:
                     table.names.size(), policy_name.c_str());
     }
 
-    ~TaskScheduler() override
-    {
-        if (!profile_file.empty())
-        {
-            save_profile(scheduler->get_profile(), profile_file);
-        }
-    }
-
 private:
     // 一件事分几步走
     enum class Phase
@@ -255,6 +247,11 @@ private:
         {
             scheduler->add_wait(robot.call_day_time, now - robot.call_time);
             robot.call_time = -1.0;
+            // 每坐一趟就存一次，突然断电也不会丢
+            if (!profile_file.empty())
+            {
+                save_profile(scheduler->get_profile(), profile_file);
+            }
         }
         else if (stage == "IDLE" || stage == "GO_GOAL")
         {
