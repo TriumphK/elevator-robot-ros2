@@ -1,0 +1,15 @@
+# 给调度加一件任务：到 from_floor 取东西，送到 to_floor
+# 在一个地方干活，例如巡检，to_floor 留空，load_time 填要干多久
+string name
+uint8 urgency        # 见 ScheduledTask：0 急件，1 普通，2 不急
+string from_floor
+XjuPose from_pose    # 那一层地图里的位置
+string to_floor
+XjuPose to_pose
+float32 load_time    # 在取货的地方停多久 s，0 用默认的
+float32 unload_time  # 在送到的地方停多久 s，0 用默认的
+float32 due          # 多久之内要做完 s，0 按缓急用默认的
+---
+bool success
+int32 id
+string message

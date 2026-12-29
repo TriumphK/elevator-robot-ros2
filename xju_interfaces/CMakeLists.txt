@@ -4,6 +4,7 @@ project(xju_interfaces)
 # find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
@@ -18,14 +19,19 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/ElevatorPrompt.msg"
   "msg/ElevatorCar.msg"
   "msg/ElevatorCommand.msg"
+  "msg/ScheduledTask.msg"
+  "msg/ScheduledRobot.msg"
+  "msg/SchedulerState.msg"
   "srv/XjuTask.srv"
   "srv/KeepOutZone.srv"
   "srv/GetPathInZone.srv"
   "srv/SetFloor.srv"
   "srv/SetFault.srv"
+  "srv/AddTask.srv"
+  "srv/CancelTask.srv"
   "action/GoToFloor.action"
   "action/PressButton.action"
-  DEPENDENCIES geometry_msgs nav_msgs std_msgs
+  DEPENDENCIES builtin_interfaces geometry_msgs nav_msgs std_msgs
 )
 
 if(BUILD_TESTING)
