@@ -29,6 +29,7 @@
 | `ackermann_teleop.py` | 窗口键盘遥控阿克曼、三轮车 | [说明](doc/ackermann_teleop_launch.md) |
 | `classic_world_to_gz.py` | 把 Gazebo Classic 的场景转成 Harmonic 的 | [说明](doc/classic_world_to_gz.md) |
 | `sensor_fault_node` | 让某个传感器、和电梯的通信出故障，测试备用方案用 | [说明](doc/sensor_fault_node.md) |
+| `battery_sim_node` | 仿真的电池：走路耗电，停在充电桩旁边就充电 | [说明](doc/battery_sim_node.md) |
 | `elevator_server_node` | 电梯那一侧的通信接口 | [说明](doc/elevator_server_node.md) |
 | `button_arm_node` | 代替机械臂按电梯的按钮 | [说明](doc/button_arm_node.md) |
 | `elevator_passenger_node` | 会进出电梯的乘客，有十几种场面 | [说明](doc/elevator_passenger_node.md) |

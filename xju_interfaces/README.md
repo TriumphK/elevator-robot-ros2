@@ -21,6 +21,8 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `msg/ElevatorPrompt` | 机器人对人说的话 | `elevator_coordinator_node` 发布，`voice_node` 念出来 |
 | `msg/ElevatorCommand` | 要电梯去哪一层、按不按住门 | `elevator_coordinator_node` 发布，`elevator_link_node` 转给电梯 |
 | `msg/ElevatorCar` | 电梯自己报告的楼层和门，通信好不好 | `elevator_link_node` 发布 |
+| `msg/SchedulerState` | 还没做完和最近做完的任务，每台机器人的电量、在做什么 | `xju_scheduler` 的 `task_scheduler_node` 发布 |
+| `msg/ScheduledTask`、`msg/ScheduledRobot` | 一件任务、一台机器人 | `SchedulerState` 的成员 |
 
 ### 服务
 
@@ -31,6 +33,8 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `srv/GetPathInZone` | `/xju_zone_path` | `coverage_path_planner` 的 `path_planning_node` |
 | `srv/SetFloor` | `/elevator/set_floor` | `xju_elevator` 的 `floor_manager_node`，人告诉机器人现在是几楼 |
 | `srv/SetFault` | `/set_fault` | `xju_simu` 的 `sensor_fault_node`，仿真里让传感器、通信出故障 |
+| `srv/AddTask` | `/scheduler/add_task` | `xju_scheduler` 的 `task_scheduler_node`，提一件任务 |
+| `srv/CancelTask` | `/scheduler/cancel_task` | 同上，取消还没有开始做的任务 |
 
 ### 动作
 
@@ -39,7 +43,7 @@ ros2 interface show xju_interfaces/srv/XjuTask
 | `action/GoToFloor` | `/go_to_floor` | `xju_elevator` 的 `elevator_coordinator_node`，去某一层的某个位置 |
 | `action/PressButton` | `/press_button` | 机械臂的程序，按电梯的按钮。仿真里是 `xju_simu` 的 `button_arm_node` |
 
-具体怎么调用见各功能包的说明：[任务状态机](../xju_pnc/doc/state_machine_node.md)、[禁行区](../xju_costmap_plugins/doc/keep_out_layer.md)、[覆盖路径](../coverage_path_planner/doc/path_planning_launch.md)、[乘电梯](../xju_elevator/doc/elevator_coordinator_node.md)、[按电梯按钮](../xju_simu/doc/button_arm_node.md)、[传感器故障](../xju_simu/doc/sensor_fault_node.md)。
+具体怎么调用见各功能包的说明：[任务状态机](../xju_pnc/doc/state_machine_node.md)、[禁行区](../xju_costmap_plugins/doc/keep_out_layer.md)、[覆盖路径](../coverage_path_planner/doc/path_planning_launch.md)、[乘电梯](../xju_elevator/doc/elevator_coordinator_node.md)、[按电梯按钮](../xju_simu/doc/button_arm_node.md)、[传感器故障](../xju_simu/doc/sensor_fault_node.md)、[调度](../xju_scheduler/doc/task_scheduler_node.md)。
 
 ### 和原工程的对应关系
 

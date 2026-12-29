@@ -1,0 +1,5 @@
+# 取消一件还没有开始做的任务
+int32 id
+---
+bool success
+string message

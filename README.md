@@ -2,6 +2,7 @@
 会自己乘电梯的移动机器人，ROS 2 仿真和导航工程。
 
 - **乘电梯**：给一个目标楼层和位置，机器人自己叫电梯、选楼层、进出电梯、换地图，再走到目标位置，不需要人帮忙。操作电梯靠和电梯通信，或者用机械臂按按钮；电梯里有人就让人先走、挑空着的地方停、满了等下一趟；进出电梯会用中文说一声自己去几楼、要出来了。传感器或者通信坏了自动换备用的办法，实在走不了就停下求助，见 [xju_elevator](xju_elevator/README.md)
+- **派活和充电**：一台或者几台机器人，哪台做哪件、先做哪件、什么时候充电，自动安排。可以用调好的规则，也可以用强化学习训练出来的网络，见 [xju_scheduler](xju_scheduler/README.md)
 - **建图、定位、导航、覆盖清扫、感知**：把 ROS 1 工程 [xju-robot](https://github.com/TriumphK/xju-robot) 的全部功能按 ROS 2 的规范重新写了一遍
 
 代码写法参照 [Learning_ROS2_Foxy_FromZXZ](https://github.com/TriumphK/Learning_ROS2_Foxy_FromZXZ)。每个 launch 和可执行程序都有一份 md 说明，放在各功能包的 `doc/` 目录下。
@@ -89,6 +90,8 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | 乘电梯 | `xju_simu elevator_world_launch.py` | `xju_elevator elevator_launch.py` | [md](xju_elevator/doc/elevator_launch.md) |
 | 用机械臂按电梯 | `xju_simu elevator_world_launch.py arm:=true` | 同上 | [md](xju_simu/doc/button_arm_node.md) |
 | 有人、传感器坏了、通信断了还能不能乘电梯 | `xju_simu elevator_world_launch.py` | 同上，加 `ros2 run xju_elevator elevator_trial.py` | [md](xju_elevator/doc/elevator_trial.md) |
+| 给机器人派活、安排充电 | `xju_simu elevator_world_launch.py` | `xju_elevator elevator_launch.py`、`xju_scheduler scheduler_launch.py sim_battery:=true` | [md](xju_scheduler/doc/scheduler_launch.md) |
+| 几台机器人一起工作一天，看调度怎么派活 | 不用启动 | `xju_scheduler fleet_sim_launch.py` | [md](xju_scheduler/doc/fleet_sim_launch.md) |
 | 改机器人说的话、换个声音 | 不用启动 | `ros2 run xju_elevator make_voice.py` | [md](xju_elevator/doc/make_voice.md) |
 | 视觉 SLAM | `xju_simu vslam_world_launch.py` | `xju_slam xju_rtabmap_launch.py` | [md](xju_slam/doc/xju_rtabmap_launch.md) |
 
@@ -111,6 +114,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | --- | --- | --- |
 | [xju_interfaces](xju_interfaces/README.md) | 消息、服务和动作 | 分散在各个包里 |
 | [xju_elevator](xju_elevator/README.md) | 乘电梯：和电梯通信、流程、礼让、语音播报、楼层判断、传感器监视和备用方案 | 无 |
+| [xju_scheduler](xju_scheduler/README.md) | 给机器人派活、安排充电，规则和强化学习两种办法 | 无 |
 | [xju_gz_plugins](xju_gz_plugins/README.md) | 能载人载车的电梯，Gazebo 插件 | 无 |
 | [xju_simu](xju_simu/README.md) | 场景、三种车型、遥控 | `simu` |
 | [xju_slam](xju_slam/README.md) | 建图、定位、地图 | `slam` |
