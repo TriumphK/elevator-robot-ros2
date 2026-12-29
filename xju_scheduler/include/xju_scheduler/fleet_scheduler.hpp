@@ -29,10 +29,19 @@ public:
         CHARGING
     };
 
+    // 在不在用电梯
+    enum class LiftUse
+    {
+        NONE,
+        WAITING, // 在电梯口等
+        INSIDE   // 在轿厢里
+    };
+
     struct Robot
     {
         std::string name;
         State state = State::OFFLINE;
+        LiftUse lift_use = LiftUse::NONE;
         int floor = 0;      // 做完手头的事以后在哪一层
         double walk = 20.0; // 离电梯口多远 s
         double battery = 1.0;
@@ -197,10 +206,16 @@ public:
         robots[id].walk = walk;
     }
 
+    void set_lift_use(int id, LiftUse use)
+    {
+        robots[id].lift_use = use;
+    }
+
     // 联系不上了，或者出了故障。手头的任务由 fail_task 处理
     void set_offline(int id)
     {
         robots[id].state = State::OFFLINE;
+        robots[id].lift_use = LiftUse::NONE;
         release_charger(id);
     }
 
@@ -388,6 +403,8 @@ private:
         view.time = time;
         view.robot = id;
         view.wait_ratio = wait_ratio;
+        view.lift_waiting = 0;
+        view.lift_inside = 0;
         view.robots.resize(robots.size());
         int used = 0;
         for (size_t i = 0; i < robots.size(); ++i)
@@ -401,6 +418,8 @@ private:
             out.battery = robot.battery;
             out.free_time = 0.0;
             used += out.charging || robot.state == State::GOING_CHARGE ? 1 : 0;
+            view.lift_waiting += robot.lift_use == LiftUse::WAITING ? 1 : 0;
+            view.lift_inside += robot.lift_use == LiftUse::INSIDE ? 1 : 0;
             if (robot.state == State::OFFLINE)
             {
                 out.free_time = 7200.0;

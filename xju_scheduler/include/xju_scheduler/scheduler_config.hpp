@@ -84,6 +84,7 @@ inline LiftParams load_lift(rclcpp::Node& node, const FloorTable& table)
     lift.start_stop = node.declare_parameter("lift.start_stop", lift.start_stop);
     lift.robot_enter = node.declare_parameter("lift.robot_enter", lift.robot_enter);
     lift.robot_leave = node.declare_parameter("lift.robot_leave", lift.robot_leave);
+    lift.robot_limit = static_cast<int>(node.declare_parameter("lift.robot_limit", lift.robot_limit));
     return lift;
 }
 

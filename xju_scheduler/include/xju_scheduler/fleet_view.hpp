@@ -71,6 +71,8 @@ struct FleetView
     std::vector<TaskView> tasks;
     int free_chargers = 0;
     double wait_ratio = 1.0;
+    int lift_waiting = 0; // 有几台机器人在等电梯
+    int lift_inside = 0;  // 轿厢里有几台机器人
 };
 
 enum CandidateKind

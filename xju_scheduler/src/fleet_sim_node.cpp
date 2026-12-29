@@ -270,21 +270,14 @@ private:
             }
             else if (lift.get_next() <= time)
             {
-                double leave = 0.0;
-                const int arrived = lift.process(leave);
-                for (size_t i = 0; i < robots.size(); ++i)
+                lift.process();
+                for (const int id : lift.get_boarded())
                 {
-                    // 刚刚进了轿厢
-                    if (robots[i]->step == Step::IN_LIFT && lift.is_riding(static_cast<int>(i)) && !riding[i])
-                    {
-                        riding[i] = true;
-                        set_stage(*robots[i], "ENTERING");
-                    }
+                    set_stage(*robots[id], "ENTERING");
                 }
-                if (arrived >= 0)
+                for (const auto& item : lift.get_arrived())
                 {
-                    riding[arrived] = false;
-                    robots[arrived]->next = leave;
+                    robots[item.robot]->next = item.time;
                 }
             }
             else if (task <= time)
@@ -313,7 +306,6 @@ private:
     // 同一天、没有机器人的电梯，用来算机器人让人多等了多久
     void run_alone(double time)
     {
-        double leave = 0.0;
         while (true)
         {
             const double person =
@@ -328,7 +320,7 @@ private:
             }
             else
             {
-                alone.process(leave);
+                alone.process();
             }
         }
     }
@@ -410,8 +402,9 @@ private:
                         count[k], 100.0 * on_time[k] / std::max(1, count[k]), late[k] / std::max(1, count[k]));
         }
         RCLCPP_INFO(this->get_logger(),
-                    "%zu of %zu tasks finished, %d rides, passengers spent %.0f more minutes, lowest battery %.0f%%.",
-                    done.size(), scenario.tasks.size(), rides,
+                    "%zu of %zu tasks finished, %d rides in %d trips, passengers spent %.0f more minutes, lowest "
+                    "battery %.0f%%.",
+                    done.size(), scenario.tasks.size(), rides, lift.trips,
                     (lift.get_people_time(now) - alone.get_people_time(now)) / 60.0, 100.0 * lowest);
         RCLCPP_INFO(this->get_logger(), "The day is over.");
     }
@@ -423,7 +416,6 @@ private:
     std::vector<std::string> names;
     std::vector<Pose> charger_poses;
     std::vector<std::unique_ptr<Robot>> robots;
-    std::array<bool, MAX_ROBOTS> riding{};
     DayScenario scenario;
     double speed;
     double start;

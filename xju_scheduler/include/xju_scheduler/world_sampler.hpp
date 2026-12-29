@@ -119,25 +119,42 @@ class WorldSampler
 public:
     WorldSampler()
     {
-        for (int i = 0; i < LEVELS; ++i)
-        {
-            World world;
-            world.day.population = 100.0 + 100.0 * i;
-            world.day.tasks = 160.0;
-            measure_profile(world, 200, 700000 + 1000 * i);
-            profiles[i] = world.profile;
-        }
+        run_parallel(
+            2 * SIZES * LEVELS,
+            [this]
+            {
+                return [this](int n)
+                {
+                    const int limit = n / (SIZES * LEVELS);
+                    const int size = n / LEVELS % SIZES;
+                    const int level = n % LEVELS;
+                    World world;
+                    world.lift.robot_limit = 1 + limit;
+                    world.robot.robots = 2 * (size + 1);
+                    world.robot.chargers = size + 1;
+                    world.day.population = 100.0 + 100.0 * level;
+                    world.day.tasks = 55.0 * world.robot.robots;
+                    measure_profile(world, 150, 700000 + 1000 * n);
+                    profiles[limit][size][level] = world.profile;
+                };
+            },
+            get_threads());
     }
 
-    // 楼里有 population 个人时，平时等电梯多久。用量好的几档按比例算
-    WaitProfile get_profile(double population) const
+    // 楼里有 population 个人、robots 台机器人时，平时等电梯多久。用量好的几档按比例算
+    WaitProfile get_profile(double population, int robots, int limit) const
     {
         const double x = std::min(std::max((population - 100.0) / 100.0, 0.0), LEVELS - 1.001);
+        const double y = std::min(std::max(0.5 * robots - 1.0, 0.0), SIZES - 1.001);
         const int i = static_cast<int>(x);
+        const int j = static_cast<int>(y);
+        const auto& grid = profiles[limit - 1];
         WaitProfile profile;
         for (int k = 0; k < WaitProfile::BINS; ++k)
         {
-            profile.mean[k] = profiles[i].mean[k] + (x - i) * (profiles[i + 1].mean[k] - profiles[i].mean[k]);
+            const double a = grid[j][i].mean[k] + (x - i) * (grid[j][i + 1].mean[k] - grid[j][i].mean[k]);
+            const double b = grid[j + 1][i].mean[k] + (x - i) * (grid[j + 1][i + 1].mean[k] - grid[j + 1][i].mean[k]);
+            profile.mean[k] = a + (y - j) * (b - a);
         }
         return profile;
     }
@@ -146,10 +163,18 @@ public:
     {
         World world;
         const double size = random.uniform();
-        const int robots = size < 0.2 ? 1 : size < 0.45 ? 2 : size < 0.8 ? 3 : 4;
+        const int robots = size < 0.10   ? 1
+                           : size < 0.25 ? 2
+                           : size < 0.45 ? 3
+                           : size < 0.63 ? 4
+                           : size < 0.73 ? 5
+                           : size < 0.83 ? 6
+                           : size < 0.90 ? 7
+                                         : 8;
         world.robot.robots = robots;
-        world.robot.chargers = robots == 1 || (robots == 2 && random.uniform() < 0.3) ? 1 : 2;
-        world.day.tasks = robots * random.uniform(20.0, robots == 1 ? 70.0 : 85.0);
+        world.robot.chargers = robots == 2 && random.uniform() < 0.7 ? 2 : (robots + 1) / 2;
+        world.day.tasks = robots * random.uniform(20.0, robots == 1 ? 70.0 : 85.0 - 6.0 * std::max(0, robots - 4));
+        world.lift.robot_limit = random.uniform() < 0.6 ? 2 : 1;
         world.day.population = random.uniform(50.0, 400.0);
         world.day.due[URGENT] *= random.uniform(0.7, 1.5);
         world.day.due[NORMAL] *= random.uniform(0.7, 1.5);
@@ -160,7 +185,7 @@ public:
         world.day.share[URGENT] = random.uniform(0.08, 0.22);
         world.day.share[FLEXIBLE] = random.uniform(0.15, 0.35);
         world.day.share[NORMAL] = 1.0 - world.day.share[URGENT] - world.day.share[FLEXIBLE];
-        world.profile = get_profile(world.day.population);
+        world.profile = get_profile(world.day.population, robots, world.lift.robot_limit);
         trouble = Trouble();
         if (random.uniform() < 0.15)
         {
@@ -178,7 +203,8 @@ public:
 
 private:
     static constexpr int LEVELS = 4;
-    std::array<WaitProfile, LEVELS> profiles;
+    static constexpr int SIZES = 4;
+    std::array<std::array<std::array<WaitProfile, LEVELS>, SIZES>, 2> profiles; // 一趟几台、一共几台、多少人
 };
 
 /*

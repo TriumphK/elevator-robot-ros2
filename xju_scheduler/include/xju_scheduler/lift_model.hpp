@@ -13,7 +13,8 @@ namespace xju_scheduler
 /*
     一部电梯，人和机器人一起用
     ---顺着一个方向走，沿途停靠同方向的人，走完再掉头；没有人叫就停在原地
-    ---人先出先进，机器人最后进；位置不够，或者里面已经有一台机器人，就等下一趟。和现在的乘梯程序一样
+    ---人先出先进，机器人最后进；位置不够，或者里面已经有 robot_limit 台机器人，就等下一趟
+    ---一趟能坐两台时，同一层等着的一起上，半路还有位置也可以再上来一台。不专门等
     ---按事件往前推：get_next() 是下一件事的时刻，到时候调用 process()
 */
 class LiftModel
@@ -44,12 +45,15 @@ public:
         floor = 0;
         dir = 0;
         load = 0;
-        rider = -1;
+        riders.clear();
+        boarded.clear();
+        arrived.clear();
         next = NEVER;
         people = 0;
         people_time = 0.0;
         updated = time;
         stops = 0;
+        trips = 0;
     }
 
     // 这段时间里电梯停用，门关着不走
@@ -108,18 +112,51 @@ public:
     // 这台机器人现在在不在轿厢里
     bool is_riding(int robot) const
     {
-        return rider == robot;
+        return std::find(riders.begin(), riders.end(), robot) != riders.end();
     }
 
-    // 处理 get_next() 时刻的事。有机器人到站就返回它的编号，leave_time 是它完全出来的时刻；否则返回 -1
-    int process(double& leave_time)
+    // 有几台机器人在等
+    int count_waiting() const
+    {
+        return static_cast<int>(
+            std::count_if(robots.begin(), robots.end(), [](const Robot& robot) { return robot.calling; }));
+    }
+
+    // 轿厢里有几台机器人
+    int count_riding() const
+    {
+        return static_cast<int>(riders.size());
+    }
+
+    // 到站的机器人，和它完全出来的时刻
+    struct Arrival
+    {
+        int robot;
+        double time;
+    };
+
+    // 刚才 process() 时开始进轿厢的机器人
+    const std::vector<int>& get_boarded() const
+    {
+        return boarded;
+    }
+
+    // 刚才 process() 时到站的机器人
+    const std::vector<Arrival>& get_arrived() const
+    {
+        return arrived;
+    }
+
+    // 处理 get_next() 时刻的事
+    void process()
     {
         const double time = next;
-        int arrived = -1;
+        boarded.clear();
+        arrived.clear();
         switch (phase)
         {
             case Phase::MOVING:
-                arrived = arrive(time, leave_time);
+                arrive(time);
                 break;
             case Phase::BOARDING:
                 board(time);
@@ -131,10 +168,10 @@ public:
                 next = NEVER;
                 break;
         }
-        return arrived;
     }
 
     int stops = 0; // 一共停靠了几次
+    int trips = 0; // 有机器人坐的一共几趟，两台一起坐算一趟
 
 private:
     enum class Phase
@@ -164,7 +201,7 @@ private:
 
     bool can_take_robot() const
     {
-        return rider < 0 && load + params.robot_size <= params.capacity;
+        return static_cast<int>(riders.size()) < params.robot_limit && load + params.robot_size <= params.capacity;
     }
 
     int find_robot(int at, int way) const
@@ -191,7 +228,8 @@ private:
 
     bool has_stop(int at) const
     {
-        return inside[at] > 0 || (rider >= 0 && robots[rider].to == at);
+        return inside[at] > 0 ||
+               std::any_of(riders.begin(), riders.end(), [&](int robot) { return robots[robot].to == at; });
     }
 
     // 现在的方向上，前面还有没有要停的地方
@@ -315,7 +353,7 @@ private:
         }
     }
 
-    int arrive(double time, double& leave_time)
+    void arrive(double time)
     {
         ++stops;
         floor = goal;
@@ -330,18 +368,21 @@ private:
             load -= inside[floor];
             inside[floor] = 0;
         }
-        int arrived = -1;
-        if (rider >= 0 && robots[rider].to == floor)
+        for (size_t i = 0; i < riders.size();)
         {
-            t += params.robot_leave;
-            leave_time = t;
-            arrived = rider;
+            const int robot = riders[i];
+            if (robots[robot].to != floor)
+            {
+                ++i;
+                continue;
+            }
+            t += params.robot_leave + (riders.size() > 1 ? params.robot_pass : 0.0);
+            arrived.push_back({robot, t});
             load -= params.robot_size;
-            rider = -1;
+            riders.erase(riders.begin() + static_cast<long>(i));
         }
         phase = Phase::BOARDING;
         next = t;
-        return arrived;
     }
 
     void board(double time)
@@ -369,14 +410,15 @@ private:
                 t += params.person_move;
             }
             queue.erase(queue.begin(), queue.begin() + static_cast<long>(count));
-            const int robot = find_robot(floor, dir);
-            if (robot >= 0 && can_take_robot())
+            for (int robot = find_robot(floor, dir); robot >= 0 && can_take_robot(); robot = find_robot(floor, dir))
             {
                 robots[robot].calling = false;
                 robots[robot].waited = t - robots[robot].time;
-                rider = robot;
+                trips += riders.empty() ? 1 : 0;
+                t += boarded.empty() ? params.robot_enter : params.robot_follow;
+                riders.push_back(robot);
+                boarded.push_back(robot);
                 load += params.robot_size;
-                t += params.robot_enter;
             }
         }
         if (t > time)
@@ -419,7 +461,9 @@ private:
     int goal = 0;
     int dir = 0;
     int load = 0;
-    int rider = -1;
+    std::vector<int> riders; // 轿厢里的机器人，先进的在前
+    std::vector<int> boarded;
+    std::vector<Arrival> arrived;
     double depart_time = 0.0;
     double next = NEVER;
     int people = 0;
