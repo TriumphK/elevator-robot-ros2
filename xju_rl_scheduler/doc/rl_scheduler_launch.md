@@ -20,7 +20,7 @@ ros2 run xju_scheduler scheduler_trial.py
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `policy_file` | `rl_v1.txt` | 用哪个网络，默认在 `config/` 下面找，也可以写完整路径 |
+| `policy_file` | `rl_v2.txt` | 用哪个网络，默认在 `config/` 下面找，也可以写完整路径 |
 | `sim_battery`、`battery_faster`、`clock_start`、`building_file`、`use_sim_time` | | 和 [scheduler_launch.py](../../xju_scheduler/doc/scheduler_launch.md#参数) 一样 |
 | `params_file` | `xju_scheduler/config/scheduler.yaml` | 机器人、充电桩、电池，和规则法用同一份 |
 

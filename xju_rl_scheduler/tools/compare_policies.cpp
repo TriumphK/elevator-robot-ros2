@@ -20,7 +20,8 @@ using xju_rl_scheduler::RlPolicy;
     比较几种派活的办法，打印成表格
     ---每种都跑同样的日子，这些日子训练和调参时都没有用过
     ---load 是忙闲不同的几种情况；change 是和训练时不一样的情况，看换了条件还行不行
-    用法: compare_policies 网络文件 load|change [天数] [往前推演跑几天，0 就不跑]
+    ---team 是两台机器人能不能坐同一趟电梯，机器人从少到多各比一遍
+    用法: compare_policies 网络文件 load|change|team [天数] [往前推演跑几天，0 就不跑]
 */
 using Select = std::function<int(const FleetSimulator&)>;
 using MakeSelect = std::function<Select()>;
@@ -68,11 +69,9 @@ static double get_mean_cost(const std::vector<DayResult>& results)
     return sum / results.size();
 }
 
-static void print_row(const std::string& name, const std::vector<DayResult>& results,
-                      const std::vector<DayResult>& base)
+static DayResult add_days(const std::vector<DayResult>& results)
 {
     DayResult sum;
-    sum.lowest = 1.0;
     for (const auto& day : results)
     {
         for (int k = 0; k < 3; ++k)
@@ -82,14 +81,24 @@ static void print_row(const std::string& name, const std::vector<DayResult>& res
         }
         sum.people_delay += day.people_delay;
         sum.rides += day.rides;
+        sum.trips += day.trips;
         sum.peak_rides += day.peak_rides;
+        sum.lift_wait += day.lift_wait;
         sum.price += day.price;
         sum.flat += day.flat;
         sum.lowest = std::min(sum.lowest, day.lowest);
     }
+    return sum;
+}
+
+// 比 base 多扣百分之几，同一天相减再平均，± 是 95% 的范围
+static std::string get_difference(const std::vector<DayResult>& results, const std::vector<DayResult>& base)
+{
+    if (&results == &base)
+    {
+        return "";
+    }
     const double n = static_cast<double>(results.size());
-    std::printf("| %s | %.0f |", name.c_str(), get_mean_cost(results));
-    // 和规则法比，同一天相减
     double mean = 0.0;
     double base_mean = 0.0;
     for (size_t i = 0; i < results.size(); ++i)
@@ -102,15 +111,18 @@ static void print_row(const std::string& name, const std::vector<DayResult>& res
     {
         square += std::pow(results[i].cost - base[i].cost - mean, 2.0);
     }
-    if (&results == &base)
-    {
-        std::printf(" |");
-    }
-    else
-    {
-        std::printf(" %+.1f%% ± %.1f |", 100.0 * mean / base_mean,
-                    100.0 * 1.96 * std::sqrt(square / (n - 1.0) / n) / base_mean);
-    }
+    char text[64];
+    std::snprintf(text, sizeof(text), "%+.1f%% ± %.1f", 100.0 * mean / base_mean,
+                  100.0 * 1.96 * std::sqrt(square / (n - 1.0) / n) / base_mean);
+    return text;
+}
+
+static void print_row(const std::string& name, const std::vector<DayResult>& results,
+                      const std::vector<DayResult>& base)
+{
+    const DayResult sum = add_days(results);
+    const double n = static_cast<double>(results.size());
+    std::printf("| %s | %.0f | %s |", name.c_str(), get_mean_cost(results), get_difference(results, base).c_str());
     for (int k = 0; k < 3; ++k)
     {
         std::printf(" %.1f%% |", 100.0 * sum.on_time[k] / std::max(1, sum.count[k]));
@@ -133,7 +145,7 @@ static std::vector<Situation> make_loads()
 {
     std::vector<Situation> list;
     const std::vector<std::pair<int, std::vector<double>>> loads = {
-        {1, {30.0, 50.0}}, {2, {80.0, 120.0}}, {3, {120.0, 180.0, 230.0}}, {4, {240.0}}};
+        {1, {30.0, 50.0}}, {2, {80.0, 120.0}}, {3, {120.0, 180.0, 230.0}}, {4, {240.0}}, {6, {360.0}}, {8, {480.0}}};
     for (const auto& item : loads)
     {
         for (const double tasks : item.second)
@@ -179,17 +191,68 @@ static std::vector<Situation> make_changes()
     return list;
 }
 
+// 一趟坐一台和一趟能坐两台，两种派活的办法各比一遍
+static void compare_team(const RlPolicy& net, int days)
+{
+    const std::vector<std::pair<int, double>> loads = {{2, 120.0}, {3, 180.0}, {4, 240.0},
+                                                       {5, 300.0}, {6, 360.0}, {8, 480.0}};
+    const RulePolicy rule = make_rule();
+    std::printf(
+        "| 机器人，每天约几件任务 | 派法 | 一趟几台 | 平均一天扣几分 | 和一趟一台比 | 急件准时 | 普通准时 | "
+        "让人一共多等 min | 机器人坐几次，电梯几趟 | 机器人每次等电梯 s |\n");
+    std::printf("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n");
+    for (const auto& load : loads)
+    {
+        std::array<Situation, 2> situations;
+        for (int k = 0; k < 2; ++k)
+        {
+            situations[k].world = make_world(load.first, load.second);
+            situations[k].world.lift.robot_limit = k + 1;
+            measure_profile(situations[k].world, 300, 800000);
+        }
+        for (const bool learned : {false, true})
+        {
+            const auto make = [&]
+            {
+                return [&, learned](const FleetSimulator& sim) {
+                    return learned ? net.select(sim.get_view(), sim.get_candidates(), sim.get_estimator())
+                                   : select_rule(rule, sim);
+                };
+            };
+            const auto alone = run_days(situations[0], make, days);
+            const auto together = run_days(situations[1], make, days);
+            for (const auto* results : {&alone, &together})
+            {
+                const DayResult sum = add_days(*results);
+                const double n = static_cast<double>(days);
+                std::printf("| %d 台，%.0f 件 | %s | %d | %.0f | %s | %.1f%% | %.1f%% | %.0f | %.0f, %.0f | %.0f |\n",
+                            load.first, load.second, learned ? "RL" : "规则法", results == &alone ? 1 : 2,
+                            get_mean_cost(*results), get_difference(*results, alone).c_str(),
+                            100.0 * sum.on_time[URGENT] / std::max(1, sum.count[URGENT]),
+                            100.0 * sum.on_time[NORMAL] / std::max(1, sum.count[NORMAL]), sum.people_delay / n,
+                            sum.rides / n, sum.trips / n, 60.0 * sum.lift_wait / std::max(1, sum.rides));
+            }
+            std::fflush(stdout);
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     RlPolicy net;
     if (argc < 3 || !net.load(argv[1]))
     {
-        std::printf("用法: compare_policies 网络文件 load|change [天数] [往前推演跑几天，0 就不跑]\n");
+        std::printf("用法: compare_policies 网络文件 load|change|team [天数] [往前推演跑几天，0 就不跑]\n");
         return 1;
     }
     const std::string kind = argv[2];
     const int days = argc > 3 ? std::atoi(argv[3]) : 1000;
     const int ahead = std::min(days, argc > 4 ? std::atoi(argv[4]) : 0);
+    if (kind == "team")
+    {
+        compare_team(net, days);
+        return 0;
+    }
     for (Situation& situation : kind == "change" ? make_changes() : make_loads())
     {
         measure_profile(situation.world, 300, 800000);

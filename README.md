@@ -132,6 +132,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 更多内容：
 - [和 xju-robot 的对应关系、改了哪些问题](doc/migration.md)
 - [验证情况](doc/verification.md)
+- [思路和取舍：试过什么、为什么这样做](doc/design_notes.md)
 
 ### 下一步
 乘电梯现在只在仿真里跑通了，真车、真的电梯和真的机械臂都还没有试过。建议按这个顺序：

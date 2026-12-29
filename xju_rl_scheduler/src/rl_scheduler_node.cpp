@@ -17,13 +17,7 @@ using xju_rl_scheduler::RlPolicy;
 */
 static NamedPolicy make_rl_policy(rclcpp::Node& node, int robots)
 {
-    std::string file = node.declare_parameter("policy_file", std::string("rl_v1.txt"));
-    if (robots > RlPolicy::TRAINED_ROBOTS)
-    {
-        RCLCPP_ERROR(node.get_logger(), "The network is trained for up to %d robots, use the rules instead.",
-                     RlPolicy::TRAINED_ROBOTS);
-        return make_rule_policy();
-    }
+    std::string file = node.declare_parameter("policy_file", std::string("rl_v2.txt"));
     if (!file.empty() && file[0] != '/')
     {
         file = ament_index_cpp::get_package_share_directory("xju_rl_scheduler") + "/config/" + file;
@@ -32,6 +26,12 @@ static NamedPolicy make_rl_policy(rclcpp::Node& node, int robots)
     if (!net->load(file))
     {
         RCLCPP_ERROR(node.get_logger(), "Can not load %s, use the rules instead.", file.c_str());
+        return make_rule_policy();
+    }
+    if (robots > net->get_max_robots())
+    {
+        RCLCPP_ERROR(node.get_logger(), "The network is trained for up to %d robots, use the rules instead.",
+                     net->get_max_robots());
         return make_rule_policy();
     }
     return {"rl", [net](const FleetView& view, const std::vector<Candidate>& items, const Estimator& estimator)

@@ -17,8 +17,8 @@
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `policy_file` | `rl_v1.txt` | 用哪个网络，默认在 `config/` 下面找，也可以写完整路径 |
+| `policy_file` | `rl_v2.txt` | 用哪个网络，默认在 `config/` 下面找，也可以写完整路径 |
 
 其余的在 `xju_scheduler` 的 [scheduler.yaml](../../xju_scheduler/config/scheduler.yaml) 里。
 
-网络读不了，或者机器人超过 4 台，会自动改用规则法，日志里报错。`/scheduler/state` 里的 `policy` 是现在用的办法：`rl` 或者 `rule`。
+网络读不了，会自动改用规则法，日志里报错。第一版的 `rl_v1.txt` 只练过 4 台以内，超过 4 台时也改用规则法。`/scheduler/state` 里的 `policy` 是现在用的办法：`rl` 或者 `rule`。

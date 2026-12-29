@@ -19,7 +19,7 @@ def generate_launch_description():
     use_sim_time = DeclareLaunchArgument(name="use_sim_time", default_value="true")
     building_file = DeclareLaunchArgument(name="building_file", default_value=os.path.join(get_package_share_directory("xju_elevator"), "config", "elevator.yaml"), description="楼层和电梯的配置")
     params_file = DeclareLaunchArgument(name="params_file", default_value=os.path.join(get_package_share_directory("xju_scheduler"), "config", "scheduler.yaml"), description="机器人、充电桩和派活的配置")
-    policy_file = DeclareLaunchArgument(name="policy_file", default_value="rl_v1.txt", description="网络文件, 默认在 config 下面找, 也可以写完整路径")
+    policy_file = DeclareLaunchArgument(name="policy_file", default_value="rl_v2.txt", description="网络文件, 默认在 config 下面找, 也可以写完整路径")
     clock_start = DeclareLaunchArgument(name="clock_start", default_value="-1.0", description="仿真时刻 0 当作几点, 小于 0 用电脑的时间")
     sim_battery = DeclareLaunchArgument(name="sim_battery", default_value="false", description="是否启动仿真的电池")
     battery_faster = DeclareLaunchArgument(name="battery_faster", default_value="1.0", description="仿真的电池, 耗电和充电比真的快多少倍")
