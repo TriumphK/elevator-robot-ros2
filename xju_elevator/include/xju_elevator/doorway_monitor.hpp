@@ -115,6 +115,7 @@ public:
         everyone.reset();
         inside_only.reset();
         tracker.reset();
+        parked = false;
         std::fill(spot_states.begin(), spot_states.end(), SpotState::UNSEEN);
     }
 
@@ -231,10 +232,23 @@ public:
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。scan 最好四周都看得到，人多半站在机器人旁边和身后
-    // riding 是电梯在走。走的时候、自己在动的时候一直重新开始，这期间挪了位置不算
-    void track(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser, const Pose2D& robot, bool riding,
-               double time)
+    // mount 是激光装在车上的哪里，odom 是里程计给的位姿，riding 是电梯在走
+    // 走的时候、自己在动的时候一直重新开始，这期间挪了位置不算。自己动没动只看里程计，站着的时候也按刚停下时的位姿算：
+    // 定位自己会漂几厘米，按它算，站着的人看起来也在动
+    void track(const sensor_msgs::msg::LaserScan& scan, const Pose2D& mount, const Pose2D& robot, const Pose2D& odom,
+               bool riding, double time)
     {
+        const Pose2D step = relative_to(parked_odom, odom);
+        const bool restart = riding || !parked || std::hypot(step.x, step.y) > params.own_distance ||
+                             std::fabs(step.yaw) > params.own_angle;
+        if (restart)
+        {
+            parked = true;
+            parked_pose = robot;
+            parked_odom = odom;
+        }
+        const Pose2D here = compose(parked_pose, relative_to(parked_odom, odom));
+        const Pose2D laser = compose(here, mount);
         std::vector<Point2D> points;
         for (size_t i = 0; i < scan.ranges.size(); ++i)
         {
@@ -245,19 +259,13 @@ public:
             }
             const double angle = laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
             const Point2D point{laser.x + range * std::cos(angle), laser.y + range * std::sin(angle)};
-            if (is_people_area(point) && std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius)
+            if (is_people_area(point) && std::hypot(point.x - here.x, point.y - here.y) > size.robot_radius)
             {
                 points.push_back(point);
             }
         }
         tracker.update(points, time);
-        const bool moved = std::hypot(robot.x - parked_pose.x, robot.y - parked_pose.y) > params.own_distance ||
-                           std::fabs(normalize_angle(robot.yaw - parked_pose.yaw)) > params.own_angle;
-        if (moved)
-        {
-            parked_pose = robot;
-        }
-        if (moved || riding)
+        if (restart)
         {
             tracker.restart();
         }
@@ -630,7 +638,9 @@ private:
     People everyone;         // 轿厢里和门口
     People inside_only;      // 只看轿厢里
     PeopleTracker tracker;
+    bool parked = false;
     Pose2D parked_pose; // 自己停在哪里
+    Pose2D parked_odom; // 那时候里程计的位姿
     bool doorway_busy = false;
     bool exit_clear = false;
 };

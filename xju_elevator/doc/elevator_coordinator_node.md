@@ -125,6 +125,7 @@ ros2 topic echo /elevator/prompt --field text
 | --- | --- | --- |
 | `global_frame` | `map` | 地图坐标系 |
 | `base_frame` | `base_link` | 车体坐标系 |
+| `odom_frame` | `odom` | 里程计坐标系，停着看人的时候，用它判断自己动没动 |
 | `controls` | `[link, arm]` | 操作电梯的办法，排在前面的先用 |
 | `park_spots` | 见配置 | 轿厢里可以停的位置 `[x1, y1, x2, y2, ...]`，电梯坐标系，从前往后找第一个空着的 |
 | `cabin_panel_pose` | `[0.15, -0.32, -1.5708]` | 用机械臂按轿厢里的按钮时停在哪里，电梯坐标系 |

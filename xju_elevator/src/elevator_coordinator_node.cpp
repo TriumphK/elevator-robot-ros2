@@ -73,6 +73,7 @@ public:
         texts.load(*this);
         global_frame = this->declare_parameter("global_frame", "map");
         base_frame = this->declare_parameter("base_frame", "base_link");
+        odom_frame = this->declare_parameter("odom_frame", "odom");
         move_timeout = this->declare_parameter("move_timeout", 90.0);
         goal_timeout = this->declare_parameter("goal_timeout", 300.0);
         goal_retries = this->declare_parameter("goal_retries", 3);
@@ -268,14 +269,16 @@ private:
     void track_people(const sensor_msgs::msg::LaserScan& scan)
     {
         Pose2D laser;
-        if (!floor.in_cabin || !get_pose(base_frame, scan.header.frame_id, laser))
+        Pose2D odom;
+        if (!floor.in_cabin || !get_pose(base_frame, scan.header.frame_id, laser) ||
+            !get_pose(odom_frame, base_frame, odom))
         {
             return;
         }
         // 感觉不到升降时，门关着就当作在走
         const bool moving = is_riding() || (!can_feel() && doorway.get_door() == DoorState::CLOSED);
         track_time = this->now().seconds();
-        doorway.track(scan, compose(robot, laser), robot, moving, track_time);
+        doorway.track(scan, laser, robot, odom, moving, track_time);
     }
 
     // 要去的地方有没有站着人
@@ -901,6 +904,7 @@ private:
     std::vector<std::string> controls; // 操作电梯的办法，按喜好排
     std::string global_frame;
     std::string base_frame;
+    std::string odom_frame;
     double move_timeout;
     double goal_timeout;
     double help_timeout;

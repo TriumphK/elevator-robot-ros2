@@ -116,14 +116,17 @@ protected:
             {
                 change(t);
             }
-            const Pose2D lidar = compose(robot, {0.1, 0.0, 0.0});
-            monitor.track(scene.scan(lidar, true), lidar, robot, riding, time);
+            const Pose2D mount{0.1, 0.0, 0.0};
+            const Pose2D guess{robot.x + drift.x * t, robot.y + drift.y * t, robot.yaw}; // 定位会漂
+            monitor.track(scene.scan(compose(robot, mount), true), mount, guess, compose({3.0, 2.0, 1.0}, robot),
+                          riding, time);
             time += 0.1;
         }
     }
 
     Scene scene;
     DoorwayMonitor monitor;
+    Point2D drift; // 站着的时候，定位漂得多快 m/s
     double time = 0.0;
 };
 } // namespace
@@ -394,6 +397,18 @@ TEST_F(DoorwayTest, StuckBehind)
     const Pose2D turned{0.15, 0.0, 0.3};
     track(turned, 3.0);
     EXPECT_LT(monitor.get_stuck_time(), 1.0);
+}
+
+// 自己站着没动，定位慢慢漂了二十几厘米：不能当成自己在动，也不能当成人在动
+TEST_F(DoorwayTest, DriftWhileParked)
+{
+    const Pose2D robot{0.15, 0.0, 0.0};
+    drift = {0.05, 0.05};
+    scene.people = {{-0.5, -0.5}};
+    track(robot, 5.0);
+    EXPECT_LT(monitor.get_stuck_time(), 0.1); // 他一直站着，没有要出去
+    track(robot, 5.0, [&](double t) { scene.people = {{-0.5 + 0.5 * std::min(t, 1.2), -0.5, 0.25}}; });
+    EXPECT_GT(monitor.get_stuck_time(), 3.0); // 走到旁边过不来了
 }
 
 // 门中间有没有人在过。挨着门站在轿厢里、站在门外旁边都不算
