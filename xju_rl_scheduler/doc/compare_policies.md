@@ -4,9 +4,10 @@
 ### 运行
 
 ```bash
-P=$(ros2 pkg prefix --share xju_rl_scheduler)/config/rl_v1.txt
-ros2 run xju_rl_scheduler compare_policies $P load          # 忙闲不同的 8 种情况，各 1000 天，两个核大约 2 min
+P=$(ros2 pkg prefix --share xju_rl_scheduler)/config/rl_v2.txt
+ros2 run xju_rl_scheduler compare_policies $P load          # 忙闲不同的 10 种情况，各 1000 天，两个核大约 3 min
 ros2 run xju_rl_scheduler compare_policies $P change        # 和训练时不一样的情况
+ros2 run xju_rl_scheduler compare_policies $P team          # 一趟电梯坐一台和坐两台，机器人从 2 台到 8 台
 ros2 run xju_rl_scheduler compare_policies $P load 1000 100 # 再加上往前推演，只跑前 100 天，要很久
 ```
 

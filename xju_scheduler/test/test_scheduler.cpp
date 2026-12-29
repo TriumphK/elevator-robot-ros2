@@ -18,12 +18,12 @@ double ride_alone(int from, int to)
 {
     LiftModel lift;
     lift.call(10.0, 0, from, to);
-    double leave = 0.0;
     while (lift.get_next() < LiftModel::NEVER)
     {
-        if (lift.process(leave) == 0)
+        lift.process();
+        if (!lift.get_arrived().empty())
         {
-            return leave - 10.0;
+            return lift.get_arrived()[0].time - 10.0;
         }
     }
     return -1.0;
@@ -99,7 +99,6 @@ TEST(Lift, EveryoneArrives)
     const DayScenario scenario = DayGenerator(day, 5).generate(random);
     LiftModel lift;
     lift.reset(day.start);
-    double leave = 0.0;
     size_t next = 0;
     double time = day.start;
     while (next < scenario.people.size() || lift.get_next() < LiftModel::NEVER)
@@ -113,7 +112,7 @@ TEST(Lift, EveryoneArrives)
         }
         else
         {
-            lift.process(leave);
+            lift.process();
         }
     }
     EXPECT_EQ(lift.get_people(), 0);
@@ -132,20 +131,68 @@ TEST(Lift, RobotWaitsForRoom)
     }
     lift.call(0.5, 0, 0, 4);
     lift.call(0.6, 1, 0, 4);
-    double leave = 0.0;
-    std::vector<int> arrived;
-    while (arrived.size() < 2)
+    size_t arrived = 0;
+    while (arrived < 2)
     {
         ASSERT_LT(lift.get_next(), LiftModel::NEVER);
         ASSERT_FALSE(lift.is_riding(0) && lift.is_riding(1));
-        const int robot = lift.process(leave);
-        if (robot >= 0)
-        {
-            arrived.push_back(robot);
-        }
+        lift.process();
+        arrived += lift.get_arrived().size();
     }
     EXPECT_GT(lift.get_robot_wait(0), 30.0);
     EXPECT_GT(lift.get_robot_wait(1), lift.get_robot_wait(0) + 30.0);
+    EXPECT_EQ(lift.trips, 2);
+}
+
+// 一趟能坐两台：同一层等着的一起上，半路还有位置也上来，第三台等下一趟
+TEST(Lift, TwoRobotsShareATrip)
+{
+    LiftParams params;
+    params.robot_limit = 2;
+    LiftModel lift(params);
+    lift.call(0.0, 0, 0, 4);
+    lift.call(0.0, 1, 0, 2);
+    lift.call(0.0, 2, 3, 4); // 四楼到五楼，一起上去的那一台在三楼就下了
+    lift.call(0.0, 3, 0, 1);
+    std::vector<LiftModel::Arrival> arrived;
+    while (lift.get_next() < LiftModel::NEVER)
+    {
+        lift.process();
+        ASSERT_LE(static_cast<int>(lift.is_riding(0)) + lift.is_riding(1) + lift.is_riding(2) + lift.is_riding(3), 2);
+        arrived.insert(arrived.end(), lift.get_arrived().begin(), lift.get_arrived().end());
+    }
+    ASSERT_EQ(arrived.size(), 4u);
+    EXPECT_EQ(arrived[0].robot, 1);
+    EXPECT_EQ(arrived[1].robot, 0);
+    EXPECT_EQ(arrived[2].robot, 2);
+    EXPECT_EQ(arrived[3].robot, 3);
+    EXPECT_EQ(lift.trips, 2);
+    // 后一台等前一台停好了再进，轿厢里有别人时出来要绕一下
+    EXPECT_NEAR(arrived[0].time,
+                params.door_open + params.robot_enter + params.robot_follow + params.door_close + params.start_stop +
+                    8.1 + params.door_open + params.robot_leave + params.robot_pass,
+                1e-6);
+}
+
+// 轿厢里已经有几个人，只放得下一台
+TEST(Lift, SecondRobotNeedsRoom)
+{
+    LiftParams params;
+    params.robot_limit = 2;
+    LiftModel lift(params);
+    for (int i = 0; i < 3; ++i)
+    {
+        lift.add_person({0.0, 0, 4});
+    }
+    lift.call(0.5, 0, 0, 4);
+    lift.call(0.6, 1, 0, 4);
+    while (lift.get_next() < LiftModel::NEVER)
+    {
+        lift.process();
+        ASSERT_FALSE(lift.is_riding(0) && lift.is_riding(1));
+    }
+    EXPECT_EQ(lift.trips, 2);
+    EXPECT_EQ(lift.get_people(), 0);
 }
 
 TEST(Lift, StopsWhilePaused)
@@ -153,11 +200,11 @@ TEST(Lift, StopsWhilePaused)
     LiftModel lift;
     lift.pause(0.0, 600.0);
     lift.call(10.0, 0, 0, 4);
-    double leave = 0.0;
-    while (lift.process(leave) < 0)
+    while (lift.get_arrived().empty())
     {
+        lift.process();
     }
-    EXPECT_GT(leave, 640.0);
+    EXPECT_GT(lift.get_arrived()[0].time, 640.0);
 }
 
 // 参照的机器人 4.5 h 充满
@@ -402,6 +449,35 @@ TEST(Scheduler, FullestRobotMakesRoom)
     EXPECT_EQ(order.kind, FleetScheduler::Order::Kind::GO_CHARGE);
     EXPECT_EQ(order.robot, 1);
     EXPECT_EQ(order.charger, 0);
+}
+
+// 派活时看得到几台机器人在等电梯、几台在轿厢里
+TEST(Scheduler, KnowsWhoIsUsingTheLift)
+{
+    int waiting = -1;
+    int inside = -1;
+    FleetScheduler scheduler(LiftParams(), RobotParams(), WaitProfile(), {"a", "b", "c", "d"},
+                             [&](const FleetView& view, const std::vector<Candidate>&, const Estimator&)
+                             {
+                                 waiting = view.lift_waiting;
+                                 inside = view.lift_inside;
+                                 return 0;
+                             });
+    const double time = 9.0 * HOUR;
+    scheduler.set_battery(0, time, 1.0);
+    scheduler.set_lift_use(1, FleetScheduler::LiftUse::WAITING);
+    scheduler.set_lift_use(2, FleetScheduler::LiftUse::WAITING);
+    scheduler.set_lift_use(3, FleetScheduler::LiftUse::INSIDE);
+    FleetScheduler::Order order;
+    scheduler.add_task(time, "parcel", make_task(0, NORMAL, 3, 1, time + 1800.0));
+    ASSERT_TRUE(scheduler.update(time, order));
+    EXPECT_EQ(waiting, 2);
+    EXPECT_EQ(inside, 1);
+    scheduler.set_offline(1);
+    scheduler.finish_task(0, time + 300.0);
+    scheduler.add_task(time + 300.0, "parcel", make_task(0, NORMAL, 3, 1, time + 1800.0));
+    ASSERT_TRUE(scheduler.update(time + 300.0, order));
+    EXPECT_EQ(waiting, 1);
 }
 
 TEST(Scheduler, LearnsWhenTheLiftIsBusy)

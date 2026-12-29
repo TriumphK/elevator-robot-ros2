@@ -8,6 +8,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -110,6 +111,7 @@ public:
             const std::string prefix = names.size() == 1 ? "" : names[i] + "/";
             auto link = std::make_unique<Link>(this, prefix + "go_to_floor");
             Link* robot = link.get();
+            const int id = static_cast<int>(i);
             link->battery_sub = this->create_subscription<sensor_msgs::msg::BatteryState>(
                 prefix + "battery_state", 5,
                 [this, robot](const sensor_msgs::msg::BatteryState::ConstSharedPtr msg)
@@ -130,7 +132,7 @@ public:
                                                                     });
             link->stage_sub = this->create_subscription<std_msgs::msg::String>(
                 prefix + "elevator/stage", latched,
-                [this, robot](const std_msgs::msg::String::ConstSharedPtr msg) { on_stage(*robot, msg->data); });
+                [this, id](const std_msgs::msg::String::ConstSharedPtr msg) { on_stage(id, msg->data); });
             links.push_back(std::move(link));
         }
         state_pub_ = this->create_publisher<SchedulerState>("scheduler/state", latched);
@@ -225,8 +227,22 @@ private:
         return this->now().seconds() - (local.tm_hour * HOUR + local.tm_min * 60.0 + local.tm_sec);
     }
 
-    void on_stage(Link& robot, const std::string& stage)
+    // 乘梯的阶段，见 xju_elevator 的 elevator_coordinator_node.md
+    static FleetScheduler::LiftUse get_lift_use(const std::string& stage)
     {
+        static const std::set<std::string> waiting = {"GO_PANEL", "PRESS",  "WAIT_CALL", "YIELD_ENTER",
+                                                      "LOOK",     "LET_GO", "STEP_OUT"};
+        static const std::set<std::string> inside = {"ENTERING",  "WAIT_FLOOR", "RIDING", "IDENTIFY",
+                                                     "WAIT_DOOR", "YIELD_EXIT", "EXITING"};
+        return waiting.count(stage) > 0  ? FleetScheduler::LiftUse::WAITING
+               : inside.count(stage) > 0 ? FleetScheduler::LiftUse::INSIDE
+                                         : FleetScheduler::LiftUse::NONE;
+    }
+
+    void on_stage(int id, const std::string& stage)
+    {
+        Link& robot = *links[id];
+        scheduler->set_lift_use(id, get_lift_use(stage));
         const double now = this->now().seconds();
         if (stage == "WAIT_CALL" && robot.stage != stage && robot.call_time < 0.0)
         {

@@ -23,21 +23,25 @@ enum Urgency
     电梯。时间取自 xju_simu 五层楼场景的实测：83 趟一次坐成的乘梯，取中位数
     ---升降：3.5 s 加上高度除以 1 m/s。一层到五层 18.8 s
     ---机器人进轿厢 12.5 s，进去以后门再开 5 s，关门 3 s；停稳以后连开门一共 8.2 s 出来
+    ---两台坐同一趟的时间是估的：等前一台停好，后一台才开始进
 */
 struct LiftParams
 {
     std::vector<double> heights = {0.0, 4.5, 8.1, 11.7, 15.3};
-    double speed = 1.0;        // m/s
-    double start_stop = 3.5;   // 加速和减速多花的时间 s
-    double door_open = 2.5;    // 开门 s
-    double door_close = 3.0;   // 关门 s
-    double person_move = 1.0;  // 进出一个人 s
-    double robot_enter = 17.5; // 机器人进去，直到开始关门 s
-    double robot_leave = 5.7;  // 门开了以后机器人出来 s
-    int capacity = 10;         // 轿厢里最多站几个人
-    int queue_limit = 8;       // 门口已经等着这么多人，后来的人就走楼梯
-    double stairs = 30.0;      // 走楼梯一层 s
-    int robot_size = 4;        // 一台机器人占几个人的位置
+    double speed = 1.0;         // m/s
+    double start_stop = 3.5;    // 加速和减速多花的时间 s
+    double door_open = 2.5;     // 开门 s
+    double door_close = 3.0;    // 关门 s
+    double person_move = 1.0;   // 进出一个人 s
+    double robot_enter = 17.5;  // 机器人进去，直到开始关门 s
+    double robot_leave = 5.7;   // 门开了以后机器人出来 s
+    int capacity = 10;          // 轿厢里最多站几个人
+    int queue_limit = 8;        // 门口已经等着这么多人，后来的人就走楼梯
+    double stairs = 30.0;       // 走楼梯一层 s
+    int robot_size = 4;         // 一台机器人占几个人的位置
+    int robot_limit = 1;        // 一趟最多坐几台机器人
+    double robot_follow = 12.5; // 两台从同一层一起上，后面那台多花的时间 s
+    double robot_pass = 1.5;    // 轿厢里还有别的机器人时，出来要绕过它 s
 };
 
 /*

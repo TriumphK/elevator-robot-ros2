@@ -19,14 +19,14 @@ using xju_scheduler::TaskView;
 
 /*
     把看到的情况和每一种安排变成一串数，交给网络打分
-    ---COMMON 个是大家共用的：时间、电梯挤不挤、自己和别的机器人的电量、还有多少活
+    ---COMMON 个是大家共用的：时间、电梯挤不挤、自己和别的机器人的电量、还有多少活、几台机器人在用电梯
     ---ITEM 个是这一种安排自己的：来不来得及、要多久、坐几趟电梯、做完剩多少电
     ---都换算到 1 左右，训练起来才稳
 */
 class RlFeatures
 {
 public:
-    static constexpr int COMMON = 30;
+    static constexpr int COMMON = 32;
     static constexpr int ITEM = 22;
     static constexpr int SIZE = COMMON + ITEM;
 
@@ -100,10 +100,10 @@ public:
         out[n++] = squash(soon / 4.0);
         out[n++] = squash(work / 1800.0 / view.robots.size());
         out[n++] = static_cast<float>(std::max(0.0, 19.5 - hour) / 12.0);
-        while (n < COMMON)
-        {
-            out[n++] = 0.0f;
-        }
+        // 下面三个是第二版加的：几台机器人在等电梯、几台在轿厢里、一趟能不能坐两台
+        out[n++] = 0.5f * view.lift_waiting;
+        out[n++] = 0.5f * view.lift_inside;
+        out[n++] = estimator.lift.robot_limit > 1 ? 1.0f : 0.0f;
     }
 
     static void make_item(const FleetView& view, const Estimator& estimator, const Candidate& item, float* out)
@@ -161,10 +161,10 @@ private:
 class RlPolicy
 {
 public:
-    static constexpr const char* FORMAT = "xju_rl_scheduler_1"; // 网络文件的开头，输入的算法改了就换一个
+    static constexpr const char* FORMAT = "xju_rl_scheduler_2"; // 网络文件的开头，输入的算法改了就换一个
+    static constexpr const char* OLD_FORMAT = "xju_rl_scheduler_1"; // 第一版的网络也还能用
     static constexpr int INPUT = RlFeatures::SIZE;
     static constexpr int HIDDEN = 64;
-    static constexpr int TRAINED_ROBOTS = 4; // 训练时最多几台机器人。再多没有练过，不保证比规则法好
 
     struct Layer
     {
@@ -182,12 +182,46 @@ public:
         std::string name;
         int input = 0;
         int hidden = 0;
-        if (!(file >> name >> input >> hidden) || name != FORMAT || input != INPUT || hidden != HIDDEN)
+        file >> name >> input >> hidden;
+        const bool old = name == OLD_FORMAT;
+        if (!file || hidden != HIDDEN || (!old && (name != FORMAT || input != INPUT)))
         {
             return false;
         }
-        visit([&file](float& value) { file >> value; });
+        layer = Layer();
+        int done = 0; // 第一层的权重里，有几个已经读好了
+        if (old)
+        {
+            // 第一版共用的有 30 个，最后一个是空的；没有后来加的三个，它们的权重留着 0
+            for (int i = 0; i < 30 + RlFeatures::ITEM; ++i)
+            {
+                float* w = &layer.w1[(i < 30 ? i : i - 30 + RlFeatures::COMMON) * HIDDEN];
+                for (int j = 0; j < HIDDEN; ++j)
+                {
+                    file >> w[j];
+                }
+            }
+            std::fill_n(&layer.w1[29 * HIDDEN], HIDDEN, 0.0f);
+            done = static_cast<int>(layer.w1.size());
+        }
+        visit(
+            [&file, &done](float& value)
+            {
+                if (done > 0)
+                {
+                    --done;
+                    return;
+                }
+                file >> value;
+            });
+        max_robots = old ? 4 : xju_scheduler::MAX_ROBOTS;
         return static_cast<bool>(file);
+    }
+
+    // 训练时最多几台机器人。再多没有练过，不保证比规则法好
+    int get_max_robots() const
+    {
+        return max_robots;
     }
 
     bool save(const std::string& path)
@@ -253,6 +287,8 @@ public:
     Layer layer;
 
 private:
+    int max_robots = xju_scheduler::MAX_ROBOTS;
+
     void add_inputs(const float* input, int first, int count, std::array<float, HIDDEN>& sum) const
     {
         for (int i = 0; i < count; ++i)

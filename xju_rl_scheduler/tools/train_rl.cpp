@@ -86,6 +86,7 @@ public:
             improve(batch, Mode::IMITATE, 2, 1e-3f, 0.0f);
         }
         average = actor;
+        std::printf("开始时: 扣的分是规则法的 %.3f\n", run_check().first);
         double best = 1e9;
         double decisions = 0.0;
         for (int k = 1; k <= options.rounds; ++k)
@@ -119,7 +120,8 @@ private:
     static constexpr int CHECK = 1000;
     static constexpr int MINIBATCH = 2048;
     static constexpr int MAX_CHOICES = 32;
-    static constexpr float SCALE = 20.0f; // 一天的分换算到 20 左右，网络好学
+    static constexpr float SCALE = 20.0f;  // 一天的分换算到 20 左右，网络好学
+    static constexpr double LOOK = 2400.0; // 算“比预想的好多少”时，至少往后看多久 s
 
     enum class Mode
     {
@@ -139,6 +141,7 @@ private:
         float value = 0.0f;
         float reward = 0.0f;
         float discount = 0.0f; // 到下一次派活隔了多久，折成多少
+        float trace = 0.95f; // GAE 的 lambda。机器人越多派得越勤，要取大一些，看的时间才不会变短
         float advantage = 0.0f;
         float target = 0.0f;
     };
@@ -186,7 +189,9 @@ private:
             if (batch.steps.size() > begin)
             {
                 batch.steps.back().reward = -cost;
-                batch.steps.back().discount = static_cast<float>(std::exp((last_time - sim.get_time()) / options.tau));
+                const double gap = sim.get_time() - last_time;
+                batch.steps.back().discount = static_cast<float>(std::exp(-gap / options.tau));
+                batch.steps.back().trace = static_cast<float>(std::max(0.95, std::exp(-gap / LOOK)));
             }
             last_time = sim.get_time();
             const auto& candidates = sim.get_candidates();
@@ -231,7 +236,7 @@ private:
         {
             Step& step = batch.steps[i];
             const float surprise = step.reward + step.discount * next_value - step.value;
-            advantage = surprise + 0.95f * step.discount * advantage;
+            advantage = surprise + step.trace * step.discount * advantage;
             step.advantage = advantage;
             step.target = advantage + step.value;
             next_value = step.value;
@@ -374,7 +379,9 @@ private:
         const double deviation = std::sqrt(square / batch.steps.size() - mean * mean) + 1e-6;
         for (Step& step : batch.steps)
         {
-            step.advantage = static_cast<float>((step.advantage - mean) / deviation);
+            // 有的日子怎么派都忙不过来，差得特别多，不能让它们带偏别的日子
+            const float value = static_cast<float>((step.advantage - mean) / deviation);
+            step.advantage = std::max(-5.0f, std::min(5.0f, value));
         }
     }
 

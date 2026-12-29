@@ -4,14 +4,14 @@
 ### 运行
 
 ```bash
-ros2 run xju_scheduler tune_rule          # 每轮 400 天，60 轮，两个核大约 3 min
+ros2 run xju_scheduler tune_rule          # 每轮 400 天，60 轮，两个核大约 10 min
 ros2 run xju_scheduler tune_rule 600 90   # 每轮多跑一些天，多调几轮
 ```
 
 最后把调好的数打印出来，填进 [rule_policy.hpp](../include/xju_scheduler/rule_policy.hpp) 的 `RuleParams`，重新编译。
 
 ### 什么时候要重新调
-改了 [fleet_params.hpp](../include/xju_scheduler/fleet_params.hpp) 里扣分的办法，或者电梯、电池和仿真里差很多的时候。只是换了楼、换了机器人台数，不用调，调的时候已经把 1 到 4 台、50 到 400 人的楼都算进去了。
+改了 [fleet_params.hpp](../include/xju_scheduler/fleet_params.hpp) 里扣分的办法，或者电梯、电池和仿真里差很多的时候。只是换了楼、换了机器人台数，不用调，现在的数是在 1 到 4 台、50 到 400 人的楼里调出来的，在 1 到 8 台的楼里重新调过一遍，只少扣 1%，就没有改。
 
 ### 7 个数管什么
 每件任务打一个分，挑分最高的做：

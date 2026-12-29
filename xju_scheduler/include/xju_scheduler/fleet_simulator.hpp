@@ -33,7 +33,8 @@ struct DayResult
     int people = 0;               // 多少人次坐电梯
     double energy = 0.0;          // 充电用的电 kWh
     double price = 0.0;           // 电费 元
-    int rides = 0;                // 机器人坐了几趟电梯
+    int rides = 0;                // 机器人坐了几次电梯
+    int trips = 0;                // 电梯有几趟是有机器人坐的，两台一起坐算一趟
     int peak_rides = 0;           // 其中在高峰的
     double lift_wait = 0.0;       // 机器人一共等了多久电梯 min
     double lowest = 1.0;          // 最低剩多少电
@@ -330,7 +331,6 @@ private:
     {
         baseline.clear();
         LiftModel alone(lift);
-        double leave = 0.0;
         size_t i = 0;
         for (double t = day.start; t <= day.end + EXTRA_TIME + 60.0; t += 60.0)
         {
@@ -347,7 +347,7 @@ private:
                 }
                 else
                 {
-                    alone.process(leave);
+                    alone.process();
                 }
             }
             baseline.push_back(alone.get_people_time(t));
@@ -585,18 +585,18 @@ private:
         }
         else if (lift.get_next() <= time)
         {
-            double leave = 0.0;
-            const int arrived = lift.process(leave);
-            if (arrived >= 0)
+            lift.process();
+            for (const auto& item : lift.get_arrived())
             {
-                robots[arrived].next = leave;
-                const double waited = lift.get_robot_wait(arrived);
+                Robot& robot = robots[item.robot];
+                robot.next = item.time;
+                const double waited = lift.get_robot_wait(item.robot);
                 result.lift_wait += waited / 60.0;
-                const double usual = std::max(5.0, estimator.profile.get(robots[arrived].step_start));
+                const double usual = std::max(5.0, estimator.profile.get(robot.step_start));
                 wait_ratio += 0.2 * (std::min(4.0, std::max(0.25, (waited + 5.0) / (usual + 5.0))) - wait_ratio);
                 if (wait_log != nullptr)
                 {
-                    wait_log->push_back({robots[arrived].step_start, waited});
+                    wait_log->push_back({robot.step_start, waited});
                 }
             }
         }
@@ -699,6 +699,8 @@ private:
             }
         }
         view.free_chargers = robot_params.chargers - used;
+        view.lift_waiting = lift.count_waiting();
+        view.lift_inside = lift.count_riding();
         view.tasks.clear();
         for (int id : open)
         {
@@ -718,6 +720,7 @@ private:
             return;
         }
         finished = true;
+        result.trips = lift.trips;
         add_cost();
         if (now >= limit)
         {
