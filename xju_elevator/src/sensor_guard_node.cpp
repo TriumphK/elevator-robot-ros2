@@ -229,6 +229,7 @@ private:
         sensor_msgs::msg::LaserScan scan;
         if (get_depth_scan("back_camera", *msg, back_info, back_scan_frame, scan) && monitors["back_camera"].is_ok())
         {
+            back_used = true;
             back_pub_->publish(scan);
             if (set_brake(back_brake, scan))
             {
@@ -264,7 +265,6 @@ private:
         if (on && !back_sub_)
         {
             monitors["back_camera"].reset();
-            back_used = true;
             back_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
                 "camera_back/camera_info", rclcpp::SensorDataQoS(),
                 [this](const sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) { back_info = msg; });
@@ -609,7 +609,7 @@ private:
     Source source = NO_SOURCE;
     double empty_time = 0.0; // 上次发空点云的时间
     bool look_back = false;  // 要倒着走，看着身后
-    bool back_used = false;  // 后相机打开过
+    bool back_used = false;  // 用后相机看到过身后
     double back_time = -1e9; // 上次用后相机看到身后的时间
     double around_time = -1e9;
     double blank_time = 0.0;
