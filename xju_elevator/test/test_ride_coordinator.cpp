@@ -26,6 +26,7 @@ protected:
     CoordinatorTest(): coordinator(RideCoordinator::Params())
     {
         in.exit_clear = true;
+        in.out_of_door = true;
         in.door = DoorState::CLOSED;
     }
 
@@ -124,6 +125,25 @@ protected:
         run_until(State::WAIT_FLOOR);
         run(1.0);
         EXPECT_TRUE(in.in_cabin);
+    }
+
+    // 连着来几趟都满了，都没有坐上，正等着下一趟
+    void pass_full_elevators(int times)
+    {
+        coordinator.start(2, false);
+        run_until(State::WAIT_CALL);
+        for (int i = 0; i < times; ++i)
+        {
+            in.people_present = true;
+            in.spot = in.possible_spot = -1;
+            in.door = DoorState::OPEN;
+            run_until(State::LET_GO);
+            in.door = DoorState::CLOSED;
+            in.car_away = true;
+            run_until(State::WAIT_CALL);
+            in.car_away = in.people_present = false;
+            in.spot = in.possible_spot = 0;
+        }
     }
 
     // 电梯走 8 s，停在 floor 层，过 2 s 开门
@@ -554,10 +574,39 @@ TEST_F(CoordinatorTest, Yield)
     EXPECT_EQ(coordinator.get_state(), State::ENTERING);
 }
 
-// 最好的位置从候梯点看不到，到门前面看一眼再决定
+// 外面的人都要进，一直让就一直坐不上：连着让过两趟，下一趟里面的人出来以后就进，不再等他们都进去
+TEST_F(CoordinatorTest, TakeTurn)
+{
+    pass_full_elevators(2);
+    in.people_present = in.people_moving = true; // 外面的人还在往里走
+    in.cabin_moving = true;                      // 里面的人正出来
+    in.door = DoorState::OPEN;
+    run(5.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.cabin_moving = false;
+    run_until(State::ENTERING, 2.0);
+    // 坐上以后重新算
+    run_until(State::WAIT_FLOOR);
+}
+
+// 可以设成一直让
+TEST_F(CoordinatorTest, AlwaysYield)
+{
+    RideCoordinator::Params params;
+    params.max_yields = 0;
+    coordinator = RideCoordinator(params);
+    pass_full_elevators(4);
+    in.people_present = in.people_moving = true;
+    in.door = DoorState::OPEN;
+    run(20.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+}
+
+// 看到的位置在门的正前方，更好的位置从候梯点看不到，到门前面看一眼再决定
 TEST_F(CoordinatorTest, LookBeforeEntering)
 {
-    in.spot = 2;
+    in.spot = 4;
+    in.spot_in_the_way = true;
     in.possible_spot = 0;
     coordinator.start(2, false);
     run_until(State::WAIT_CALL);
@@ -565,9 +614,23 @@ TEST_F(CoordinatorTest, LookBeforeEntering)
     run_until(State::LOOK);
     run_until(State::YIELD_ENTER);
     in.spot = in.possible_spot = 1; // 那里有人
+    in.spot_in_the_way = false;
     run_until(State::ENTERING);
     EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_LOOK, Move::TO_CABIN}));
     EXPECT_EQ(options.back(), 1);
+}
+
+// 看到的位置已经够好了，就不去看，看一眼要好几秒
+TEST_F(CoordinatorTest, GoodEnough)
+{
+    in.spot = 2;
+    in.possible_spot = 0;
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN}));
+    EXPECT_EQ(options.back(), 2);
 }
 
 // 到门前面还是看不清位置空不空，但是路是通的：看 3 s 就进去，边走边看，不能当成满了
@@ -618,13 +681,95 @@ TEST_F(CoordinatorTest, SpotTaken)
     in.spot_taken = true;
     in.spot = 3;
     run(1.0);
+    EXPECT_EQ(options.back(), 0); // 从前面走过去，挡住一下不算
+    run(0.8);
     in.spot_taken = false;
     EXPECT_EQ(coordinator.get_state(), State::ENTERING);
     EXPECT_EQ(options.back(), 3);
     in.spot_taken = true;
     in.spot = in.possible_spot = -1;
-    run(1.0);
+    run(1.8);
     EXPECT_EQ(coordinator.get_state(), State::GO_WAITING);
+}
+
+// 已经走到门中间了，位置才被人占了：按住门退出去，不然门会把自己关在里面
+TEST_F(CoordinatorTest, BackOutOfDoorway)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    in.out_of_door = false;
+    in.people_present = in.spot_taken = true;
+    in.spot = in.possible_spot = -1;
+    run(1.8);
+    EXPECT_EQ(coordinator.get_state(), State::STEP_OUT);
+    EXPECT_EQ(moves.back(), Move::TO_WAITING);
+    EXPECT_FALSE(said(Prompt::STEP_OUT)); // 没有挡着谁，不用说
+    expect_command(false, true);
+    in.people_present = in.spot_taken = false;
+    in.spot = in.possible_spot = 0;
+    run_until(State::YIELD_ENTER);
+    run_until(State::WAIT_FLOOR);
+}
+
+// 退出来的路上门还是关了，电梯走了：跟着坐，不会一直想往外走
+TEST_F(CoordinatorTest, CarriedAwayWhileWaiting)
+{
+    coordinator.start(2, false);
+    run(1.0);
+    in.in_cabin = true;
+    in.out_of_door = false;
+    in.riding = true;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::RIDING);
+    in.riding = false;
+    in.floor = 2;
+    run(3.0);
+    in.door = DoorState::OPEN;
+    run_until(State::DONE);
+}
+
+// 人多，往里走时一再被挡住：不算故障，这一趟不坐了，等下一趟
+TEST_F(CoordinatorTest, TooCrowdedToEnter)
+{
+    in.people_present = true;
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    for (int lift = 0; lift < 3; ++lift)
+    {
+        for (int i = 0; i < 1000 && coordinator.get_state() != State::LET_GO; ++i)
+        {
+            navigation_ok = move != Move::TO_CABIN;
+            step();
+        }
+        EXPECT_EQ(coordinator.get_state(), State::LET_GO);
+        EXPECT_EQ(count(Move::TO_CABIN), 4 * (lift + 1));
+        in.door = DoorState::CLOSED;
+        in.car_away = true;
+        run_until(State::WAIT_CALL);
+        in.car_away = false;
+        in.door = DoorState::OPEN;
+    }
+    navigation_ok = true;
+    run_until(State::WAIT_FLOOR);
+}
+
+// 每次走到门口门就关了，也不算故障，接着叫
+TEST_F(CoordinatorTest, DoorClosesBeforeEntering)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    for (int i = 0; i < 6; ++i)
+    {
+        in.door = DoorState::OPEN;
+        run_until(State::ENTERING);
+        in.door = DoorState::CLOSED;
+        run_until(State::WAIT_CALL);
+    }
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
 }
 
 // 候梯点站着人就换一个，都有人就停在原地等，不往人堆里挤
@@ -640,37 +785,87 @@ TEST_F(CoordinatorTest, WaitingTaken)
     EXPECT_EQ(moves.back(), Move::CANCEL);
 }
 
+// 自己还在门中间的话，就算都有人也要先走开
+TEST_F(CoordinatorTest, NeverStopInDoorway)
+{
+    in.out_of_door = false;
+    in.waiting_taken = {true, true};
+    coordinator.start(2, false);
+    run(2.5);
+    EXPECT_EQ(coordinator.get_state(), State::GO_WAITING);
+    EXPECT_EQ(count(Move::CANCEL), 0);
+    in.out_of_door = true;
+    run(1.5);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+}
+
 // 中途停靠时，里面的人要下，自己正好挡着：先出来，等他走了再进去
 TEST_F(CoordinatorTest, StepOut)
 {
     enter_cabin();
-    in.in_the_way = true;
+    in.near_door = in.in_the_way = true;
+    in.exit_clear = false; // 他就站在旁边，路不算空，但是自己往外走就行
     ride_to(1);
     run_until(State::WAIT_FLOOR);
-    in.people_present = in.people_moving = in.people_leaving = true;
-    run_until(State::STEP_OUT);
+    in.people_present = in.people_moving = in.doorway_busy = true;
+    run(1.5);
+    in.stuck_time = 5.0;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR); // 别人正从门里过，先等他们过去
+    in.doorway_busy = false;
+    run_until(State::STEP_OUT, 1.0);
     EXPECT_TRUE(said(Prompt::STEP_OUT));
     EXPECT_FALSE(said(Prompt::GOING)); // 马上要让路，不说自己还没到
     expect_command(false, true);       // 按住门，出来的时候和让人的时候都不会关
     run_until(State::YIELD_ENTER);
-    in.people_present = in.people_moving = in.people_leaving = false;
+    in.people_present = in.people_moving = false;
+    in.stuck_time = 0.0;
     run_until(State::WAIT_FLOOR);
     EXPECT_EQ(count(Move::TO_CABIN), 2);
 }
 
-// 停在旁边也可能挡着，比如他推着轮椅：等 8 s 还没有出去，就出来让他
+// 停在旁边也可能挡着，比如他推着轮椅。自己出得去才出去
 TEST_F(CoordinatorTest, StepOutForWheelchair)
 {
     enter_cabin();
     in.near_door = true;
+    in.exit_clear = false;
     ride_to(1);
     run_until(State::WAIT_FLOOR);
-    in.people_present = in.people_moving = in.people_leaving = true;
-    run(2.0);
-    in.people_moving = in.people_leaving = false; // 停下来了，过不去
-    run(4.0);
+    in.people_present = true;
+    in.stuck_time = 5.0;
+    run(3.0);
     EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
-    run_until(State::STEP_OUT, 5.0);
+    in.exit_clear = true;
+    run_until(State::STEP_OUT, 1.0);
+}
+
+// 没有看到人想出去，但是门开了又关、关了又开，电梯一直不走：多半是有人在按开门键，出去看看。一次停靠只出去一次
+TEST_F(CoordinatorTest, DoorKeepsOpening)
+{
+    enter_cabin();
+    in.near_door = in.others_inside = true;
+    ride_to(1);
+    run_until(State::WAIT_FLOOR);
+    for (int i = 0; i < 8 && coordinator.get_state() == State::WAIT_FLOOR; ++i)
+    {
+        in.door = DoorState::OPEN;
+        run(6.0);
+        in.door = DoorState::CLOSED;
+        run(2.0);
+    }
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1);
+    in.door = DoorState::OPEN;
+    run_until(State::WAIT_FLOOR);
+    run(60.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1);
+    // 到了下一层重新算
+    ride_to(3);
+    run_until(State::WAIT_FLOOR);
+    run(9.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1);
+    run(3.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 2);
 }
 
 // 没有挡着，就留在原地
@@ -678,13 +873,47 @@ TEST_F(CoordinatorTest, StopOnTheWay)
 {
     enter_cabin();
     ride_to(1);
-    in.people_present = in.people_moving = in.people_leaving = true;
-    run(5.0);
+    in.people_present = in.people_moving = true;
+    in.stuck_time = 5.0;
+    run(15.0);
     EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
-    in.people_present = in.people_moving = in.people_leaving = false;
+    in.people_present = in.people_moving = false;
+    in.stuck_time = 0.0;
     ride_to(2);
     run_until(State::DONE);
     EXPECT_EQ(moves.size(), 3U);
+}
+
+// 自己到了，停在门口，后面的人也要下，过不来：不等他们先走，自己先出去
+TEST_F(CoordinatorTest, GoFirstWhenInFront)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = true;
+    in.people_present = in.people_moving = true;
+    ride_to(2);
+    run(5.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
+    in.stuck_time = 1.0; // 刚停下，说不定他自己走得过去
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
+    in.stuck_time = 3.0;
+    run_until(State::EXITING, 1.0);
+    run_until(State::DONE);
+}
+
+// 出门出到一半又被人堵住，请他让一下
+TEST_F(CoordinatorTest, AskInDoorway)
+{
+    enter_cabin();
+    ride_to(2);
+    run_until(State::EXITING);
+    move_time = -10.0; // 走得比平时慢
+    run(4.0);
+    EXPECT_FALSE(said(Prompt::MAKE_WAY));
+    run(3.0);
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    run_until(State::DONE);
+    EXPECT_TRUE(said(Prompt::THANKS));
 }
 
 // 到站以后有人一直挡着：提示，等 30 s，放电梯走，跟着坐一趟回来再出去
@@ -1002,6 +1231,7 @@ TEST_F(CoordinatorTest, PauseAndResume)
 {
     coordinator.start(2, false);
     run(1.0);
+    in.out_of_door = false;
     in.can_move = false;
     run(1.0);
     EXPECT_EQ(coordinator.get_state(), State::PAUSED);

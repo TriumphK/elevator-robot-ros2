@@ -1,0 +1,228 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "xju_elevator/geometry_2d.hpp"
+
+namespace xju_elevator
+{
+/*
+    跟着轿厢里和门口的人，分清谁是从里面往外走的，有没有走到一半停住
+    ---前后挨着的激光点算一段，一段大约是一条腿，或者一辆车的侧面；两帧之间离得最近的当作同一段
+    ---开门的时候就在里面，往门口走近了一段的，是想出去；从门外进来的，在里面怎么挪都不算
+    ---想出去，却停在里面不再往前走，就是过不去
+    ---位置都在电梯坐标系里：原点是轿厢中心，x 轴朝门外，y 轴朝左
+*/
+class PeopleTracker
+{
+public:
+    struct Params
+    {
+        double door_x = 0.8;          // 门在哪里 m
+        double door_inner = 0.12;     // 离门这么近就算到门口了 m
+        double point_gap = 0.10;      // 前后两个点离得比它远，就是两段 m
+        int min_points = 3;           // 一段至少几个点
+        double walk_speed = 1.5;      // 人最快走多快 m/s，两帧之间挪得更远就不是同一段
+        double lost_time = 0.3;       // 走着的人，这么久没看到就不跟了 s
+        double hidden_time = 2.0;     // 站着的人，会被走过去的人挡住一会儿，多等一等 s
+        double still_time = 0.6;      // 在原地多久算站着 s
+        double leave_distance = 0.20; // 离门口近了这么多，是往外走 m
+        double stuck_distance = 0.05; // 又近了这么多，才算还在往前走 m
+    };
+
+    PeopleTracker() = default;
+
+    explicit PeopleTracker(const Params& params): params(params)
+    {
+    }
+
+    // 从现在的位置重新算走了多远。门关着、机器人自己在动时要一直调用
+    void restart()
+    {
+        for (Track& track : tracks)
+        {
+            start(track);
+        }
+    }
+
+    // 看到的都挪了位置，和刚才的对不上了
+    void reset()
+    {
+        tracks.clear();
+    }
+
+    // points 按激光扫描的先后排，time 是秒
+    void update(const std::vector<Point2D>& points, double time)
+    {
+        const std::vector<Point2D> segments = split(points);
+        const double reach = 0.05 + params.walk_speed * std::clamp(time - last_time, 0.0, 0.2);
+        last_time = time;
+
+        // 离得最近的先配对，站着不动的就不会被走过去的人带走
+        struct Pair
+        {
+            double distance;
+            size_t track;
+            size_t segment;
+        };
+        std::vector<Pair> pairs;
+        for (size_t i = 0; i < tracks.size(); ++i)
+        {
+            for (size_t j = 0; j < segments.size(); ++j)
+            {
+                const double distance =
+                    std::hypot(tracks[i].position.x - segments[j].x, tracks[i].position.y - segments[j].y);
+                if (distance < reach)
+                {
+                    pairs.push_back({distance, i, j});
+                }
+            }
+        }
+        std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.distance < b.distance; });
+        std::vector<char> matched(segments.size(), 0);
+        for (const Pair& pair : pairs)
+        {
+            Track& track = tracks[pair.track];
+            if (track.time < time && !matched[pair.segment])
+            {
+                matched[pair.segment] = 1;
+                track.position = segments[pair.segment];
+                if (time - track.time > params.lost_time)
+                {
+                    track.nearest_time = time; // 刚才没看到，重新看他走不走
+                }
+                track.time = time;
+                if (std::hypot(track.position.x - track.rest.x, track.position.y - track.rest.y) > 0.1)
+                {
+                    track.rest = track.position;
+                    track.rest_time = time;
+                }
+                const double left = get_left(track.position);
+                if (left < track.nearest - params.stuck_distance)
+                {
+                    track.nearest = left;
+                    track.nearest_time = time;
+                }
+            }
+        }
+        tracks.erase(std::remove_if(tracks.begin(), tracks.end(),
+                                    [&](const Track& track)
+                                    {
+                                        const bool still = track.time - track.rest_time > params.still_time;
+                                        return time - track.time > (still ? params.hidden_time : params.lost_time);
+                                    }),
+                     tracks.end());
+        for (size_t j = 0; j < segments.size(); ++j)
+        {
+            if (!matched[j])
+            {
+                Track track;
+                track.position = track.rest = segments[j];
+                track.time = track.rest_time = time;
+                start(track);
+                tracks.push_back(track);
+            }
+        }
+    }
+
+    // 轿厢里除了自己还有没有人
+    bool is_anyone_inside() const
+    {
+        return std::any_of(tracks.begin(), tracks.end(),
+                           [this](const Track& track) { return is_visible(track) && is_inside(track.position); });
+    }
+
+    // 里面有人想出去，走到一半停住多久了 s。没有这样的人就是 0
+    double get_stuck_time() const
+    {
+        double longest = 0.0;
+        for (const Track& track : tracks)
+        {
+            if (is_leaving(track))
+            {
+                longest = std::max(longest, last_time - track.nearest_time);
+            }
+        }
+        return longest;
+    }
+
+private:
+    struct Track
+    {
+        Point2D position;
+        double time = 0.0;         // 上次看到是什么时候
+        Point2D rest;              // 站在哪里
+        double rest_time = 0.0;    // 什么时候站到那里的
+        bool inside = false;       // 一开始就在里面
+        double first = 0.0;        // 一开始离门口多远
+        double nearest = 0.0;      // 最近的时候离门口多远
+        double nearest_time = 0.0; // 那是什么时候
+    };
+
+    void start(Track& track) const
+    {
+        track.inside = is_inside(track.position);
+        track.first = track.nearest = get_left(track.position);
+        track.nearest_time = track.time;
+    }
+
+    // 现在看得到
+    bool is_visible(const Track& track) const
+    {
+        return last_time - track.time < 0.3;
+    }
+
+    bool is_inside(const Point2D& point) const
+    {
+        return point.x < params.door_x - params.door_inner;
+    }
+
+    // 离门口还有多远。门口有一定宽度，走到哪里都行
+    double get_left(const Point2D& point) const
+    {
+        return std::hypot(std::max(0.0, params.door_x - point.x), std::max(0.0, std::fabs(point.y) - 0.25));
+    }
+
+    // 正从里面往外走，还没有出去。退回去的不算
+    bool is_leaving(const Track& track) const
+    {
+        return track.inside && is_inside(track.position) && is_visible(track) &&
+               track.first - track.nearest >= params.leave_distance &&
+               track.first - get_left(track.position) >= params.leave_distance / 2.0;
+    }
+
+    // 每一段的中心
+    std::vector<Point2D> split(const std::vector<Point2D>& points) const
+    {
+        std::vector<Point2D> segments;
+        size_t begin = 0;
+        for (size_t i = 1; i <= points.size(); ++i)
+        {
+            if (i < points.size() &&
+                std::hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) < params.point_gap)
+            {
+                continue;
+            }
+            const auto count = static_cast<int>(i - begin);
+            if (count >= params.min_points)
+            {
+                Point2D center;
+                for (size_t k = begin; k < i; ++k)
+                {
+                    center.x += points[k].x / count;
+                    center.y += points[k].y / count;
+                }
+                segments.push_back(center);
+            }
+            begin = i;
+        }
+        return segments;
+    }
+
+    Params params;
+    std::vector<Track> tracks;
+    double last_time = 0.0;
+};
+} // namespace xju_elevator

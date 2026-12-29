@@ -1,0 +1,188 @@
+% !TeX program = xelatex
+% 强化学习调度算法图（xju_rl_scheduler v1）。用 XeLaTeX 编译：latexmk -xelatex rl_scheduler.tex
+% 中文字体是思源宋体 Noto Serif CJK SC，Overleaf 自带；换成别的改 \zhfontname
+\RequirePackage{fix-cm}
+\documentclass[border=3pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usepackage[no-math]{fontspec}
+\newcommand{\zhfontname}{Noto Serif CJK SC}
+% 有 xeCJK 就用它；没有就自己在中文和西文之间换字体
+\newcount\zhcode
+\newcommand{\zhrange}[2]{\zhcode=#1\loop\XeTeXcharclass\zhcode=\zhclass\ifnum\zhcode<#2\advance\zhcode by 1\repeat}
+\newcommand{\zhsetup}{\zhrange{"3000}{"303F}\zhrange{"4E00}{"9FFF}\zhrange{"FF00}{"FFEF}\XeTeXinterchartokenstate=1
+  \XeTeXinterchartoks 0 \zhclass={\begingroup\zhfont}\XeTeXinterchartoks 4095 \zhclass={\begingroup\zhfont}%
+  \XeTeXinterchartoks \zhclass 0={\endgroup}\XeTeXinterchartoks \zhclass 4095={\endgroup}}
+\IfFileExists{xeCJK.sty}{\usepackage{xeCJK}\setCJKmainfont{\zhfontname}}{\newfontfamily\zhfont{\zhfontname}\newXeTeXintercharclass\zhclass\AtBeginDocument{\zhsetup}}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+
+\definecolor{rl}{HTML}{B4510F}     % 本算法
+\definecolor{rlfill}{HTML}{FCEFE4}
+\definecolor{sh}{HTML}{2F5597}     % 与规则法共用
+\definecolor{shfill}{HTML}{EAF0F9}
+\definecolor{ex}{HTML}{6B6B6B}     % 机器人系统
+\definecolor{exfill}{HTML}{F1F1F1}
+\definecolor{gd}{HTML}{B3261E}     % 梯度回传
+\definecolor{fr}{HTML}{A6A6A6}
+
+\newcommand{\fs}{\fontsize{8.4}{10.2}\selectfont}
+\newcommand{\ft}{\fontsize{8.7}{10.6}\selectfont\bfseries}
+\newcommand{\fn}{\fontsize{7.6}{9.4}\selectfont}
+\newcommand{\fx}{\fontsize{6.6}{7.6}\selectfont}
+\newcommand{\fe}{\fontsize{7.9}{9.8}\selectfont}
+\newcommand{\fc}{\fontsize{9.4}{11.4}\selectfont}
+\newcommand{\Eh}{\hat{\mathbb{E}}}
+\newcommand{\A}{\mathcal{A}}
+\newcommand{\xs}{\mathbf{x}^{s}}
+\newcommand{\xa}{\mathbf{x}^{a}_{i}}
+
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,every node/.style={inner sep=0pt,outer sep=0pt,font=\fs},
+  RL/.style={draw=rl,fill=rlfill,line width=.55pt,rounded corners=1.6pt},
+  SH/.style={draw=sh,fill=shfill,line width=.55pt,rounded corners=1.6pt},
+  EX/.style={draw=ex,fill=exfill,line width=.55pt,rounded corners=1.6pt},
+  FR/.style={draw=fr,line width=.45pt,densely dashed,rounded corners=3pt},
+  LY/.style={draw=rl,fill=white,line width=.5pt},
+  T/.style={anchor=north,font=\ft}, L/.style={anchor=base west}, E/.style={anchor=base west,font=\fe}, N/.style={anchor=base west,font=\fn},
+  flow/.style={-{Stealth[length=4.6pt,width=3.8pt]},line width=.65pt,draw=black!78},
+  grad/.style={-{Stealth[length=4.6pt,width=3.8pt]},line width=.75pt,draw=gd,densely dashed},
+  deploy/.style={-{Stealth[length=5.4pt,width=4.6pt]},line width=1.05pt,draw=rl}]
+
+% ================= (a) 离线训练 =================
+\draw[FR] (0,0) rectangle (18,-8.95);
+\node[anchor=base,font=\fc] at (8.7,-8.7) {(a) 离线训练};
+
+% 场景随机化
+\draw[SH] (.3,-.35) rectangle (3.55,-3.95); \node[T] at (1.925,-.5) {场景随机化};
+\foreach \s [count=\i] in {{$\xi\sim p(\xi)$},{机器人数 $N\in[1,4]$},{楼内人数 $P\in[50,400]$},{任务量、时限、电池},{机器人故障，概率 $0.15$},{电梯停运，概率 $0.10$}}
+  \node[E] at (.48,-.78-.5*\i) {\s};
+
+% 仿真环境
+\draw[SH] (4.05,-.35) rectangle (8.95,-3.95); \node[T] at (6.5,-.5) {事件驱动仿真环境（SMDP）};
+\begin{scope}[shift={(4.25,-3.75)},draw=sh!85!black,line width=.45pt]
+  \foreach \i in {0,...,4} {\draw (0,.53*\i) -- (1.95,.53*\i); \node[anchor=west,font=\fontsize{5.8}{7}\selectfont,text=black!70] at (.05,.53*\i+.36) {F\the\numexpr\i+1\relax};}
+  \draw (0,0) rectangle (1.95,2.65);
+  \draw[fill=white] (.8,0) rectangle (1.16,2.65); \draw[line width=.35pt] (.98,1.52) -- (.98,2.65); \draw[fill=sh!35] (.84,1.1) rectangle (1.12,1.52);
+  \foreach \x/\y in {.44/1.59,1.42/.53,1.32/2.12} {\draw[fill=rl!75,draw=rl!80!black] (\x,\y+.06) rectangle (\x+.25,\y+.28); \fill[black!75] (\x+.06,\y+.045) circle (.035) (\x+.19,\y+.045) circle (.035);}
+  \foreach \x/\y in {1.38/0,1.52/1.06,.6/2.12,1.76/1.59} {\fill[black!62] (\x,\y+.31) circle (.05); \fill[black!62] (\x-.055,\y+.03) rectangle (\x+.055,\y+.24);}
+  \draw[fill=white] (.52,.04) rectangle (.68,.34); \fill[sh] (.61,.3) -- (.55,.17) -- (.6,.17) -- (.58,.07) -- (.655,.21) -- (.605,.21) -- cycle;
+\end{scope}
+\node[E] at (6.4,-1.45) {$s_{k+1}\!\sim\! P(\cdot|s_k,a_k)$};
+\node[E] at (6.4,-2.05) {$\Delta t_k=t_{k+1}-t_k$};
+\node[E] at (6.4,-2.75) {人机共用一部电梯};
+\node[E] at (6.4,-3.25) {决策间隔不等长};
+
+% 策略网络、价值网络
+\draw[RL] (11.2,-.35) rectangle (13.7,-1.95); \node[T] at (12.45,-.52) {策略网络}; \node at (12.45,-1.42) {$\pi_\theta(a\,|\,s)$};
+\draw[RL] (11.2,-2.35) rectangle (13.7,-3.95); \node[T] at (12.45,-2.52) {价值网络}; \node at (12.45,-3.42) {$V_\phi(s)$};
+\draw[flow] (8.95,-.85) -- node[above=2.2pt] {$s_k,\ \A(s_k)$} (11.2,-.85);
+\draw[flow] (11.2,-1.5) -- node[below=2.4pt] {$a_k\!\sim\!\pi_\theta(\cdot\,|\,s_k)$} (8.95,-1.5);
+\draw[flow] (8.95,-3.15) -- node[above=2.2pt] {$s_k$} (11.2,-3.15);
+
+% 验证与模型选择
+\draw[RL] (14.4,-.35) rectangle (17.7,-3.95); \node[T] at (16.05,-.5) {验证与模型选择};
+\node at (16.05,-1.13) {$\bar\theta\leftarrow(1-\alpha)\,\bar\theta+\alpha\,\theta$};
+\begin{scope}[shift={(15.2,-3.3)},x=2.25cm/900,y=1.72cm/.27]
+  \fill[white] (0,0) rectangle (900,.27);
+  \foreach \v in {0.8,0.9,1.0} {\draw[black!18,line width=.35pt] (0,\v-.75) -- (900,\v-.75); \node[anchor=east,font=\fx] at (-20,\v-.75) {\v};}
+  \draw[sh,densely dashed,line width=.6pt] (0,.25) -- (900,.25); \node[anchor=north east,font=\fx,text=sh] at (885,.243) {规则法};
+  \draw[rl,line width=.8pt,line join=round] plot coordinates {(25,0.238) (50,0.205) (75,0.178) (100,0.167) (125,0.135) (150,0.153) (175,0.122) (200,0.145) (225,0.113) (250,0.111) (275,0.109) (300,0.087) (325,0.095) (350,0.096) (375,0.065) (400,0.073) (425,0.077) (450,0.072) (475,0.074) (500,0.079) (525,0.064) (550,0.077) (575,0.068) (600,0.066) (625,0.067) (650,0.059) (675,0.051) (700,0.063) (725,0.064) (750,0.065) (775,0.074) (800,0.070) (825,0.072) (850,0.068) (875,0.070) (900,0.058)};
+  \fill[rl] (675,.051) circle (1.5pt); \node[anchor=north,font=\fn] at (675,.044) {$\theta^{*}$};
+  \draw[line width=.45pt] (0,.27) -- (0,0) -- (900,0);
+  \foreach \v in {0,300,600,900} {\draw[line width=.45pt] (\v,0) -- (\v,-.007); \node[anchor=north,font=\fx] at (\v,-.013) {\v};}
+\end{scope}
+\node[rotate=90,font=\fx] at (14.62,-2.42) {$J(\bar\theta)/J_{\mathrm{rule}}$}; \node[font=\fx] at (16.325,-3.74) {PPO 迭代次数};
+\draw[flow] (13.7,-1.13) -- node[above=2pt] {$\theta$} (14.4,-1.13);
+
+% 奖励与折扣、GAE、策略优化
+\draw[RL] (.3,-5.05) rectangle (4.8,-8.25); \node[T] at (2.55,-5.2) {奖励与折扣};
+\node[E] at (.48,-5.98) {$c_k=\sum_i w_i\,\Delta T_i+\Delta W+\Delta E$};
+\node[E] at (.48,-6.5) {$r_k=-\kappa\,c_k\,/\,\big(c_0+C_{\mathrm{rule}}(\xi)\big)$};
+\node[E] at (.48,-7.02) {$\gamma_k=\exp(-\Delta t_k/\tau),\ \ \tau=5\,\mathrm{h}$};
+\node[N] at (.48,-7.58) {$T$ 拖期，$W$ 乘客延误，$E$ 电费};
+\node[N] at (.48,-7.98) {$C_{\mathrm{rule}}$ 规则法在同一场景 $\xi$ 的代价};
+\draw[RL] (5.22,-5.05) rectangle (9.98,-8.25); \node[T] at (7.6,-5.2) {广义优势估计（GAE）};
+\node[E] at (5.42,-6.12) {$\delta_k=r_k+\gamma_k V_\phi(s_{k+1})-V_\phi(s_k)$};
+\node[E] at (5.42,-6.85) {$\hat A_k=\delta_k+\lambda\gamma_k\hat A_{k+1},\ \ \lambda=0.95$};
+\node[E] at (5.42,-7.58) {$\hat R_k=\hat A_k+V_\phi(s_k)$};
+\draw[RL] (10.4,-5.05) rectangle (17.15,-8.25); \node[T] at (13.775,-5.2) {策略优化};
+\node[E] at (10.58,-5.96) {预训练};\node[E] at (11.53,-5.96) {$\min_\theta\,-\Eh_k\big[\log\pi_\theta(a^{\mathrm{rule}}_k|s_k)\big]$}; \node[anchor=base east,font=\fn] at (16.97,-5.96) {40 次迭代};
+\node[E] at (10.58,-6.46) {PPO};\node[E] at (11.53,-6.46) {$\max_\theta\,\Eh_k\big[L^{\mathrm{CLIP}}_k+\beta\,\mathcal{H}_k\big]$}; \node[anchor=base east,font=\fn] at (16.97,-6.46) {900 次迭代};
+\node[E] at (11.53,-6.96) {$L^{\mathrm{CLIP}}_k=\min\{\rho_k\hat A_k,\,\mathrm{clip}(\rho_k,1\pm\epsilon)\,\hat A_k\}$};
+\node[E] at (10.58,-7.46) {价值};\node[E] at (11.53,-7.46) {$\min_\phi\,\tfrac12\,\Eh_k\big[(V_\phi(s_k)-\hat R_k)^2\big]$};
+\node[N] at (10.58,-7.98) {$\rho_k=\pi_\theta(a_k|s_k)/\pi_{\theta_{\mathrm{old}}}(a_k|s_k)$，$\epsilon=0.2$，$\mathcal{H}_k$ 熵};
+\draw[flow] (4.35,-3.95) -- (4.35,-5.05); \node[N] at (4.5,-4.4) {轨迹 $\mathcal{D}=\{(s_k,a_k,c_k,\Delta t_k)\}$}; \node[N] at (4.5,-4.8) {每次迭代 160 天，约 $7\!\times\!10^{4}$ 步};
+\draw[flow] (4.8,-6.65) -- (5.22,-6.65); \draw[flow] (9.98,-6.65) -- (10.4,-6.65);
+\draw[flow] (11.55,-3.95) -- (11.55,-4.5) -- (9.15,-4.5) -- (9.15,-5.05); \node[anchor=south] at (10.4,-4.43) {$V_\phi$};
+\draw[grad] (12.85,-5.05) -- (12.85,-3.95); \node[anchor=west,text=gd] at (12.98,-4.5) {$\nabla_\theta,\ \nabla_\phi$};
+
+\begin{scope}[shift={(0,-.45)}]
+% ================= (b) 网络结构 =================
+\draw[FR] (0,-8.95) rectangle (8.45,-16.35);
+\node[anchor=base,font=\fc] at (4.225,-16.13) {(b) 策略网络与价值网络};
+\begin{scope}[shift={(0,-9.15)}]
+  \node[anchor=base west,font=\ft] at (.3,-.33) {策略网络}; \node[N] at (1.85,-.33) {各候选动作共享参数，$n=|\A(s)|$ 可变};
+  % 候选动作的几份叠在一起：先铺连线，再从后往前画各层
+  \fill[rl!14] (1.4,-.95) -- (2.75,-.75) -- (4.45,-.75) -- (5.8,-1.85) -- (5.7,-2.35) -- (4.25,-3.35) -- (1.4,-3.35) -- cycle;
+  \foreach \d in {.2,.1,0} {
+    \draw[RL,rounded corners=0] (1.0+\d,-2.6+\d) rectangle (1.4+\d,-3.35+\d); \draw[LY] (2.55+\d,-.95+\d) rectangle (2.95+\d,-3.35+\d);
+    \draw[LY] (4.05+\d,-.95+\d) rectangle (4.45+\d,-3.35+\d); \draw[LY] (5.5+\d,-1.95+\d) rectangle (5.9+\d,-2.35+\d);}
+  \draw[RL,rounded corners=0] (1.0,-.95) rectangle (1.4,-2.25);
+  \node[rotate=90] at (1.2,-1.6) {$30$}; \node[rotate=90] at (1.2,-2.975) {$22$}; \node[rotate=90] at (2.75,-2.15) {$64$, tanh}; \node[rotate=90] at (4.25,-2.15) {$64$, tanh}; \node at (5.7,-2.15) {$z_i$};
+  \node[anchor=east] at (.88,-1.6) {$\xs$}; \node[anchor=east] at (.88,-2.975) {$\xa$};
+  \draw[flow] (6.12,-2.15) -- (6.6,-2.15); \draw[LY] (6.6,-1.15) rectangle (7.0,-3.15); \node[rotate=90] at (6.8,-2.15) {Softmax};
+  \draw[flow] (7.0,-2.15) -- (7.35,-2.15);
+  \foreach \w/\y in {.75/-1.45,.4/-1.8,.22/-2.15,.12/-2.5,.3/-2.85} \fill[rl!62] (7.42,\y-.1) rectangle (7.42+\w,\y+.1);
+  \draw[line width=.45pt] (7.42,-1.25) -- (7.42,-3.05);
+  \node at (7.62,-3.4) {$\pi_\theta(a_i\,|\,s)$};
+  % 价值网络
+  \node[anchor=base west,font=\ft] at (.3,-4.2) {价值网络}; \node[N] at (1.85,-4.2) {只在训练中使用};
+  \fill[rl!14] (1.4,-4.5) -- (2.55,-4.5) -- (2.55,-5.6) -- (1.4,-5.6) -- cycle; \fill[rl!14] (2.95,-4.5) rectangle (4.05,-5.6); \fill[rl!14] (4.45,-4.5) -- (5.5,-4.85) -- (5.5,-5.25) -- (4.45,-5.6) -- cycle;
+  \draw[RL,rounded corners=0] (1.0,-4.5) rectangle (1.4,-5.6); \draw[LY] (2.55,-4.5) rectangle (2.95,-5.6); \draw[LY] (4.05,-4.5) rectangle (4.45,-5.6); \draw[LY] (5.5,-4.85) rectangle (5.9,-5.25);
+  \node[rotate=90] at (1.2,-5.05) {$30$}; \node[rotate=90,font=\fn] at (2.75,-5.05) {$64$, tanh}; \node[rotate=90,font=\fn] at (4.25,-5.05) {$64$, tanh}; \node at (5.7,-5.05) {$1$}; \node[anchor=east] at (.88,-5.05) {$\xs$};
+  \draw[flow] (5.9,-5.05) -- (6.6,-5.05); \node[anchor=west] at (6.72,-5.05) {$V_\phi(s)$};
+  \node[N] at (.3,-6.05) {$\xs$：时刻、候梯时间预测、机器人与充电桩状态、任务池统计};
+  \node[N] at (.3,-6.45) {$\xa$：动作类型、乘梯次数、耗时、返桩电量 $b_i$、时限裕度等};
+\end{scope}
+
+% ================= (c) 在线决策 =================
+\draw[FR] (8.85,-8.95) rectangle (18,-16.35);
+\node[anchor=base,font=\fc] at (13.425,-16.13) {(c) 在线决策};
+\draw[SH] (9.1,-9.3) rectangle (11.3,-11.0); \node[T] at (10.2,-9.43) {事件触发 $t_k$};
+\node[font=\fn] at (10.2,-10.05) {新任务到达}; \node[font=\fn] at (10.2,-10.42) {机器人空闲}; \node[font=\fn] at (10.2,-10.79) {定时轮询};
+\draw[SH] (11.7,-9.3) rectangle (13.9,-11.0); \node[T] at (12.8,-9.43) {系统状态 $s_k$};
+\node[font=\fn] at (12.8,-10.05) {机器人、充电桩}; \node[font=\fn] at (12.8,-10.42) {任务池}; \node[font=\fn] at (12.8,-10.79) {电梯拥挤程度};
+\draw[SH] (14.3,-9.3) rectangle (17.1,-11.0); \node[T] at (15.7,-9.43) {可行动作集 $\A(s_k)$};
+\node[font=\fn] at (15.7,-10.05) {任务、充电、等待}; \node[font=\fn] at (15.7,-10.6) {$b_i\ge b_{\min}=15\%$};
+\draw[flow] (11.3,-10.15) -- (11.7,-10.15); \draw[flow] (13.9,-10.15) -- (14.3,-10.15);
+% 算例
+\begin{scope}[shift={(9.75,-11.42)}]
+  \node[N] at (0,-.12) {算例：上午 10 时，机器人位于 F5，剩余电量 $17\%$};
+  \draw[line width=.8pt] (0,-.28) -- (6.55,-.28); \draw[line width=.45pt] (0,-.68) -- (6.55,-.68); \draw[line width=.8pt] (0,-2.72) -- (6.55,-2.72);
+  \node[N] at (.08,-.57) {候选动作 $a_i$}; \node[anchor=base,font=\fn] at (2.95,-.57) {返桩电量 $b_i$}; \node[anchor=base,font=\fn] at (4.15,-.57) {可行}; \node[N] at (4.95,-.57) {评分 $z_i$};
+  \foreach \n/\b/\z/\w [count=\i] in {{\textbf{急件 F1 $\to$ F3}}/15.4/{\mathbf{21.0}}/.88,{充电}/16.6/13.0/.544,{退货 F4 $\to$ F1}/15.8/3.8/.159} {
+    \node[N] at (.08,-.58-.4*\i) {\n}; \node[anchor=base,font=\fn] at (2.95,-.58-.4*\i) {$\b\%$}; \node[anchor=base,font=\fn] at (4.15,-.58-.4*\i) {$\checkmark$};
+    \pgfmathsetmacro{\tone}{\i==1?100:45} \fill[rl!\tone] (4.95,-.61-.4*\i) rectangle (4.95+\w,-.41-.4*\i); \node[N] at (5.02+\w,-.58-.4*\i) {$\z$};}
+  \foreach \n [count=\i from 4] in {{巡检 F5（9 min）},{等待（10 min）}} {
+    \node[N,text=black!50] at (.08,-.58-.4*\i) {\n}; \node[anchor=base,font=\fn,text=black!50] at (2.95,-.58-.4*\i) {$14.9\%$}; \node[anchor=base,font=\fn,text=gd] at (4.15,-.58-.4*\i) {$\times$}; \node[N,text=black!50] at (4.95,-.58-.4*\i) {不参与评分};}
+\end{scope}
+% 决策、执行
+\draw[RL] (14.72,-14.45) rectangle (17.1,-15.7); \node[T] at (15.91,-14.58) {策略网络}; \node at (15.91,-15.33) {$z_i=f_{\theta^{*}}(\xs,\xa)$};
+\draw[RL] (11.65,-14.45) rectangle (14.3,-15.7); \node[T] at (12.975,-14.58) {动作选择}; \node at (12.975,-15.33) {$a_k=\arg\max_{a_i}z_i$};
+\draw[EX] (9.1,-14.45) rectangle (11.23,-15.7); \node[T] at (10.165,-14.58) {任务执行}; \node at (10.165,-15.33) {\texttt{/go\_to\_floor}};
+\draw[flow] (16.7,-11.0) -- (16.7,-14.45); \draw[flow] (14.72,-15.08) -- (14.3,-15.08); \draw[flow] (11.65,-15.08) -- (11.23,-15.08);
+\draw[flow] (9.4,-14.45) -- (9.4,-11.0); \node[rotate=90,font=\fn] at (9.22,-12.75) {$k\leftarrow k+1$};
+\end{scope}
+% 部署
+\draw[deploy] (17.45,-3.95) -- (17.45,-15.53) -- (17.1,-15.53); \node[anchor=east,text=rl] at (17.33,-9.18) {部署 $\theta^{*}$};
+
+% ================= 图例 =================
+\begin{scope}[shift={(1.1,-17.25)}]
+  \draw[RL] (0,-.12) rectangle (.42,.12); \node[anchor=west] at (.55,0) {本算法 \texttt{xju\_rl\_scheduler}};
+  \draw[SH] (5.0,-.12) rectangle (5.42,.12); \node[anchor=west] at (5.55,0) {与规则法共用 \texttt{xju\_scheduler}};
+  \draw[EX] (10.2,-.12) rectangle (10.62,.12); \node[anchor=west] at (10.75,0) {机器人系统};
+  \draw[flow] (12.75,0) -- (13.4,0); \node[anchor=west] at (13.5,0) {数据};
+  \draw[grad] (14.55,0) -- (15.2,0); \node[anchor=west] at (15.3,0) {梯度};
+\end{scope}
+\end{tikzpicture}
+\end{document}

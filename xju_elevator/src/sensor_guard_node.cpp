@@ -33,6 +33,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     传感器健康监视和切换
     ---看每个传感器有没有断流、卡死、数值不合理、数据太旧，结果发到 sensor_health
     ---scan 平时来自二维激光；坏了换三维激光切出来的一层，再坏换深度相机，定位、导航、看门都不用改
+    ---三维激光切出来的一层平时也发到 scan_around，四周都看得到，用来看轿厢里身后的人
     ---用备用传感器时降低速度，并且用超声波防止撞到低处的东西
     ---速度指令经过这里再给底盘：一个测距传感器都没有，或者里程计坏了，立刻停车
     ---身边有人走动时放慢，快碰上了就停下。突然走过来的人，导航来不及绕
@@ -84,6 +85,7 @@ public:
         const auto qos = rclcpp::SensorDataQoS();
         scan_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan", 5);
         points_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("obstacle_points", 5);
+        around_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan_around", 5);
         vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 5);
         limit_pub_ = this->create_publisher<nav2_msgs::msg::SpeedLimit>("speed_limit", 1);
         health_pub_ = this->create_publisher<SensorHealth>("sensor_health", rclcpp::QoS(1).transient_local());
@@ -170,20 +172,26 @@ private:
         {
             return;
         }
-        if (monitors["lidar3d"].is_ok())
+        const bool ok = monitors["lidar3d"].is_ok();
+        if (ok)
         {
             points_pub_->publish(*msg); // 代价地图用，坏掉的点云不给它
         }
-        if (source != LIDAR3D)
+        const bool around = ok && around_pub_->get_subscription_count() > 0;
+        tf2::Transform to_base;
+        if ((source != LIDAR3D && !around) || !get_transform(base_frame, msg->header.frame_id, to_base))
         {
             return;
         }
-        tf2::Transform to_base;
-        if (get_transform(base_frame, msg->header.frame_id, to_base))
+        // 雷达是水平装的，直接用它自己的坐标系
+        auto scan = slice_cloud(*msg, to_base, to_base.inverse(), slice);
+        scan.header.frame_id = msg->header.frame_id;
+        if (around)
         {
-            // 雷达是水平装的，直接用它自己的坐标系
-            auto scan = slice_cloud(*msg, to_base, to_base.inverse(), slice);
-            scan.header.frame_id = msg->header.frame_id;
+            around_pub_->publish(scan);
+        }
+        if (source == LIDAR3D)
+        {
             publish_scan(scan);
         }
     }
@@ -525,6 +533,7 @@ private:
     std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_pub_;
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr around_pub_;
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr vel_pub_;
     rclcpp::Publisher<nav2_msgs::msg::SpeedLimit>::SharedPtr limit_pub_;
     rclcpp::Publisher<SensorHealth>::SharedPtr health_pub_;

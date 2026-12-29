@@ -23,7 +23,7 @@ ros2 topic pub --once /elevator_sim/scene std_msgs/msg/String "{data: full F1 F3
 | --- | --- |
 | `everyday` | 平常的样子，默认的场面：三个人在各层之间来来往往 |
 | `empty` | 没有人 |
-| `leaving`、`rider`、`full`、`rush`、`queue`、`spot_taken`、`panel`、`via_in`、`via_out`、`step_out`、`blocker`、`stubborn`、`crowd`、`walker` | 每个检查一件事，[elevator_trial.py](../../xju_elevator/doc/elevator_trial.md#项目) 用它们，那里有说明 |
+| `leaving`、`rider`、`full`、`rush`、`queue`、`spot_taken`、`panel`、`via_in`、`via_out`、`step_out`、`door_held`、`boarding`、`first_out`、`doorside`、`blocker`、`stubborn`、`crowd`、`walker` | 每个检查一件事，[elevator_trial.py](../../xju_elevator/doc/elevator_trial.md#项目) 用它们，那里有说明 |
 
 ### 自己编一个场面
 在 `elevator_passengers.yaml` 里照着写，编译一遍 `xju_simu` 就能用。位置都在电梯坐标系里：原点是轿厢中心，x 朝门外，y 朝左。比如机器人进了轿厢以后，一个人从三楼上来，到五楼下去：

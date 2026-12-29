@@ -108,7 +108,7 @@ Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再
    | `waiting_offsets`、`look_offset`、`exit_offset` | 候梯点、门前面、出梯点，一般不用改。候梯点那里有东西，就给那一层单独写 `waiting_poses` |
    | `lift_floor` | 电梯那边怎么叫这一层，和楼层名一样就不用写 |
    | `panel_offset`、`cabin_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙 |
-   | `pa_per_meter` | 真实环境 20 °C 左右是 11.8，仿真是 12.0 |
+   | `pa_per_meter` | 0 表示按测到的气压算，一般不用改 |
 
 3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 5 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断
 4. **接电梯**：通信还是机械臂，见[上面](#操作电梯的办法)

@@ -40,7 +40,7 @@ ros2 run xju_elevator floor_manager_node --ros-args -p use_sim_time:=true \
 | `global_frame` | `map` | 地图坐标系 |
 | `base_frame` | `base_link` | 车体坐标系 |
 | `camera_frame` | `camera_front_link` | 相机坐标系，用来看标签有多远 |
-| `inside_margin` | 0.25 | 离轿厢壁多远才算在轿厢里 m |
+| `inside_margin` | 0.25 | 离轿厢壁多远才算在轿厢里 m。门关着的时候，在门里面就算 |
 | `min_probability` | 0.95 | 概率超过它才换地图 |
 | `check_duration` | 5.0 | 门开着看多久还判断不出来，就算判断不出来 s |
 | `min_trip_time` | 4.0 | 电梯走一层至少要多少 s。门关上不到这么久又打开，楼层不会变 |

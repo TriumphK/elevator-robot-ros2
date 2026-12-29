@@ -21,7 +21,7 @@ class FloorEstimator
 public:
     struct Params
     {
-        double height_error = 0.005; // 高度整个算错的概率
+        double height_error = 0.02;  // 高度整个算错的概率，平均分给其他楼层
         double min_height_std = 0.3; // 高度的标准差至少取这么大 m
         double tag_error = 0.03;     // 看错标签的概率
         int max_tags = 3;            // 同一次停靠最多算几次标签，避免重复计算同样的证据
@@ -64,10 +64,11 @@ public:
     void move(const std::vector<double>& changes, double std)
     {
         const size_t n = heights.size();
+        const double error = params.height_error / std::max<double>(1.0, static_cast<double>(n) - 1.0);
         std::vector<double> next(n, 0.0);
         for (size_t from = 0; from < n; ++from)
         {
-            std::vector<double> likelihood(n, params.height_error);
+            std::vector<double> likelihood(n, error);
             double sum = 0.0;
             for (size_t to = 0; to < n; ++to)
             {

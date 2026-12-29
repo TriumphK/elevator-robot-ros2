@@ -1,0 +1,40 @@
+# 调度的配置，配合 xju_elevator/config/elevator.yaml 使用：楼层名、高度、电梯在每一层的位置都从那里读
+# 数值对应 xju_simu 的电梯场景。换成真的楼，改法见 doc/scheduler_launch.md。派活的办法在启动时选
+/**:
+  ros__parameters:
+    # 机器人的名字。只有一台时，话题和动作不带名字，直接接 xju_elevator
+    # 有几台时，每台放在自己的命名空间里，例如 robot1/go_to_floor、robot1/battery_state
+    robots: ["robot"]
+
+    # 充电桩：在哪一层，每个的位置 [x1, y1, 朝向1, x2, y2, 朝向2, ...]，那一层的地图坐标
+    charger_floor: "F1"
+    charger_poses: [0.0, 0.0, 0.0]
+    parking_pose: [0.0, 1.5, 0.0]   # 充得最满的那台给别人腾地方时，挪到这里
+
+    walk_speed: 0.35      # 估算走路时间用的平均速度 m/s，把绕路也算在里面
+    load_time: 30.0       # 取货、送到以后默认停多久 s，提任务时可以另外指定
+    unload_time: 40.0
+    due: [600.0, 1800.0, 10800.0]   # 急件、普通、不急的，默认多久之内要做完 s
+    battery_timeout: 30.0 # 多久没有收到电量就不再给它派活 s
+
+    # 电池和耗电，估算做完一件事还剩多少电用
+    battery:
+      capacity: 660.0         # Wh
+      moving_power: 130.0     # 走路时 W
+      standing_power: 65.0    # 停着、乘电梯时 W
+      charge_power: 180.0     # 充电 W，80% 以上慢慢降到 full_power
+      full_power: 35.0
+      reserve: 0.15           # 电量底线：做完、再回到充电桩，至少剩这么多
+      leave_level: 0.30       # 充到这么多才可以离开充电桩
+
+    # 电梯，估算乘一趟要多久用。取自仿真场景的实测
+    lift:
+      speed: 1.0              # m/s
+      start_stop: 3.5         # 加速和减速多花的时间 s
+      robot_enter: 17.5       # 机器人从开始进去，到开始关门 s
+      robot_leave: 5.7        # 门开了以后出来 s
+
+    # 平时每个时段等电梯要多久 s，从零点起一天平均分成几段。12 s 是没有别人坐电梯时的平均
+    # 机器人每坐一趟都会更新它。profile_file 填一个文件名，学到的就存在里面，下次启动接着用
+    wait_profile: [12.0]
+    profile_file: ""

@@ -31,14 +31,14 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | --- | --- | --- |
 | `GO_WAITING` | 去候梯点。它在门的侧面，不挡别人出来。站着人就换一个 | 到了 |
 | `WAIT_CALL` | 叫电梯，等它来 | 门开了 |
-| `YIELD_ENTER` | 按住门，让里面的人先出来，再看哪里有位置 | 没有人在动，有位置 |
-| `LOOK` | 从候梯点看不全，到门前面看一眼 | 看过了 |
-| `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门 | 到了。位置被占了就换一个，被挡住就退回去重来 |
+| `YIELD_ENTER` | 按住门，让里面的人先出来，再看哪里有位置 | 没有人在动，有位置。连着让过几趟以后，里面的人出来了就进 |
+| `LOOK` | 看到的位置都不合适，又有看不到的地方，到门前面看一眼 | 看过了 |
+| `ENTERING` | 进轿厢，停到空着的位置，掉头朝着门 | 到了。位置被占了就换一个，被挡住就退回去重来；同一趟里几次都进不去，就等下一趟 |
 | `WAIT_FLOOR` | 选目标楼层，放开门 | 电梯动了 |
 | `RIDING` | 电梯在动。还没有朝着门的话，走稳以后转过来；到站以后没有人按住门的话，再往门口挪一点 | 停稳了。不是目标楼层就回到 `WAIT_FLOOR`，留在里面 |
 | `IDENTIFY` | 停了，但是不确定是几楼，按住门看标签和激光 | 楼层管理判断出来了 |
 | `WAIT_DOOR` | 到了，等门开 | 门开了 |
-| `YIELD_EXIT` | 按住门，让人先走 | 没有人在动，路也通 |
+| `YIELD_EXIT` | 按住门，让人先走 | 没有人在动，路也通。后面的人被自己挡住了，就自己先走 |
 | `EXITING` | 出电梯，走到出梯点 | 到了 |
 | `GO_GOAL` | 去目标位置 | 到了，动作结束 |
 
@@ -46,7 +46,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 
 | 阶段 | 在做什么 |
 | --- | --- |
-| `STEP_OUT` | 停靠时挡着要出去的人，先出来让他；或者进来以后没法选楼层，出来等 |
+| `STEP_OUT` | 停靠时挡着要出去的人，先出来让他；进来以后没法选楼层，出来等；或者往里走到门口进不去了，按住门退出来 |
 | `LET_GO` | 里面满了，或者一直出不去，放电梯走，过一会儿再来 |
 | `GO_PANEL`、`PRESS` | 用机械臂时，走到按钮面板前面，按按钮 |
 | `PAUSED` | 传感器坏到不能走了，停在原地求助。恢复了按当时的情况接着走 |
@@ -61,9 +61,18 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 
 ### 人优先
 - 轿厢里和门口，除了墙和门以外的激光点都当作人。有人在走动就一直等；站着不动的，等 4 s，路通才走
-- 路不通只提示，不硬挤
+- 路不通只提示，不硬挤。门的正中间站着人，就看能不能从旁边过；直着走不通，就看拐一下行不行
 - 出不去时，等 30 s 就放电梯走，跟着坐一程再回来，最多 5 趟
 - 停在边上，不挡门口；去的位置离别人太近就换一个
+
+**连着让几趟以后**：外面一直有人要进，一直让就一直坐不上。连着 `max_yields` 趟没有坐上，下一趟里面的人出来以后就进，不再等外面的人都进去。走得多近、多快仍然由 Nav2 和 [减速](sensor_guard_node.md#身边有人走动时减速) 管。设成 0 就是一直让。
+
+**挡住了要下的人**：停在门附近的时候，下面两样看到一样就出去让，说“我挡住您了，我先出去，您先请。”，等他走了再进来：
+
+1. 里面的人往门口走，停在半路 `stuck_time` 秒，门中间也没有别人在走。走得过去的不用让，过不来的多半推着车、坐着轮椅。人常常站在身后，前面的二维激光看不到，所以用三维激光切出来的一圈 `/scan_around`
+2. 没有看到这样的人，但是门开着、没有人进出，一共 `open_timeout` 秒了电梯还不走，关了又开的也算：多半是有人在按开门键。一次停靠只这样让一次
+
+自己也在这一层下的话，不用等别人先走，自己先出去就是让他。
 
 ### 对人说的话
 发到 `/elevator/prompt`（`xju_interfaces/ElevatorPrompt`），由 [voice_node](voice_node.md) 念出来，也可以显示在屏幕上。以去五楼为例：
@@ -123,6 +132,9 @@ ros2 topic echo /elevator/prompt --field text
 | `yield_time` | 1.5 | 周围没有人时，等多久就可以走 s |
 | `person_delay` | 4.0 | 有人但是站着不动，等多久 s |
 | `hold_timeout` | 30.0 | 一次最多按住门多久 s |
+| `max_yields` | 2 | 连着让几趟以后就按先来后到，0 是一直让 |
+| `stuck_time` | 2.0 | 里面的人往门口走，停在半路多久，就出去让他 s |
+| `open_timeout` | 10.0 | 门开着、没有人进出，电梯多久不走就出去让一下 s。要比电梯自己关门的时间长，不然每一站都会白出去 |
 | `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
 | `ask_open_time` | 6.0 | 用机械臂或者请人代按时，到站以后门多久没开就再按一次 s |
 | `prompt_period` | 8.0 | 同一句话隔多久重复 s |
@@ -130,7 +142,7 @@ ros2 topic echo /elevator/prompt --field text
 | `call_timeout` | 900.0 | 一直等不到电梯，多久以后放弃 s |
 | `ride_timeout` | 300.0 | 在轿厢里电梯一直不动，也出不去，多久以后放弃 s |
 | `help_timeout` | 600.0 | 求助以后多久没有恢复就放弃 s |
-| `max_retries` | 3 | 去候梯点、去面板、进电梯、出电梯，各允许失败几次 |
+| `max_retries` | 3 | 去候梯点、去面板、进电梯、出电梯，各允许失败几次。进电梯时被人挡住不算失败，同一趟里超过这个次数就等下一趟 |
 | `move_timeout` | 90.0 | 进出电梯、去候梯点，每次最多走多久 s |
 | `goal_timeout` | 300.0 | 去目标位置最多走多久 s |
 | `goal_retries` | 3 | 去目标位置允许失败几次 |
@@ -138,6 +150,6 @@ ros2 topic echo /elevator/prompt --field text
 楼层表、电梯尺寸、候梯点的参数见 [config/elevator.yaml](../config/elevator.yaml) 里的注释。
 
 ### 话题
-- 订阅 `/scan`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
+- 订阅 `/scan`、`/scan_around`、`/sensor_health`、`/elevator/ride_state`、`/elevator/floor_state`、`/elevator/car_state`、TF
 - 发布 `/elevator/stage`、`/elevator/prompt`、`/elevator/command`、`/elevator/door`（激光看到的门：`open`、`closed`，3 s 没有看清就是 `unknown`）、`/elevator/markers`（RViz 里的轿厢、候梯点和现在的阶段）
 - 用 Nav2 的动作 `/navigate_to_pose` 走路，用动作 `/press_button` 按按钮

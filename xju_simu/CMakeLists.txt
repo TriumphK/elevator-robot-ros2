@@ -79,6 +79,18 @@ ament_target_dependencies(
   "xju_interfaces"
 )
 
+# 仿真里的电池
+add_executable(battery_sim_node src/battery_sim_node.cpp)
+ament_target_dependencies(
+  battery_sim_node
+  "rclcpp"
+  "nav_msgs"
+  "sensor_msgs"
+  "tf2"
+  "tf2_ros"
+  "xju_interfaces"
+)
+
 # 仿真里电梯的通信接口
 add_executable(elevator_server_node src/elevator_server_node.cpp)
 ament_target_dependencies(
@@ -133,6 +145,7 @@ install(TARGETS
   servo_commands
   teleop_key
   sensor_fault_node
+  battery_sim_node
   elevator_server_node
   button_arm_node
   elevator_attendant_node

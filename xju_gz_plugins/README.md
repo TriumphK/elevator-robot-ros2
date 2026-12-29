@@ -28,6 +28,7 @@ Gazebo 自带的 `gz-sim-elevator-system` 没有加速度的限制，也看不�
 | `max_jerk` | 1.0 | 最大加加速度 m/s³ |
 | `door_time` | 2.0 | 开门、关门要多久 s |
 | `door_dwell` | 5.0 | 门开着等多久 s |
+| `creep_speed`、`creep_time` | 0、0 | 停层前以多快的速度爬行、爬行多久 m/s、s。0 表示不爬行，双速梯大约是 0.2 和 1.5 |
 | `door_travel` | 0.45 | 每扇门移动多远 m |
 | `door_x`、`door_width` | 0.9、0.9 | 门的位置和宽度，判断门口有没有东西用 m |
 | `curtain_depth` | 0.45 | 门口多厚的范围算被挡住 m |
@@ -44,6 +45,7 @@ Gazebo 的话题，`xju_simu` 的 `bridge_elevator.yaml` 把它们转到了 ROS�
 | `elevator_sim/press` | `std_msgs/Int32` | 按楼层，0 是最低一层。厅外叫梯和轿厢里按楼层都用它 |
 | `elevator_sim/open_door` | `std_msgs/Empty` | 开门键 |
 | `elevator_sim/close_door` | `std_msgs/Empty` | 关门键 |
+| `elevator_sim/creep` | `ros_gz_interfaces/Float32Array` | 改 `creep_speed`、`creep_time`，从下一趟开始 |
 | `elevator_sim/state` | `ros_gz_interfaces/Float32Array` | 高度、速度、门开了多少（0 到 1）、楼层、状态、门口有没有东西 |
 
 状态：0 停着、1 正在开门、2 门开着、3 正在关门、4 准备起步、5 在升降、6 刚停下。
@@ -52,6 +54,8 @@ Gazebo 的话题，`xju_simu` 的 `bridge_elevator.yaml` 把它们转到了 ROS�
 # 自己按电梯
 ros2 topic pub --once /elevator_sim/press std_msgs/msg/Int32 "{data: 1}"
 ros2 topic echo /elevator_sim/state
+# 换成双速梯：停层前以 0.2 m/s 爬行 1.5 s
+ros2 topic pub --once /elevator_sim/creep ros_gz_interfaces/msg/Float32Array "{data: [0.2, 1.5]}"
 ```
 
 ### 编译和测试
