@@ -61,6 +61,7 @@ CASES = {
     "spot_taken": ("候梯点站着人", "far", "spot_taken", []),
     "queue": ("门两边都有人在等, 排在他们后面", "far", "queue", []),
     "rush": ("正要进去时有人抢先进去", "far", "rush", []),
+    "squeeze": ("走到门口时里面的人挪了一步, 没有位置了", "far", "squeeze", []),
     "walker": ("有人在大厅里走来走去", "far", "walker", []),
     # 和电梯的通信
     "link_lost_call": ("等电梯时通信断了 30 s", "far", "empty", [("WAIT_CALL", 1, "lift", "drop", 0), ("WAIT_CALL", 31, "lift", "none", 0)]),
@@ -119,7 +120,7 @@ CASES = {
 }
 
 # 这些项目必须真的经过某个阶段, 否则到了也不算, 说明没有检查到想检查的事
-EXPECTED = {"step_out": "STEP_OUT", "door_held": "STEP_OUT", "lidar3d_lost_held": "STEP_OUT",
+EXPECTED = {"step_out": "STEP_OUT", "door_held": "STEP_OUT", "lidar3d_lost_held": "STEP_OUT", "squeeze": "STEP_OUT",
             "full": "LET_GO", "stubborn": "LET_GO",
             "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED", "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
 EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
@@ -138,7 +139,8 @@ EXPECTED_PROMPTS = {
     "rider": [ElevatorPrompt.ARRIVING], "via_in": [ElevatorPrompt.GOING, ElevatorPrompt.ARRIVING], "via_out": [ElevatorPrompt.GOING],
     "step_out": [ElevatorPrompt.STEP_OUT], "door_held": [ElevatorPrompt.STEP_OUT],
     "lidar3d_lost_held": [ElevatorPrompt.STEP_OUT], "boarding": [ElevatorPrompt.GOING],
-    "full": [ElevatorPrompt.WAIT_NEXT], "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
+    "full": [ElevatorPrompt.WAIT_NEXT], "squeeze": [ElevatorPrompt.WAIT_NEXT],
+    "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
     "arm": [ElevatorPrompt.PRESSING], "arm_rider": [ElevatorPrompt.PRESSING, ElevatorPrompt.ARRIVING],
     "arm_panel": [ElevatorPrompt.GO_FIRST, ElevatorPrompt.MAKE_WAY, ElevatorPrompt.PRESSING],
     "ranging_lost": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED], "ranging_lost_cabin": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED],

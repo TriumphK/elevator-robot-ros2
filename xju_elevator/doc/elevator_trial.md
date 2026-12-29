@@ -48,6 +48,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | `rider` | 有人一直站在轿厢的角上 | 停到另一边 |
 | `full` | 轿厢满了 | 放电梯走，等下一趟 |
 | `rush` | 正要进去，有人抢先进去占了位置 | 换个位置，或者退回来再进 |
+| `squeeze` | 走到门口了，里面的人往中间挪了一步，没有位置了 | 按住门退出来，等下一趟 |
 | `queue` | 门两边都有人在等 | 排在他们后面，让他们先进 |
 | `spot_taken` | 候梯点站着人 | 换一个候梯点 |
 | `via_in`、`via_out` | 中途有人上来、有人下去 | 留在原地 |

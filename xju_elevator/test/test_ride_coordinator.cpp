@@ -759,7 +759,7 @@ TEST_F(CoordinatorTest, CarriedAwayWhileWaiting)
     run_until(State::DONE);
 }
 
-// 人多，往里走时一再被挡住：不算故障，这一趟不坐了，等下一趟
+// 人多，往里走时一再被挡住：不算故障。退出来重来也接着计时，一趟电梯最多耽误 30 s 多一点，然后等下一趟
 TEST_F(CoordinatorTest, TooCrowdedToEnter)
 {
     in.people_present = true;
@@ -768,13 +768,15 @@ TEST_F(CoordinatorTest, TooCrowdedToEnter)
     in.door = DoorState::OPEN;
     for (int lift = 0; lift < 3; ++lift)
     {
-        for (int i = 0; i < 1000 && coordinator.get_state() != State::LET_GO; ++i)
+        int steps = 0;
+        for (; steps < 1000 && coordinator.get_state() != State::LET_GO; ++steps)
         {
             navigation_ok = move != Move::TO_CABIN;
             step();
         }
         EXPECT_EQ(coordinator.get_state(), State::LET_GO);
-        EXPECT_EQ(count(Move::TO_CABIN), 4 * (lift + 1));
+        EXPECT_GE(count(Move::TO_CABIN), 2 * (lift + 1));
+        EXPECT_LT(steps, 450);
         in.door = DoorState::CLOSED;
         in.car_away = true;
         run_until(State::WAIT_CALL);
@@ -1135,13 +1137,13 @@ TEST_F(CoordinatorTest, FaceDoor)
     EXPECT_EQ(count(Move::TO_CABIN), 1);
 }
 
-// 一直进不去，退回来重试 3 次以后放弃，不会没完没了
+// 没有人也一直进不去，退回来重试 3 次以后放弃，不会没完没了
 TEST_F(CoordinatorTest, CannotEnter)
 {
     coordinator.start(2, false);
     run_until(State::WAIT_CALL);
     in.door = DoorState::OPEN;
-    for (int i = 0; i < 600 && coordinator.is_active(); ++i)
+    for (int i = 0; i < 3000 && coordinator.is_active(); ++i)
     {
         navigation_ok = move != Move::TO_CABIN;
         step();

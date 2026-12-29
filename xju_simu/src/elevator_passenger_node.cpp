@@ -47,6 +47,7 @@ class ElevatorPassenger: public rclcpp::Node
         Action action;
         int floor = -1; // PRESS 按哪一层；DOOR 等哪一层，-1 是下一次开门
         double duration = 0.0;
+        double distance = 0.0; // ROBOT 等机器人走到离轿厢中心这么近，0 是进了轿厢
         std::vector<Point> path;
     };
 
@@ -190,6 +191,7 @@ private:
             else if (name == "robot")
             {
                 step.action = Action::ROBOT;
+                step.distance = value.as<std::string>() == "true" ? 0.0 : value.as<double>();
             }
             else if (name == "wait")
             {
@@ -307,7 +309,8 @@ private:
                 done = door > 0.95 && (step.floor >= 0 ? elevator_floor == step.floor : passenger.door_closed);
                 break;
             case Action::ROBOT:
-                done = is_in_cabin(robot);
+                done = step.distance > 0.0 ? robot_floor == passenger.floor && door > 0.95 && robot.x < step.distance
+                                           : is_in_cabin(robot);
                 break;
             case Action::WAIT:
                 done = passenger.step_time >= step.duration;

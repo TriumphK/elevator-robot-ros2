@@ -293,6 +293,7 @@ public:
         next_move = Move::NONE;
         turning = turning && in.move_result == MoveResult::NONE;
         update_door(in);
+        count_visit(in);
         if (!is_active())
         {
             return out;
@@ -544,7 +545,6 @@ private:
         if (door == DoorState::CLOSED || in.control == Control::NONE)
         {
             pressed = false; // 没赶上，重新叫
-            interruptions = 0;
             if (in.in_front && in.control != Control::ARM)
             {
                 go_waiting(in, out);
@@ -555,7 +555,7 @@ private:
             }
             return;
         }
-        if (hold_time > params.hold_timeout)
+        if (std::max(hold_time, visit_time) > params.hold_timeout)
         {
             let_go(in, out, Prompt::WAIT_NEXT);
             return;
@@ -614,7 +614,7 @@ private:
         // 整个车都进去了就算成功，停得偏一点没有关系
         if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.in_cabin))
         {
-            enter_retries = interruptions = 0;
+            enter_retries = 0;
             let_go_count = 0;
             selected = pressed = false;
             press_wait = lost_time = 0.0;
@@ -623,18 +623,14 @@ private:
         }
         else if (door == DoorState::CLOSED && !in.in_cabin)
         {
-            interruptions = 0;
             call_elevator(in, out); // 没赶上，重新叫
         }
         else if (in.move_result == MoveResult::FAILED)
         {
-            if (in.people_present)
+            // 被人挡住不算故障，退回去重来。没有人也走不进去才算，次数在真正进去以后才清零
+            if (in.people_present || retry(enter_retries, "cannot enter the cabin"))
             {
-                give_way(in, out);
-            }
-            else if (retry(enter_retries, "cannot enter the cabin"))
-            {
-                back_out(in, out); // 没有人也走不进去，次数在真正进去以后才清零
+                back_out(in, out);
             }
         }
         else if (is_taken(in, in.spot_taken && !in.in_cabin, params.cut_in_time))
@@ -649,25 +645,28 @@ private:
             }
             else
             {
-                give_way(in, out);
+                back_out(in, out);
             }
         }
     }
 
-    // 往里走时被人挡住，退回去重来。同一趟里几次都进不去就是人太多，等下一趟，不算故障
-    void give_way(const Input& in, Output& out)
+    // 这一趟电梯为自己等了多久：从门开了、等着进去算起，中间退出来重来也接着算
+    // 不然每退出来一次又可以按住 30 s，轿厢里的人要等很久
+    void count_visit(const Input& in)
     {
-        if (++interruptions > params.max_retries && in.out_of_door)
+        const bool trying = state == State::YIELD_ENTER || state == State::LOOK || state == State::ENTERING ||
+                            state == State::STEP_OUT || state == State::GO_WAITING || state == State::WAIT_CALL;
+        if (!trying || door == DoorState::CLOSED)
         {
-            let_go(in, out, Prompt::WAIT_NEXT);
+            visit_time = 0.0;
         }
-        else
+        else if (state == State::YIELD_ENTER || visit_time > 0.0)
         {
-            back_out(in, out);
+            visit_time += in.dt;
         }
     }
 
-    // 已经到门口了，就按住门退出去，不然门关上会把自己带走
+    // 往里走时进不去，退回去重来。已经到门口了，就按住门退出去，不然门关上会把自己带走
     void back_out(const Input& in, Output& out)
     {
         if (in.out_of_door)
@@ -1192,15 +1191,8 @@ private:
         {
             pressed = false;
             door = in.door;
-            if (interruptions > params.max_retries)
-            {
-                let_go(in, out, Prompt::WAIT_NEXT);
-            }
-            else
-            {
-                // 门还开着就等人走完再进去，关了就重新叫
-                enter(in.door == DoorState::OPEN ? State::YIELD_ENTER : State::WAIT_CALL);
-            }
+            // 门还开着就等人走完再进去，关了就重新叫
+            enter(in.door == DoorState::OPEN ? State::YIELD_ENTER : State::WAIT_CALL);
         }
         else if (in.move_result == MoveResult::FAILED)
         {
@@ -1232,7 +1224,6 @@ private:
     void let_go(const Input& in, Output& out, Prompt prompt)
     {
         ++let_go_count;
-        interruptions = 0;
         say(out, prompt, true);
         enter(State::LET_GO);
         if (in.in_front)
@@ -1515,6 +1506,7 @@ private:
     double doorway_time = 0.0;    // 门中间多久没有人了
     double enter_calm_time = 0.0; // 等着进去时，轿厢里的人多久没有动了
     double hold_time = 0.0;       // 门按住多久了
+    double visit_time = 0.0;      // 这一趟电梯为自己等了多久
     double call_time = 0.0;
     double idle_time = 0.0; // 在轿厢里多久没有动
     double lost_time = 0.0;
@@ -1543,7 +1535,6 @@ private:
 
     int waiting_retries = 0;
     int enter_retries = 0;
-    int interruptions = 0; // 这一趟电梯里，往里走时被人挡住几次了
     int exit_retries = 0;
     int panel_retries = 0;
     int press_retries = 0;
