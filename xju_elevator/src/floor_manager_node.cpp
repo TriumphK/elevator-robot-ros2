@@ -411,7 +411,8 @@ private:
         pose_pending = false;
         robot = pose;
         const Pose2D relative = relative_to(floors[current].elevator, robot);
-        in_cabin = size.is_inside(relative, inside_margin);
+        // 门关着，自己又在门里面，离门再近也是在轿厢里。往里走到一半门就关了时会这样
+        in_cabin = size.is_inside(relative, inside_margin) || (door == "closed" && size.is_inside(relative, 0.0));
         if (in_cabin)
         {
             in_elevator = relative;

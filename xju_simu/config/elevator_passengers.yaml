@@ -14,7 +14,7 @@
 #     call: true            按厅外的呼梯键
 #     press: 楼层           按轿厢里的楼层键
 #     door: 楼层            等电梯在这一层开门，写 next 就是等下一次开门
-#     robot: true           等机器人进了轿厢
+#     robot: true           等机器人进了轿厢。写数字就是等它走到离轿厢中心这么近，1.5 差不多是门口
 #     wait: 秒数            原地等
 scenes:
   # 没有人
@@ -143,6 +143,69 @@ scenes:
     - start: [-0.25, -0.54]
       steps: []
 
+  # 里面两个角上都站着人，机器人停在靠门的一边。中途有人上来，没有人要下，它应该留在里面
+  boarding:
+    - start: [-0.5, 0.5]
+      steps: []
+    - start: [-0.5, -0.5]
+      steps: []
+    - start: [1.9, 0.9]
+      floor: via
+      steps:
+        - robot: true
+        - call: true
+        - door: via
+        - wait: 1
+        - walk: [[1.6, 0.1], [0.6, 0.25], [0.3, 0.5]]
+        - press: to
+        - door: to
+        - walk: [[0.6, 0.2], [1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
+
+  # 两个人到同一层下，机器人停在门的正前方，后面的人过不来，它应该先出去
+  first_out:
+    - start: [-0.25, 0.54]
+      steps:
+        - robot: true
+        - press: to
+        - door: to
+        - walk: [[0.05, 0.57], [0.5, 0.15], [1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
+    - start: [-0.25, -0.54]
+      steps: []
+
+  # 有人想下，但是没有动，只是一直按着开门键。机器人看不出是谁，门开得太久了也要出来看看
+  door_held:
+    - start: [-0.25, 0.54]
+      steps:
+        - robot: true
+        - press: via
+        - door: via
+        - wait: 3
+        - press: via
+        - wait: 3
+        - press: via
+        - wait: 3
+        - press: via
+        - wait: 3
+        - press: via
+        - wait: 4
+        - walk: [[0.05, 0.57], [0.5, 0.15], [1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
+    - start: [-0.25, -0.54]
+      steps: []
+
+  # 门边一直站着一个人，从另一边进得去、出得来
+  doorside:
+    - start: [0.44, 0.3]
+      steps: []
+
+  # 两边和门边都站着人，靠边的停车位都不行，中间还停得下
+  between:
+    - start: [-0.1, 0.6]
+      steps: []
+    - start: [-0.1, -0.6]
+      steps: []
+    - start: [0.44, 0.3]
+      steps: []
+
   # 轿厢满了，机器人等下一趟
   full:
     - start: [-0.5, 0.5]
@@ -244,6 +307,25 @@ scenes:
         - door: from
         - wait: 2.5
         - walk: [[1.5, 0.0], [0.3, -0.1], [-0.4, -0.45]]
+
+  # 机器人走到门口了，里面的人往中间挪了一步，没有位置了，它得退出来，等下一趟
+  squeeze:
+    - start: [-0.45, -0.5]
+      steps:
+        - door: from
+        - robot: 1.5
+        - walk: [[0.1, -0.35]]
+        - press: to
+        - door: to
+        - walk: [[0.5, 0.0], [1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
+    - start: [-0.45, 0.5]
+      steps:
+        - door: from
+        - robot: 1.5
+        - walk: [[0.0, 0.3]]
+        - door: to
+        - wait: 2
+        - walk: [[0.5, 0.0], [1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
 
   # 有人在大厅里走来走去，挡在机器人的路上
   walker:

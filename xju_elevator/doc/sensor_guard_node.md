@@ -29,6 +29,7 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | 没有 | 三种都坏了 | 停车 |
 
 - 切出来的一层里，能看到更远处的方向填 `inf`，表示前面是空的；没有数据的方向填 `nan`，表示不知道，不会被当成没有障碍
+- 三维激光正常时，切出来的一层也一直发到 `/scan_around`。它四周都看得到，[乘梯流程](elevator_coordinator_node.md#人优先) 用它看身后有没有人想出去。没有人订阅就不切
 - 二维激光坏了以后，前面两个超声波小于 `ultrasonic_stop` 就不再往前走
 - 三维激光坏了，给代价地图发一帧空的点云，免得它一直拿最后一帧当真
 - 里程计坏了马上停车。断一小会儿只是停一下，超过 `pause_delay` 才在 `sensor_health` 里报告不能走，由乘梯流程去求助
@@ -84,6 +85,7 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `/cmd_vel_smoothed` | `geometry_msgs/Twist`，Nav2 给的速度 | 订阅 |
 | `/scan` | `sensor_msgs/LaserScan`，给定位、导航、看门用 | 发布 |
 | `/obstacle_points` | `sensor_msgs/PointCloud2`，给代价地图用 | 发布 |
+| `/scan_around` | `sensor_msgs/LaserScan`，三维激光切出来的一圈，看身后的人用 | 发布 |
 | `/cmd_vel` | `geometry_msgs/Twist`，给底盘 | 发布 |
 | `/speed_limit` | `nav2_msgs/SpeedLimit`，让 Nav2 按限速规划 | 发布 |
 | `/sensor_health` | `xju_interfaces/SensorHealth` | 发布 |

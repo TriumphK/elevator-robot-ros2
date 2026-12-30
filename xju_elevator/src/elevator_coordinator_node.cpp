@@ -49,6 +49,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---不在同一层就先乘电梯：去候梯点、叫电梯、让人先出、找空位置进去、选楼层、到站出来，再去目标位置
     ---叫电梯、选楼层、按住门都由机器人自己做：和电梯通信，或者用机械臂按按钮
     ---用激光看门开没开、有没有人、哪里有位置、路通不通，走路交给 Nav2
+    ---停靠时用三维激光看身后有没有人想出去，被自己挡住了就让
     ---进出电梯、中途停靠、快到的时候都说一声，发到 elevator/prompt，由 voice_node 念出来
 */
 class ElevatorCoordinator: public rclcpp::Node
@@ -72,6 +73,7 @@ public:
         texts.load(*this);
         global_frame = this->declare_parameter("global_frame", "map");
         base_frame = this->declare_parameter("base_frame", "base_link");
+        odom_frame = this->declare_parameter("odom_frame", "odom");
         move_timeout = this->declare_parameter("move_timeout", 90.0);
         goal_timeout = this->declare_parameter("goal_timeout", 300.0);
         goal_retries = this->declare_parameter("goal_retries", 3);
@@ -79,7 +81,9 @@ public:
         person_margin = this->declare_parameter("person_margin", 0.3);
         cabin_panel = get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708});
         const auto values = this->declare_parameter(
-            "park_spots", std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1, -0.32, 0.1, 0.32, 0.15, 0.0});
+            "park_spots",
+            std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1,  -0.32, 0.1,  0.32, 0.15, 0.0, -0.25, 0.0,
+                                -0.05, -0.2,  -0.05, 0.2,  0.15, -0.18, 0.15, 0.18, -0.1, 0.0, 0.28,  0.0});
         for (size_t i = 0; i + 1 < values.size(); i += 2)
         {
             spots.push_back({values[i], values[i + 1], 0.0});
@@ -91,10 +95,14 @@ public:
         params.ask_open_time = this->declare_parameter("ask_open_time", params.ask_open_time);
         params.prompt_period = this->declare_parameter("prompt_period", params.prompt_period);
         params.hold_timeout = this->declare_parameter("hold_timeout", params.hold_timeout);
+        params.stuck_time = this->declare_parameter("stuck_time", params.stuck_time);
+        params.front_time = this->declare_parameter("front_time", params.front_time);
+        params.open_timeout = this->declare_parameter("open_timeout", params.open_timeout);
         params.let_go_time = this->declare_parameter("let_go_time", params.let_go_time);
         params.call_timeout = this->declare_parameter("call_timeout", params.call_timeout);
         params.ride_timeout = this->declare_parameter("ride_timeout", params.ride_timeout);
         params.help_timeout = this->declare_parameter("help_timeout", params.help_timeout);
+        params.max_yields = this->declare_parameter("max_yields", params.max_yields);
         params.max_retries = this->declare_parameter("max_retries", params.max_retries);
         help_timeout = params.help_timeout;
         coordinator = RideCoordinator(params);
@@ -110,6 +118,13 @@ public:
         marker_pub_ = this->create_publisher<visualization_msgs::msg::MarkerArray>("elevator/markers", latched);
         scan_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
             "scan", rclcpp::SensorDataQoS(), std::bind(&ElevatorCoordinator::scan_cb, this, std::placeholders::_1));
+        around_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
+            "scan_around", rclcpp::SensorDataQoS(),
+            [this](const sensor_msgs::msg::LaserScan::ConstSharedPtr msg)
+            {
+                around_time = this->now().seconds();
+                track_people(*msg);
+            });
         floor_sub_ = this->create_subscription<FloorState>(
             "elevator/floor_state", latched, [this](const FloorState::ConstSharedPtr msg) { floor = *msg; });
         ride_sub_ = this->create_subscription<RideState>("elevator/ride_state", latched,
@@ -201,11 +216,12 @@ private:
     }
 
     // ---------- 看门、看人 ----------
-    bool get_pose(const std::string& frame, Pose2D& pose)
+    // frame 在 parent 里的位姿
+    bool get_pose(const std::string& parent, const std::string& frame, Pose2D& pose)
     {
         try
         {
-            const auto t = tf_buffer_->lookupTransform(global_frame, frame, tf2::TimePointZero).transform;
+            const auto t = tf_buffer_->lookupTransform(parent, frame, tf2::TimePointZero).transform;
             pose = {t.translation.x, t.translation.y, tf2::getYaw(t.rotation)};
             return true;
         }
@@ -220,7 +236,12 @@ private:
     {
         Pose2D laser;
         Pose2D base;
-        if (floor.name.empty() || !get_pose(msg->header.frame_id, laser) || !get_pose(base_frame, base))
+        if (this->now().seconds() - around_time > 0.5)
+        {
+            track_people(*msg); // 三维激光坏了，只看得到前面和两边
+        }
+        if (floor.name.empty() || !get_pose(global_frame, msg->header.frame_id, laser) ||
+            !get_pose(global_frame, base_frame, base))
         {
             return;
         }
@@ -245,6 +266,22 @@ private:
         }
         doorway.update(*msg, relative_to(elevator, laser), robot, time);
         scan_time = time;
+    }
+
+    // 停靠时跟着轿厢里的人，看有没有想出去的。换地图的时候机器人停着，按刚才的位置接着看
+    void track_people(const sensor_msgs::msg::LaserScan& scan)
+    {
+        Pose2D laser;
+        Pose2D odom;
+        if (!floor.in_cabin || !get_pose(base_frame, scan.header.frame_id, laser) ||
+            !get_pose(odom_frame, base_frame, odom))
+        {
+            return;
+        }
+        // 感觉不到升降时，门关着就当作在走
+        const bool moving = is_riding() || (!can_feel() && doorway.get_door() == DoorState::CLOSED);
+        track_time = this->now().seconds();
+        doorway.track(scan, laser, robot, odom, moving, track_time);
     }
 
     // 要去的地方有没有站着人
@@ -288,6 +325,29 @@ private:
         }
     }
 
+    // 能不能知道电梯在不在走
+    bool can_feel() const
+    {
+        return ride.state != RideState::UNKNOWN || car.connected;
+    }
+
+    bool is_riding() const
+    {
+        return ride.state == RideState::RIDING || (car.connected && car.moving && floor.in_cabin);
+    }
+
+    // 离门近，里面的人要从旁边过
+    static bool is_near_door(const Pose2D& pose)
+    {
+        return pose.x > -0.1;
+    }
+
+    // 正好在门前面，别人不好进出
+    static bool is_in_the_way(const Pose2D& pose)
+    {
+        return is_near_door(pose) && std::fabs(pose.y) < 0.25;
+    }
+
     void update_ride(double time, double dt)
     {
         // 靠近门时才看得清门，看不到就用电梯报告的
@@ -300,8 +360,8 @@ private:
         in.floor_known = floor.status == FloorState::OK;
         in.floor_busy = floor.status == FloorState::SWITCHING;
         in.floor_lost = floor.status == FloorState::UNKNOWN;
-        in.can_feel = ride.state != RideState::UNKNOWN || car.connected;
-        in.riding = ride.state == RideState::RIDING || (car.connected && car.moving && floor.in_cabin);
+        in.can_feel = can_feel();
+        in.riding = is_riding();
         in.arriving = is_arriving(dt);
         in.accepted = car.connected && car.destination == floors[target].name;
         in.car_away = car.connected && !car_here;
@@ -310,8 +370,8 @@ private:
         in.out_of_door = robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
         in.facing_door =
             std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;
-        in.near_door = robot.x > -0.1;
-        in.in_the_way = in.near_door && std::fabs(robot.y) < 0.25;
+        in.near_door = is_near_door(robot);
+        in.in_the_way = is_in_the_way(robot);
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
                       std::fabs(robot.y) < size.door_width / 2.0 + size.robot_width / 2.0;
         in.can_move = health.can_move;
@@ -324,8 +384,12 @@ private:
         }
         in.people_present = !seeing || doorway.is_people_present();
         in.people_moving = !seeing || doorway.is_people_moving();
-        in.people_leaving = seeing && doorway.is_people_leaving();
+        in.cabin_moving = !seeing || doorway.is_cabin_moving();
+        in.doorway_busy = !seeing || doorway.is_doorway_busy();
+        in.others_inside = time - around_time > 1.0 || doorway.is_anyone_inside();
+        in.stuck_time = time - track_time < 1.0 ? doorway.get_stuck_time() : 0.0;
         in.spot = seeing ? doorway.get_free_spot() : -1;
+        in.spot_in_the_way = in.spot >= 0 && is_in_the_way(spots[in.spot]);
         in.possible_spot = seeing ? doorway.get_possible_spot() : 0;
         in.spot_taken = seeing && doorway.get_spot(coordinator.get_spot()) == SpotState::TAKEN;
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
@@ -641,7 +705,7 @@ private:
         }
         // Nav2 换目标时，偶尔会把上一个目标的“到了”当成这一个的，所以看一下是不是真的到了，不是就再发一次
         Pose2D base;
-        if (!get_pose(base_frame, base))
+        if (!get_pose(global_frame, base_frame, base))
         {
             return RideCoordinator::MoveResult::SUCCEEDED;
         }
@@ -843,6 +907,7 @@ private:
     std::vector<std::string> controls; // 操作电梯的办法，按喜好排
     std::string global_frame;
     std::string base_frame;
+    std::string odom_frame;
     double move_timeout;
     double goal_timeout;
     double help_timeout;
@@ -882,6 +947,8 @@ private:
     int seen_floor = -1;
     Pose2D robot; // 机器人在电梯坐标系里的位姿
     double scan_time = -1e9;
+    double around_time = -1e9;     // 上次收到三维激光那一圈的时间
+    double track_time = -1e9;      // 上次看轿厢里的人想不想出去的时间
     double correction_time = -1e9; // 上次修正定位的时间
     double last_time = 0.0;
     std::string last_stage;
@@ -895,6 +962,7 @@ private:
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr stage_pub_;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr door_pub_;
     rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr scan_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr around_sub_;
     rclcpp::Subscription<FloorState>::SharedPtr floor_sub_;
     rclcpp::Subscription<RideState>::SharedPtr ride_sub_;
     rclcpp::Subscription<ElevatorCar>::SharedPtr car_sub_;

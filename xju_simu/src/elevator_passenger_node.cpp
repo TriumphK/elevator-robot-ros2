@@ -47,6 +47,7 @@ class ElevatorPassenger: public rclcpp::Node
         Action action;
         int floor = -1; // PRESS 按哪一层；DOOR 等哪一层，-1 是下一次开门
         double duration = 0.0;
+        double distance = 0.0; // ROBOT 等机器人走到离轿厢中心这么近，0 是进了轿厢
         std::vector<Point> path;
     };
 
@@ -190,6 +191,7 @@ private:
             else if (name == "robot")
             {
                 step.action = Action::ROBOT;
+                step.distance = value.as<std::string>() == "true" ? 0.0 : value.as<double>();
             }
             else if (name == "wait")
             {
@@ -307,7 +309,8 @@ private:
                 done = door > 0.95 && (step.floor >= 0 ? elevator_floor == step.floor : passenger.door_closed);
                 break;
             case Action::ROBOT:
-                done = is_in_cabin(robot);
+                done = step.distance > 0.0 ? robot_floor == passenger.floor && door > 0.95 && robot.x < step.distance
+                                           : is_in_cabin(robot);
                 break;
             case Action::WAIT:
                 done = passenger.step_time >= step.duration;
@@ -383,7 +386,7 @@ private:
                PERSON_RADIUS;
     }
 
-    // 绕开机器人时能走的地方：轿厢里、门中间、大厅
+    // 能走的地方：轿厢里、门中间、大厅
     bool is_walkable(const Point& p) const
     {
         const double inside = cabin_size / 2.0 - PERSON_RADIUS;
@@ -394,11 +397,12 @@ private:
         return p.x > cabin_size / 2.0 + 0.5 || std::fabs(p.y) < 0.27;
     }
 
-    // 直着走离机器人太近的话，往旁边偏一点，偏多少都不行就返回 false。next 是下一步的位置
+    // 直着走离机器人太近，或者会从门框里穿过去的话，往旁边偏一点，偏多少都不行就返回 false。next 是下一步的位置
     bool avoid_robot(Passenger& passenger, double heading, double length, Point& next)
     {
         const double gap = get_gap(passenger.position);
-        const auto is_ok = [&](const Point& p) { return get_gap(p) >= keep_distance || get_gap(p) > gap + 1e-4; };
+        const auto is_ok = [&](const Point& p)
+        { return is_walkable(p) && (get_gap(p) >= keep_distance || get_gap(p) > gap + 1e-4); };
         if (is_ok(next))
         {
             return true;
@@ -410,7 +414,7 @@ private:
                 const double angle = heading + side * turn;
                 const Point p{passenger.position.x + length * std::cos(angle),
                               passenger.position.y + length * std::sin(angle)};
-                if (is_ok(p) && is_walkable(p))
+                if (is_ok(p))
                 {
                     passenger.side = side;
                     next = p;

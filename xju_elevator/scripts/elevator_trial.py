@@ -50,6 +50,11 @@ CASES = {
     "via_in": ("中途有人上来, 到同一层下", "far", "via_in", []),
     "via_out": ("里面的人中途要下", "far", "via_out", []),
     "step_out": ("里面的人中途要下, 机器人正好挡着", "far", "step_out", []),
+    "door_held": ("里面的人中途要下, 但是没有动, 只是按着开门键", "far", "door_held", []),
+    "boarding": ("机器人停在靠门的一边, 中途有人上来, 没有人要下", "far", "boarding", []),
+    "first_out": ("后面的人和机器人到同一层, 被它挡着", "far", "first_out", []),
+    "doorside": ("门边一直站着一个人", "far", "doorside", []),
+    "between": ("两边和门边都站着人, 只有中间停得下", "far", "between", []),
     "full": ("轿厢满了, 等下一趟", "far", "full", []),
     "blocker": ("到站时有人站在门口, 过一会儿才让开", "far", "blocker", []),
     "stubborn": ("到站时有人站在门口一直不走", "far", "stubborn", []),
@@ -57,6 +62,7 @@ CASES = {
     "spot_taken": ("候梯点站着人", "far", "spot_taken", []),
     "queue": ("门两边都有人在等, 排在他们后面", "far", "queue", []),
     "rush": ("正要进去时有人抢先进去", "far", "rush", []),
+    "squeeze": ("走到门口时里面的人挪了一步, 没有位置了", "far", "squeeze", []),
     "walker": ("有人在大厅里走来走去", "far", "walker", []),
     # 和电梯的通信
     "link_lost_call": ("等电梯时通信断了 30 s", "far", "empty", [("WAIT_CALL", 1, "lift", "drop", 0), ("WAIT_CALL", 31, "lift", "none", 0)]),
@@ -76,6 +82,7 @@ CASES = {
     "laser_frozen": ("在轿厢里时二维激光卡死", "far", "empty", [("WAIT_FLOOR", 1, "laser", "freeze", 0)]),
     "laser_blocked": ("在轿厢里时二维激光被挡住", "far", "empty", [("WAIT_FLOOR", 1, "laser", "block", 0)]),
     "lidar3d_lost": ("三维激光从头就没有数据", "far", "empty", [("start", 0, "lidar3d", "drop", 0)]),
+    "lidar3d_lost_held": ("三维激光坏了, 看不到身后, 后面有人中途要下", "far", "door_held", [("start", 0, "lidar3d", "drop", 0)]),
     "lidars_lost": ("在轿厢里时二维、三维激光都坏了", "far", "empty", [("WAIT_FLOOR", 1, "laser", "drop", 0), ("WAIT_FLOOR", 1, "lidar3d", "drop", 0)]),
     "lidars_lost_all": ("二维、三维激光从头就没有数据", "far", "empty", [("start", 0, "laser", "drop", 0), ("start", 0, "lidar3d", "drop", 0)]),
     "camera_lost": ("相机从头就没有数据", "far", "empty", [("start", 0, "camera", "drop", 0)]),
@@ -114,9 +121,14 @@ CASES = {
 }
 
 # 这些项目必须真的经过某个阶段, 否则到了也不算, 说明没有检查到想检查的事
-EXPECTED = {"step_out": "STEP_OUT", "full": "LET_GO", "stubborn": "LET_GO", "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED",
-            "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
+EXPECTED = {"step_out": "STEP_OUT", "door_held": "STEP_OUT", "lidar3d_lost_held": "STEP_OUT", "squeeze": "STEP_OUT",
+            "full": "LET_GO", "stubborn": "LET_GO",
+            "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED", "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
 EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
+
+# 这些项目不应该经过某个阶段, 经过了说明它看错了
+FORBIDDEN = {"boarding": "STEP_OUT", "first_out": "STEP_OUT", "via_in": "STEP_OUT", "via_out": "STEP_OUT",
+             "doorside": "LET_GO"}
 
 # 这些项目里升降检测必须每趟都给出可信的高度。其他项目只要不算错就行, 也可以说不知道
 SURE_RIDES = {"up", "down", "middle", "standard", "imu_lost", "imu_lost_riding", "imu_frozen", "barometer_lost", "barometer_lost_riding",
@@ -126,7 +138,10 @@ SURE_RIDES = {"up", "down", "middle", "standard", "imu_lost", "imu_lost_riding",
 EXPECTED_PROMPTS = {
     "up": [ElevatorPrompt.ARRIVING], "down": [ElevatorPrompt.ARRIVING], "middle": [ElevatorPrompt.ARRIVING], "standard": [ElevatorPrompt.ARRIVING],
     "rider": [ElevatorPrompt.ARRIVING], "via_in": [ElevatorPrompt.GOING, ElevatorPrompt.ARRIVING], "via_out": [ElevatorPrompt.GOING],
-    "step_out": [ElevatorPrompt.STEP_OUT], "full": [ElevatorPrompt.WAIT_NEXT], "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
+    "step_out": [ElevatorPrompt.STEP_OUT], "door_held": [ElevatorPrompt.STEP_OUT],
+    "lidar3d_lost_held": [ElevatorPrompt.STEP_OUT], "boarding": [ElevatorPrompt.GOING],
+    "full": [ElevatorPrompt.WAIT_NEXT], "squeeze": [ElevatorPrompt.WAIT_NEXT],
+    "stubborn": [ElevatorPrompt.MAKE_WAY, ElevatorPrompt.WAIT_NEXT],
     "arm": [ElevatorPrompt.PRESSING], "arm_rider": [ElevatorPrompt.PRESSING, ElevatorPrompt.ARRIVING],
     "arm_panel": [ElevatorPrompt.GO_FIRST, ElevatorPrompt.MAKE_WAY, ElevatorPrompt.PRESSING],
     "ranging_lost": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED], "ranging_lost_cabin": [ElevatorPrompt.HELP, ElevatorPrompt.RECOVERED],
@@ -411,6 +426,9 @@ class ElevatorTrial(Node):
             notes.append("中途出来过")
         if name in EXPECTED and EXPECTED[name] not in self.stages:
             notes.append(f"没有经过 {EXPECTED[name]}")
+            ok = False
+        if name in FORBIDDEN and FORBIDDEN[name] in self.stages:
+            notes.append(f"不应该经过 {FORBIDDEN[name]}")
             ok = False
         if self.gap < 1.5:
             notes.append(f"离人最近 {self.gap:.2f} m")

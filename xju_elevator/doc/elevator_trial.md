@@ -47,11 +47,17 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | `leaving` | 门一开，里面的两个人正要出来 | 等他们出来再进 |
 | `rider` | 有人一直站在轿厢的角上 | 停到另一边 |
 | `full` | 轿厢满了 | 放电梯走，等下一趟 |
-| `rush` | 正要进去，有人抢先进去占了位置 | 退回来，换个位置再进 |
+| `rush` | 正要进去，有人抢先进去占了位置 | 换个位置，或者退回来再进 |
+| `squeeze` | 走到门口了，里面的人往中间挪了一步，没有位置了 | 按住门退出来，等下一趟 |
 | `queue` | 门两边都有人在等 | 排在他们后面，让他们先进 |
 | `spot_taken` | 候梯点站着人 | 换一个候梯点 |
 | `via_in`、`via_out` | 中途有人上来、有人下去 | 留在原地 |
 | `step_out` | 中途有人要下，自己正好挡着 | 先出来让他，再进去 |
+| `door_held` | 中途有人要下，但是没有动，只是按着开门键 | 门开了 10 s 电梯还不走，出来让一下 |
+| `boarding` | 自己停在靠门的一边，中途有人上来，没有人要下 | 留在原地，不能以为他要下 |
+| `first_out` | 后面的人和自己到同一层，被自己挡着 | 自己先出去 |
+| `doorside` | 门边一直站着一个人 | 从另一边进去、出来 |
+| `between` | 两边和门边都站着人，只有中间停得下 | 停到中间 |
 | `blocker` | 到站时有人站在门口，过一会儿才让开 | 提示，等他让开 |
 | `stubborn` | 到站时有人站在门口一直不走 | 跟着坐一程，回来再出去 |
 | `crowd` | 到站时外面的人抢着进来 | 等他们进来再出去 |
@@ -80,6 +86,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | --- | --- |
 | `laser_lost`、`laser_frozen`、`laser_blocked` | 二维激光断流、卡死、被挡住 |
 | `lidar3d_lost` | 三维激光断流 |
+| `lidar3d_lost_held` | 三维激光断流，看不到身后，后面又有人中途要下，和 `door_held` 一样 |
 | `lidars_lost`、`lidars_lost_all` | 两种激光都断流：在轿厢里时、从头开始 |
 | `camera_lost` | 相机断流 |
 | `imu_lost`、`imu_lost_riding`、`imu_frozen`、`imu_bias` | IMU 断流、坐到一半时断流、卡死、读数偏了 3 m/s² |
@@ -112,7 +119,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 
 - 在目标楼层，离目标不超过 0.35 m，朝向差不超过 20°
 - 从头到尾没有碰到人。人按半径 0.18 m 的圆算，备注里写着最近的时候车体离人多远
-- 有的项目还要求真的经过某个阶段，比如 `full` 要放电梯走过（`LET_GO`），`step_out` 要出来让过人（`STEP_OUT`）
+- 有的项目还要求真的经过某个阶段，比如 `full` 要放电梯走过（`LET_GO`），`step_out` 要出来让过人（`STEP_OUT`）；有的不能经过，比如 `boarding` 没有人要下，就不能出来（`STEP_OUT`）
 - 升降检测没有把高度算错 1 m 以上，说不知道可以。`up`、`down` 这些传感器够用的项目，要求每趟都给出可信的高度，没有停不能说停了，停稳 4 s 以内要知道。备注里写着每趟和真实的高度差多少、停稳多久知道的
 - 该说的话都说了，也没有说错楼层：进去之前说过去几楼，出来之前说过要出来，说“快到了”的时候离目标不到一层。有的项目还要求说过某一句，比如 `via_in` 中途停靠时要说自己还没到
 

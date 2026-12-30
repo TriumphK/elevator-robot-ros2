@@ -11,7 +11,8 @@ namespace xju_elevator
 /*
     乘电梯的流程，全部由机器人自己完成
     ---操作电梯有三种办法：和电梯通信、用机械臂按按钮、请人代按。哪种能用就用哪种，中途可以换
-    ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，多等一会儿；路不通只提示，不硬挤
+    ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，还在候梯的，多等一会儿；路不通只提示，不硬挤
+    ---一直让会一直坐不上，所以连着让过几趟以后按先来后到：里面的人出来了就进。让几趟可以改，也可以一直让
     ---轿厢里没有合适的位置就等下一趟；停在门口挡了别人的路，就先出来让一让
     ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人
     ---不在目标楼层时留在原地，中途停靠不受影响
@@ -32,29 +33,36 @@ public:
         double look_time = 2.0;        // 到了候梯点，停多久以后开始看门 s
         double clear_time = 1.0;       // 站在门前面时，里面的人动了多久就退开 s
         double settle_time = 1.0;      // 停稳以后等楼层判断的时间 s
-        double stuck_time = 8.0;       // 里面的人想出去，这么久还没有出去，就是被自己挡住了 s
-        double full_time = 3.0;        // 看了这么久都没有空位置，才算满了 s
-        double taken_time = 1.0;       // 要去的地方被人站着多久，就换一个 s
-        double hold_timeout = 30.0;    // 一次最多按住门多久 s
-        double let_go_time = 6.0;      // 放电梯走以后，门关上多久才再叫 s。每多一次就多等一些
-        double lost_time = 3.0;        // 在轿厢里没法选楼层，多久以后出去等 s
-        double stranded_time = 30.0;   // 没有办法操作电梯，被关在轿厢里多久以后求助 s
-        double press_gap = 2.0;        // 没按到的话隔多久再按 s
-        double turn_timeout = 4.0;     // 出去之前最多花多久转到朝着门 s
-        double ride_turn_delay = 3.0;  // 电梯走了多久，才算走稳了 s
-        double panel_time = 4.0;       // 按完先在面板前面等多久 s，电梯可能就在这一层
-        double ask_panel_time = 5.0;   // 有人站在面板前面，多久以后请他让一下 s
-        double recall_time = 60.0;     // 用机械臂按过以后，多久没有动静就再按 s
-        double hurry_ratio = 0.3;      // 没有人按住门时，让人的时间缩短到几成
-        double prompt_period = 8.0;    // 同一句提示隔多久重复 s
-        double prompt_gap = 2.5;       // 不同的提示之间至少隔多久 s
-        double call_timeout = 900.0;   // 一直等不到电梯，多久以后放弃 s
-        double ride_timeout = 300.0;   // 在轿厢里一直不走，也出不去，多久以后放弃 s
-        double help_timeout = 600.0;   // 求助以后多久没有恢复就放弃 s
-        int max_retries = 3;           // 进梯、出梯、去候梯点、去面板，各允许失败几次
-        int max_presses = 2;           // 每次走到面板前面，最多按几下
-        int max_exits = 5;             // 到站以后被挡住出不去，最多来回几趟
-        int max_pauses = 5;            // 求助几次以后放弃
+        double stuck_time = 2.0;       // 里面的人往外走，停在半路这么久，就是被自己挡住了 s
+        double front_time = 0.3;    // 自己停在门的正前方时，他一停住就让，这么久就算停住了 s
+        double open_timeout = 10.0; // 门开着，没有人进出，电梯却这么久都不走，也当作挡住了人 s
+        double doorway_calm = 0.5; // 门中间多久没有人，才算没有人进出 s
+        double enter_calm = 0.8;   // 按先来后到进去时，轿厢里的人安静多久就可以走 s
+        double cut_in_time = 1.5; // 往里走时，要去的地方被人挡住多久才算被占了，从前面走过去的不算 s
+        double full_time = 3.0;       // 看了这么久都没有空位置，才算满了 s
+        double taken_time = 1.0;      // 要去的地方被人站着多久，就换一个 s
+        double hold_timeout = 30.0;   // 一次最多按住门多久 s
+        double let_go_time = 6.0;     // 放电梯走以后，门关上多久才再叫 s。每多一次就多等一些
+        double lost_time = 3.0;       // 在轿厢里没法选楼层，多久以后出去等 s
+        double stranded_time = 30.0;  // 没有办法操作电梯，被关在轿厢里多久以后求助 s
+        double press_gap = 2.0;       // 没按到的话隔多久再按 s
+        double turn_timeout = 4.0;    // 出去之前最多花多久转到朝着门 s
+        double ride_turn_delay = 3.0; // 电梯走了多久，才算走稳了 s
+        double panel_time = 4.0;      // 按完先在面板前面等多久 s，电梯可能就在这一层
+        double ask_panel_time = 5.0;  // 有人站在面板前面，多久以后请他让一下 s
+        double ask_way_time = 5.0;    // 往外走，多久还没有出门，就请人让一下 s
+        double recall_time = 60.0;    // 用机械臂按过以后，多久没有动静就再按 s
+        double hurry_ratio = 0.3;     // 没有人按住门时，让人的时间缩短到几成
+        double prompt_period = 8.0;   // 同一句提示隔多久重复 s
+        double prompt_gap = 2.5;      // 不同的提示之间至少隔多久 s
+        double call_timeout = 900.0;  // 一直等不到电梯，多久以后放弃 s
+        double ride_timeout = 300.0;  // 在轿厢里一直不走，也出不去，多久以后放弃 s
+        double help_timeout = 600.0;  // 求助以后多久没有恢复就放弃 s
+        int max_yields = 2;  // 连着让了几趟，下一趟就不再等外面的人都进去。0 是一直让
+        int max_retries = 3; // 进梯、出梯、去候梯点、去面板，各允许失败几次
+        int max_presses = 2; // 每次走到面板前面，最多按几下
+        int max_exits = 5;   // 到站以后被挡住出不去，最多来回几趟
+        int max_pauses = 5;  // 求助几次以后放弃
     };
 
     enum class State
@@ -182,11 +190,15 @@ public:
         DoorState door = DoorState::UNKNOWN;
         bool people_present = false;
         bool people_moving = false;
-        bool people_leaving = false; // 轿厢里的人在动，而且外面没有人进来
-        int spot = 0;                // 第一个空的停车位，-1 是没有
-        int possible_spot = 0;       // 第一个空的，或者看不到的停车位，-1 是没有
-        bool spot_taken = false;     // 正在去的停车位被人占了
-        int front_spot = -1;         // 在轿厢里时，比现在离门更近的空位置，-1 是没有
+        bool cabin_moving = false;    // 只看轿厢里，有没有人在动
+        bool others_inside = false;   // 轿厢里除了自己还有人，看不到身后时也当作有
+        double stuck_time = 0.0;      // 轿厢里有人想出去，走到一半停住多久了，0 是没有 s
+        bool doorway_busy = false;    // 门中间有人
+        int spot = 0;                 // 第一个空的停车位，-1 是没有
+        bool spot_in_the_way = false; // 这个停车位在门的正前方，停在那里会挡路
+        int possible_spot = 0;        // 第一个空的，或者看不到的停车位，-1 是没有
+        bool spot_taken = false;      // 正在去的停车位被人占了
+        int front_spot = -1;          // 在轿厢里时，比现在离门更近的空位置，-1 是没有
         bool exit_clear = false;
         std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
         bool goal_taken = false;                       // 正在去的位置上站着人
@@ -282,6 +294,7 @@ public:
         next_move = Move::NONE;
         turning = turning && in.move_result == MoveResult::NONE;
         update_door(in);
+        count_visit(in);
         if (!is_active())
         {
             return out;
@@ -428,6 +441,19 @@ private:
         return -1;
     }
 
+    // 别的候梯点还站着人，多半也在等这部电梯，只是还没有迈步
+    bool is_anyone_waiting(const Input& in) const
+    {
+        for (size_t i = 0; i < in.waiting_taken.size(); ++i)
+        {
+            if (in.waiting_taken[i] && (to_front || static_cast<int>(i) != waiting))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     bool is_waiting_taken(const Input& in) const
     {
         return !to_front && waiting < static_cast<int>(in.waiting_taken.size()) && in.waiting_taken[waiting];
@@ -435,7 +461,12 @@ private:
 
     void update_go_waiting(const Input& in, Output& out)
     {
-        if (in.move_result == MoveResult::SUCCEEDED)
+        if (is_leaving(in))
+        {
+            enter(State::RIDING); // 还没退出来门就关了，被电梯带走了，先跟着坐
+            out.move = Move::CANCEL;
+        }
+        else if (in.move_result == MoveResult::SUCCEEDED)
         {
             waiting_retries = 0;
             door = DoorState::UNKNOWN; // 路上看到的不算
@@ -452,9 +483,9 @@ private:
                 go_waiting(in, out);
             }
         }
-        else if (is_taken(in, in.goal_taken || is_waiting_taken(in)))
+        else if (is_taken(in, in.out_of_door && (in.goal_taken || is_waiting_taken(in))))
         {
-            // 那里站着人，换一个。都有人就停在现在的地方等，不往人堆里挤
+            // 那里站着人，换一个。都有人就停在现在的地方等，不往人堆里挤。人还在门口就先走开，不能停在门中间
             if (find_waiting(in, 0) >= 0)
             {
                 go_waiting(in, out);
@@ -525,7 +556,7 @@ private:
             }
             return;
         }
-        if (hold_time > params.hold_timeout)
+        if (std::max(hold_time, visit_time) > params.hold_timeout)
         {
             let_go(in, out, Prompt::WAIT_NEXT);
             return;
@@ -536,11 +567,21 @@ private:
             go_waiting(in, out); // 站在门前面，里面有人要出来，退到旁边让他
             return;
         }
+        // 已经让过几趟了，这一趟里面的人出来以后就进，不再等外面的人都进去
+        enter_calm_time = in.cabin_moving ? 0.0 : enter_calm_time + in.dt;
+        if (params.max_yields > 0 && let_go_count >= params.max_yields && enter_calm_time > params.enter_calm &&
+            in.spot >= 0)
+        {
+            start_entering(in.spot, out);
+            return;
+        }
         if (!is_calm(in, out))
         {
             return;
         }
-        if (in.possible_spot != in.spot && !looked && can_hold(in))
+        // 已经让过一趟的，看到的位置能用就不去看了，这几秒里又会被别人占掉
+        const bool good_enough = let_go_count > 0 && in.spot >= 0 && !in.spot_in_the_way;
+        if (in.possible_spot != in.spot && !good_enough && !looked && can_hold(in))
         {
             enter(State::LOOK); // 还有更好的位置，但是看不到，去门前面看一眼
             out.move = Move::TO_LOOK;
@@ -581,15 +622,19 @@ private:
             told_stop = true; // 进来的时候说过去几楼了
             enter(State::WAIT_FLOOR);
         }
-        else if (in.move_result == MoveResult::FAILED || (door == DoorState::CLOSED && !in.in_cabin))
+        else if (door == DoorState::CLOSED && !in.in_cabin)
         {
-            // 被人挡住或者门关了，退回去重来。次数在真正进去以后才清零
-            if (retry(enter_retries, "cannot enter the cabin"))
+            call_elevator(in, out); // 没赶上，重新叫
+        }
+        else if (in.move_result == MoveResult::FAILED)
+        {
+            // 被人挡住不算故障，退回去重来。没有人也走不进去才算，次数在真正进去以后才清零
+            if (in.people_present || retry(enter_retries, "cannot enter the cabin"))
             {
-                call_elevator(in, out);
+                back_out(in, out);
             }
         }
-        else if (is_taken(in, in.spot_taken && !in.in_cabin, 0.5))
+        else if (is_taken(in, in.spot_taken && !in.in_cabin, params.cut_in_time))
         {
             // 位置被别人占了，换一个；都没有了就退出来
             taken_time = 0.0;
@@ -599,10 +644,40 @@ private:
                 out.move = Move::TO_CABIN;
                 out.option = spot;
             }
-            else if (retry(enter_retries, "cannot enter the cabin"))
+            else
             {
-                call_elevator(in, out);
+                back_out(in, out);
             }
+        }
+    }
+
+    // 这一趟电梯为自己等了多久：从门开了、等着进去算起，中间退出来重来也接着算
+    // 不然每退出来一次又可以按住 30 s，轿厢里的人要等很久
+    void count_visit(const Input& in)
+    {
+        const bool trying = state == State::YIELD_ENTER || state == State::LOOK || state == State::ENTERING ||
+                            state == State::STEP_OUT || state == State::GO_WAITING || state == State::WAIT_CALL;
+        if (!trying || door == DoorState::CLOSED)
+        {
+            visit_time = 0.0;
+        }
+        else if (state == State::YIELD_ENTER || visit_time > 0.0)
+        {
+            visit_time += in.dt;
+        }
+    }
+
+    // 往里走时进不去，退回去重来。已经到门口了，就按住门退出去，不然门关上会把自己带走
+    void back_out(const Input& in, Output& out)
+    {
+        if (in.out_of_door)
+        {
+            call_elevator(in, out);
+        }
+        else
+        {
+            enter(State::STEP_OUT);
+            move_to_waiting(in, out);
         }
     }
 
@@ -776,7 +851,7 @@ private:
     // 中途停靠，有人上下，或者要靠别人按电梯：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
     void tell_going(const Input& in, Output& out)
     {
-        if (!told_stop && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
+        if (!told_stop && in.stuck_time <= 0.0 && door == DoorState::OPEN && door_time > (in.in_the_way ? 3.0 : 1.0) &&
             (in.people_present || in.people_moving || in.control == Control::PERSON))
         {
             told_stop = true;
@@ -1011,7 +1086,7 @@ private:
             stranded = false;
             tell_exiting(out); // 门一开就说，要让路的人有时间动
         }
-        else if (is_calm(in, out))
+        else if (is_calm(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
             if (!in.facing_door && state_time < params.turn_timeout)
             {
@@ -1029,6 +1104,13 @@ private:
                 say(out, Prompt::MAKE_WAY);
             }
         }
+    }
+
+    // 自己停在门口，里面有人想出去又过不来，门中间也没有别人在走
+    bool is_anyone_stuck(const Input& in)
+    {
+        doorway_time = in.doorway_busy ? 0.0 : doorway_time + in.dt;
+        return in.near_door && in.stuck_time > params.stuck_time && doorway_time > params.doorway_calm;
     }
 
     // 刚说过就不重复
@@ -1069,24 +1151,32 @@ private:
             // 已经走到门口了就接着往外走，不要停在门中间
             out.move = in.in_cabin ? Move::NONE : Move::TO_EXIT;
         }
+        else
+        {
+            ask_in_doorway(in, out);
+        }
     }
 
     // ---------- 让路、放行 ----------
     // 中途停靠时，里面的人要出去，被自己挡住了
     bool is_blocking(const Input& in)
     {
+        const bool stuck = is_anyone_stuck(in);
         if (door != DoorState::OPEN)
         {
             return false;
         }
-        leaving_seen = leaving_seen || in.people_leaving;
-        // 正好挡在中间，马上让；停在旁边，他过不去才让，比如推着轮椅
-        return (in.people_leaving && in.in_the_way) ||
-               (leaving_seen && in.people_present && in.near_door && in.exit_clear && state_time > params.stuck_time);
+        // 没有人按住门，也没有人进出，门却一直开着，或者关了又开：多半是他在按开门键，只是没有看到
+        open_time = in.doorway_busy ? 0.0 : open_time + (in.near_door && in.others_inside ? in.dt : 0.0);
+        // 停在门的正前方，谁出去都要绕着走，他一停住就让。停在旁边，走得过去的让他走，过不来的才让，比如推着车，还要出得去
+        return (in.in_the_way && in.stuck_time > params.front_time) || (stuck && in.exit_clear) ||
+               (open_time > params.open_timeout && !stepped_out);
     }
 
     void step_out(const Input& in, Output& out, Prompt prompt)
     {
+        stepped_out = true;
+        hold_time = 0.0;
         say(out, prompt, true);
         enter(State::STEP_OUT);
         move_to_waiting(in, out);
@@ -1101,10 +1191,9 @@ private:
         }
         else if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.out_of_door))
         {
-            // 门还开着就等人走完再进去，关了就重新叫
-            hold_time = 0.0;
             pressed = false;
             door = in.door;
+            // 门还开着就等人走完再进去，关了就重新叫
             enter(in.door == DoorState::OPEN ? State::YIELD_ENTER : State::WAIT_CALL);
         }
         else if (in.move_result == MoveResult::FAILED)
@@ -1117,6 +1206,20 @@ private:
             {
                 move_to_waiting(in, out);
             }
+        }
+        else
+        {
+            ask_in_doorway(in, out);
+        }
+    }
+
+    // 正往外走，在门口又被人堵住了，请他让一下。没有人，或者是门关上了，就不用说
+    void ask_in_doorway(const Input& in, Output& out)
+    {
+        if (!in.out_of_door && in.people_present && in.door != DoorState::CLOSED && state_time > params.ask_way_time)
+        {
+            asked_way = true;
+            say(out, Prompt::MAKE_WAY);
         }
     }
 
@@ -1274,11 +1377,13 @@ private:
         taken_time = 0.0;
         free_time = 0.0;
         panel_wait = 0.0;
-        pressing = at_panel = leaving_seen = told_exiting = false;
+        open_time = doorway_time = 0.0;
+        enter_calm_time = 0.0;
+        pressing = at_panel = told_exiting = false;
         ride_turn_time = params.ride_turn_delay;
         if (state == State::RIDING)
         {
-            told_stop = told_arriving = false;
+            told_stop = told_arriving = stepped_out = false;
         }
         else
         {
@@ -1334,8 +1439,9 @@ private:
     bool is_calm(const Input& in, Output& out)
     {
         calm_time = in.people_moving ? 0.0 : calm_time + in.dt;
+        const bool present = in.people_present || (state == State::YIELD_ENTER && is_anyone_waiting(in));
         if (calm_time >=
-            (in.people_present ? params.person_delay : params.yield_time) * (can_hold(in) ? 1.0 : params.hurry_ratio))
+            (present ? params.person_delay : params.yield_time) * (can_hold(in) ? 1.0 : params.hurry_ratio))
         {
             return true;
         }
@@ -1397,8 +1503,12 @@ private:
     double full_time = 0.0;
     double taken_time = 0.0;
     double free_time = 0.0;
-    double panel_wait = 0.0; // 等面板前面的人走开，等了多久
-    double hold_time = 0.0;  // 门按住多久了
+    double panel_wait = 0.0;      // 等面板前面的人走开，等了多久
+    double open_time = 0.0;       // 这次停靠时，门开着又没有人进出，一共多久
+    double doorway_time = 0.0;    // 门中间多久没有人了
+    double enter_calm_time = 0.0; // 等着进去时，轿厢里的人多久没有动了
+    double hold_time = 0.0;       // 门按住多久了
+    double visit_time = 0.0;      // 这一趟电梯为自己等了多久
     double call_time = 0.0;
     double idle_time = 0.0; // 在轿厢里多久没有动
     double lost_time = 0.0;
@@ -1413,9 +1523,9 @@ private:
     bool pressed = false;  // 机械臂按过了
     bool pressing = false;
     bool panel_inside = false;
-    bool at_panel = false;     // 刚按完呼梯键，还在面板前面
-    bool leaving_seen = false; // 这次停靠时，里面有人想出去
-    bool door_missed = false;  // 这次停靠时，没来得及出去，门又关了
+    bool at_panel = false;    // 刚按完呼梯键，还在面板前面
+    bool stepped_out = false; // 这次停靠时，已经出去让过一次了
+    bool door_missed = false; // 这次停靠时，没来得及出去，门又关了
     bool asked_way = false;
     bool was_leaving = false;
     bool turning = false;       // 正在轿厢里掉头，或者往门口挪

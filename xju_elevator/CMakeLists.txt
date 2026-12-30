@@ -149,6 +149,8 @@ if(BUILD_TESTING)
   target_compile_definitions(test_floor PRIVATE
     MAP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../xju_slam/map")
 
+  ament_add_gtest(test_people_tracker test/test_people_tracker.cpp)
+
   ament_add_gtest(test_doorway_monitor test/test_doorway_monitor.cpp)
   ament_target_dependencies(test_doorway_monitor "sensor_msgs")
 

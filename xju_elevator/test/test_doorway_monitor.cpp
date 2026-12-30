@@ -27,14 +27,15 @@ public:
     bool sparse = false;
     std::vector<Person> people;
 
-    sensor_msgs::msg::LaserScan scan(const Pose2D& laser) const
+    // around 时像三维激光切出来的，四周都看得到
+    sensor_msgs::msg::LaserScan scan(const Pose2D& laser, bool around = false) const
     {
         sensor_msgs::msg::LaserScan scan;
-        scan.angle_min = -1.937F;
-        scan.angle_increment = 0.0056F;
+        scan.angle_min = around ? -3.1416F : -1.937F;
+        scan.angle_increment = around ? 0.0175F : 0.0056F;
         scan.range_min = 0.1F;
         scan.range_max = 20.0F;
-        for (int i = 0; i < 692; ++i)
+        for (int i = 0; i < (around ? 360 : 692); ++i)
         {
             const double angle = laser.yaw + scan.angle_min + i * scan.angle_increment;
             double range = std::numeric_limits<double>::infinity();
@@ -79,9 +80,13 @@ private:
 const Pose2D PARK{-0.25, -0.32, 0.0};
 const Pose2D WAITING{2.2, 0.9, -2.57};
 const Pose2D FRONT{2.0, 0.0, 3.1416};
-// 和 config/elevator.yaml 里的 park_spots 一样
+// config/elevator.yaml 里 park_spots 的前五个
 const std::vector<Pose2D> SPOTS{
     {-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0}, {0.1, 0.32, 0.0}, {0.15, 0.0, 0.0}};
+// 全部十二个，后面七个是人多时用的
+const std::vector<Pose2D> ALL_SPOTS{{-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0},  {0.1, 0.32, 0.0},
+                                    {0.15, 0.0, 0.0},    {-0.25, 0.0, 0.0},  {-0.05, -0.2, 0.0}, {-0.05, 0.2, 0.0},
+                                    {0.15, -0.18, 0.0},  {0.15, 0.18, 0.0},  {-0.1, 0.0, 0.0},   {0.28, 0.0, 0.0}};
 
 class DoorwayTest: public ::testing::Test
 {
@@ -105,8 +110,27 @@ protected:
         }
     }
 
+    // 停在 robot 那里，跟着轿厢里的人看 duration 秒
+    void track(const Pose2D& robot, double duration, const std::function<void(double)>& change = nullptr,
+               bool riding = false)
+    {
+        for (double t = 0.0; t < duration; t += 0.1)
+        {
+            if (change)
+            {
+                change(t);
+            }
+            const Pose2D mount{0.1, 0.0, 0.0};
+            const Pose2D guess{robot.x + drift.x * t, robot.y + drift.y * t, robot.yaw}; // 定位会漂
+            monitor.track(scene.scan(compose(robot, mount), true), mount, guess, compose({3.0, 2.0, 1.0}, robot),
+                          riding, time);
+            time += 0.1;
+        }
+    }
+
     Scene scene;
     DoorwayMonitor monitor;
+    Point2D drift; // 站着的时候，定位漂得多快 m/s
     double time = 0.0;
 };
 } // namespace
@@ -347,6 +371,29 @@ TEST_F(DoorwayTest, FrontSpot)
     EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
 }
 
+// 两边和门边都站着人，前五个都不行，中间还停得下
+TEST_F(DoorwayTest, MiddleWhenCrowded)
+{
+    scene.people = {{-0.1, 0.6, 0.12}, {-0.1, -0.6, 0.12}, {0.44, 0.3, 0.12}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_possible_spot(), -1);
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+    look(FRONT, 1.0);
+    EXPECT_GE(monitor.get_free_spot(), 5);
+}
+
+// 位置多了，平时还是先停两边；往门口挪的时候，只近一点点的不算
+TEST_F(DoorwayTest, MoreSpots)
+{
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_possible_spot(), 0);
+    look(PARK, 1.0);
+    EXPECT_EQ(monitor.get_front_spot(PARK), 2);
+    look(SPOTS[2], 1.0);
+    EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
+}
+
 // 从候梯点看，第一个位置有人，第二个看不到：值得走近看一眼
 TEST_F(DoorwayTest, BetterSpotUnseen)
 {
@@ -357,25 +404,82 @@ TEST_F(DoorwayTest, BetterSpotUnseen)
     EXPECT_NE(monitor.get_free_spot(), 1);
 }
 
-// 里面的人动了而且外面没有人，才是要出来；外面的人往里走不算
-TEST_F(DoorwayTest, PeopleLeaving)
+// 有人推着车站在身后，想出去，走到机器人旁边过不来
+TEST_F(DoorwayTest, StuckBehind)
 {
-    int leaving = 0;
-    look(PARK, 1.5,
+    const Pose2D robot{0.15, 0.0, 0.0};
+    const auto come_forward = [&](double t) { scene.people = {{-0.5 + 0.5 * std::min(t, 1.2), -0.5, 0.25}}; };
+    track(robot, 1.0, [&](double) { come_forward(0.0); });
+    track(robot, 3.0, come_forward);
+    EXPECT_GT(monitor.get_stuck_time(), 1.0);
+    // 电梯走了，重新算
+    track(robot, 0.5, nullptr, true);
+    track(robot, 3.0);
+    EXPECT_LT(monitor.get_stuck_time(), 1.0);
+    // 自己转了一下，看到的都跟着变，也重新算
+    monitor.reset();
+    track(robot, 1.0, [&](double) { come_forward(0.0); });
+    track(robot, 3.0, come_forward);
+    EXPECT_GT(monitor.get_stuck_time(), 1.0);
+    const Pose2D turned{0.15, 0.0, 0.3};
+    track(turned, 3.0);
+    EXPECT_LT(monitor.get_stuck_time(), 1.0);
+}
+
+// 自己站着没动，定位慢慢漂了二十几厘米：不能当成自己在动，也不能当成人在动
+TEST_F(DoorwayTest, DriftWhileParked)
+{
+    const Pose2D robot{0.15, 0.0, 0.0};
+    drift = {0.05, 0.05};
+    scene.people = {{-0.5, -0.5}};
+    track(robot, 5.0);
+    EXPECT_LT(monitor.get_stuck_time(), 0.1); // 他一直站着，没有要出去
+    track(robot, 5.0, [&](double t) { scene.people = {{-0.5 + 0.5 * std::min(t, 1.2), -0.5, 0.25}}; });
+    EXPECT_GT(monitor.get_stuck_time(), 3.0); // 走到旁边过不来了
+}
+
+// 门中间有没有人在过。挨着门站在轿厢里、站在门外旁边都不算
+TEST_F(DoorwayTest, DoorwayBusy)
+{
+    scene.people = {{1.0, 0.0}};
+    look(SPOTS[4], 0.5);
+    EXPECT_TRUE(monitor.is_doorway_busy());
+    scene.people = {{0.55, -0.5, 0.24}, {1.6, 0.8}};
+    look(SPOTS[4], 0.5);
+    EXPECT_FALSE(monitor.is_doorway_busy());
+}
+
+// 门外面的人在动，轿厢里的人没有动
+TEST_F(DoorwayTest, CabinCalm)
+{
+    look(FRONT, 1.0, [&](double) { scene.people = {{-0.4, 0.4}, {1.5, 0.4}}; });
+    look(FRONT, 1.0,
          [&](double t)
          {
-             scene.people = {{-0.4 + 0.5 * t, 0.5 - 0.2 * t}};
-             leaving += t > 0.6 && monitor.is_people_leaving();
+             scene.people = {{-0.4, 0.4}, {1.5 + 0.3 * t, 0.4}};
+             EXPECT_FALSE(t > 0.2 && monitor.is_cabin_moving());
          });
-    EXPECT_GE(leaving, 7);
-    leaving = 0;
-    look(PARK, 1.5,
-         [&](double t)
-         {
-             scene.people = {{1.9 - 0.8 * t, 0.2}};
-             leaving += t > 0.6 && t < 1.2 && monitor.is_people_leaving();
-         });
-    EXPECT_EQ(leaving, 0);
+    EXPECT_TRUE(monitor.is_people_moving());
+}
+
+// 门旁边站着人，从另一边过得去，不能当成进不去；站在正中间就真的进不去
+TEST_F(DoorwayTest, WalkAround)
+{
+    scene.people = {{0.6, 0.45}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_free_spot(), 0);
+    EXPECT_TRUE(monitor.is_exit_clear());
+    scene.people = {{0.7, 0.0}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_possible_spot(), -1);
+}
+
+// 直着走会碰到人，拐一下就能到
+TEST_F(DoorwayTest, TurnOnTheWay)
+{
+    scene.people = {{0.3, 0.5}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_spot(1), SpotState::FREE);
 }
 
 // 候梯点、按钮面板前面有没有站着人
