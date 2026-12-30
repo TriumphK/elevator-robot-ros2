@@ -197,6 +197,15 @@ scenes:
     - start: [0.44, 0.3]
       steps: []
 
+  # 两边和门边都站着人，靠边的停车位都不行，中间还停得下
+  between:
+    - start: [-0.1, 0.6]
+      steps: []
+    - start: [-0.1, -0.6]
+      steps: []
+    - start: [0.44, 0.3]
+      steps: []
+
   # 轿厢满了，机器人等下一趟
   full:
     - start: [-0.5, 0.5]

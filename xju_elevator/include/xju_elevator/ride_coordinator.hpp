@@ -12,7 +12,7 @@ namespace xju_elevator
     乘电梯的流程，全部由机器人自己完成
     ---操作电梯有三种办法：和电梯通信、用机械臂按按钮、请人代按。哪种能用就用哪种，中途可以换
     ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，还在候梯的，多等一会儿；路不通只提示，不硬挤
-    ---外面还有人要进就一直让，等下一趟。也可以设成连着让过几趟以后按先来后到：里面的人出来了就进
+    ---一直让会一直坐不上，所以连着让过几趟以后按先来后到：里面的人出来了就进。让几趟可以改，也可以一直让
     ---轿厢里没有合适的位置就等下一趟；停在门口挡了别人的路，就先出来让一让
     ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人
     ---不在目标楼层时留在原地，中途停靠不受影响
@@ -34,6 +34,7 @@ public:
         double clear_time = 1.0;       // 站在门前面时，里面的人动了多久就退开 s
         double settle_time = 1.0;      // 停稳以后等楼层判断的时间 s
         double stuck_time = 2.0;       // 里面的人往外走，停在半路这么久，就是被自己挡住了 s
+        double front_time = 0.3;    // 自己停在门的正前方时，他一停住就让，这么久就算停住了 s
         double open_timeout = 10.0; // 门开着，没有人进出，电梯却这么久都不走，也当作挡住了人 s
         double doorway_calm = 0.5; // 门中间多久没有人，才算没有人进出 s
         double enter_calm = 0.8;   // 按先来后到进去时，轿厢里的人安静多久就可以走 s
@@ -57,7 +58,7 @@ public:
         double call_timeout = 900.0;  // 一直等不到电梯，多久以后放弃 s
         double ride_timeout = 300.0;  // 在轿厢里一直不走，也出不去，多久以后放弃 s
         double help_timeout = 600.0;  // 求助以后多久没有恢复就放弃 s
-        int max_yields = 0;  // 连着让了几趟，下一趟就不再等外面的人都进去。0 是一直让
+        int max_yields = 2;  // 连着让了几趟，下一趟就不再等外面的人都进去。0 是一直让
         int max_retries = 3; // 进梯、出梯、去候梯点、去面板，各允许失败几次
         int max_presses = 2; // 每次走到面板前面，最多按几下
         int max_exits = 5;   // 到站以后被挡住出不去，最多来回几趟
@@ -1167,8 +1168,9 @@ private:
         }
         // 没有人按住门，也没有人进出，门却一直开着，或者关了又开：多半是他在按开门键，只是没有看到
         open_time = in.doorway_busy ? 0.0 : open_time + (in.near_door && in.others_inside ? in.dt : 0.0);
-        // 走得过去的让他走，停在半路才让，比如推着车。自己停在旁边时，还要出得去
-        return (stuck && (in.in_the_way || in.exit_clear)) || (open_time > params.open_timeout && !stepped_out);
+        // 停在门的正前方，谁出去都要绕着走，他一停住就让。停在旁边，走得过去的让他走，过不来的才让，比如推着车，还要出得去
+        return (in.in_the_way && in.stuck_time > params.front_time) || (stuck && in.exit_clear) ||
+               (open_time > params.open_timeout && !stepped_out);
     }
 
     void step_out(const Input& in, Output& out, Prompt prompt)

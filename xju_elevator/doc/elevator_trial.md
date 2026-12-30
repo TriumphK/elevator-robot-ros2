@@ -57,6 +57,7 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 | `boarding` | 自己停在靠门的一边，中途有人上来，没有人要下 | 留在原地，不能以为他要下 |
 | `first_out` | 后面的人和自己到同一层，被自己挡着 | 自己先出去 |
 | `doorside` | 门边一直站着一个人 | 从另一边进去、出来 |
+| `between` | 两边和门边都站着人，只有中间停得下 | 停到中间 |
 | `blocker` | 到站时有人站在门口，过一会儿才让开 | 提示，等他让开 |
 | `stubborn` | 到站时有人站在门口一直不走 | 跟着坐一程，回来再出去 |
 | `crowd` | 到站时外面的人抢着进来 | 等他们进来再出去 |

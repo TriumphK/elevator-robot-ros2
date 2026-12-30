@@ -89,6 +89,7 @@ public:
         double move_ratio = 0.35;    // 超过这个比例，也是在动
         int min_points = 3;          // 少于它当作没有人
         double spot_seen = 0.6;      // 停车位的范围里至少有这么多看得到，才敢说是空的
+        double front_gain = 0.3;     // 离门近这么多，才值得往门口挪 m
         double own_distance = 0.10;  // 自己挪了这么远，或者 m
         double own_angle = 0.12;     // 转了这么多，就是自己在动 rad
     };
@@ -349,7 +350,7 @@ public:
         for (size_t i = 0; i < spots.size(); ++i)
         {
             const double distance = std::hypot(spots[i].x - robot.x, spots[i].y - robot.y);
-            if (spot_states[i] == SpotState::FREE && spots[i].x > robot.x + 0.15 && distance < shortest)
+            if (spot_states[i] == SpotState::FREE && spots[i].x > robot.x + params.front_gain && distance < shortest)
             {
                 best = static_cast<int>(i);
                 shortest = distance;

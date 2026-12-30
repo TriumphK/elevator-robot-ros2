@@ -54,6 +54,7 @@ CASES = {
     "boarding": ("机器人停在靠门的一边, 中途有人上来, 没有人要下", "far", "boarding", []),
     "first_out": ("后面的人和机器人到同一层, 被它挡着", "far", "first_out", []),
     "doorside": ("门边一直站着一个人", "far", "doorside", []),
+    "between": ("两边和门边都站着人, 只有中间停得下", "far", "between", []),
     "full": ("轿厢满了, 等下一趟", "far", "full", []),
     "blocker": ("到站时有人站在门口, 过一会儿才让开", "far", "blocker", []),
     "stubborn": ("到站时有人站在门口一直不走", "far", "stubborn", []),

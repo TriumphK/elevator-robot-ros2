@@ -81,7 +81,9 @@ public:
         person_margin = this->declare_parameter("person_margin", 0.3);
         cabin_panel = get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708});
         const auto values = this->declare_parameter(
-            "park_spots", std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1, -0.32, 0.1, 0.32, 0.15, 0.0});
+            "park_spots",
+            std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1,  -0.32, 0.1,  0.32, 0.15, 0.0, -0.25, 0.0,
+                                -0.05, -0.2,  -0.05, 0.2,  0.15, -0.18, 0.15, 0.18, -0.1, 0.0, 0.28,  0.0});
         for (size_t i = 0; i + 1 < values.size(); i += 2)
         {
             spots.push_back({values[i], values[i + 1], 0.0});
@@ -94,6 +96,7 @@ public:
         params.prompt_period = this->declare_parameter("prompt_period", params.prompt_period);
         params.hold_timeout = this->declare_parameter("hold_timeout", params.hold_timeout);
         params.stuck_time = this->declare_parameter("stuck_time", params.stuck_time);
+        params.front_time = this->declare_parameter("front_time", params.front_time);
         params.open_timeout = this->declare_parameter("open_timeout", params.open_timeout);
         params.let_go_time = this->declare_parameter("let_go_time", params.let_go_time);
         params.call_timeout = this->declare_parameter("call_timeout", params.call_timeout);

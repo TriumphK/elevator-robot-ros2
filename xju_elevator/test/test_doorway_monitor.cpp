@@ -83,6 +83,10 @@ const Pose2D FRONT{2.0, 0.0, 3.1416};
 // config/elevator.yaml 里 park_spots 的前五个
 const std::vector<Pose2D> SPOTS{
     {-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0}, {0.1, 0.32, 0.0}, {0.15, 0.0, 0.0}};
+// 全部十二个，后面七个是人多时用的
+const std::vector<Pose2D> ALL_SPOTS{{-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0},  {0.1, 0.32, 0.0},
+                                    {0.15, 0.0, 0.0},    {-0.25, 0.0, 0.0},  {-0.05, -0.2, 0.0}, {-0.05, 0.2, 0.0},
+                                    {0.15, -0.18, 0.0},  {0.15, 0.18, 0.0},  {-0.1, 0.0, 0.0},   {0.28, 0.0, 0.0}};
 
 class DoorwayTest: public ::testing::Test
 {
@@ -363,6 +367,29 @@ TEST_F(DoorwayTest, FrontSpot)
     look(PARK, 1.0);
     EXPECT_NE(monitor.get_front_spot(PARK), 2);
     scene.people.clear();
+    look(SPOTS[2], 1.0);
+    EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
+}
+
+// 两边和门边都站着人，前五个都不行，中间还停得下
+TEST_F(DoorwayTest, MiddleWhenCrowded)
+{
+    scene.people = {{-0.1, 0.6, 0.12}, {-0.1, -0.6, 0.12}, {0.44, 0.3, 0.12}};
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_possible_spot(), -1);
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+    look(FRONT, 1.0);
+    EXPECT_GE(monitor.get_free_spot(), 5);
+}
+
+// 位置多了，平时还是先停两边；往门口挪的时候，只近一点点的不算
+TEST_F(DoorwayTest, MoreSpots)
+{
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+    look(FRONT, 1.0);
+    EXPECT_EQ(monitor.get_possible_spot(), 0);
+    look(PARK, 1.0);
+    EXPECT_EQ(monitor.get_front_spot(PARK), 2);
     look(SPOTS[2], 1.0);
     EXPECT_EQ(monitor.get_front_spot(SPOTS[2]), -1);
 }
