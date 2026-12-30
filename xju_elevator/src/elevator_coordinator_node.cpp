@@ -578,7 +578,10 @@ private:
         {
             press(out.press);
         }
-        send_command(out.command);
+        // 通信好着却没有用它，是配置里别的办法排在前面：不发要求，免得自己按着按钮，又请电梯一直等着。
+        // 断了的照样发，一恢复就有效
+        const bool use_link = in.control == Control::LINK || !car.connected;
+        send_command(use_link ? out.command : RideCoordinator::Command());
         if (out.prompt != RideCoordinator::Prompt::NONE)
         {
             say(out.prompt);
