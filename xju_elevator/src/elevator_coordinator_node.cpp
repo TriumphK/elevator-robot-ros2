@@ -537,7 +537,8 @@ private:
                 send_goal(turn(floors[floor.index].look, out.backward), move_timeout, out.backward && in.back_to_door);
                 break;
             case RideCoordinator::Move::TO_CABIN:
-                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option)), move_timeout, out.backward);
+                send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
+                          out.backward);
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
                 send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
@@ -664,11 +665,12 @@ private:
     }
 
     // 第几个停车位，-1 是就在原地，车头转到朝着门
-    Pose2D get_park_pose(int index) const
+    Pose2D get_park_pose(int index, bool backward) const
     {
         if (index >= 0 && index < static_cast<int>(spots.size()))
         {
-            return spots[index];
+            // 倒着进来时车头正好对着门的中间，停在里面就不用再转。靠近门的位置要停正，车头歪着会挡住后上来的人
+            return backward && !is_near_door(spots[index]) ? face_door(spots[index]) : spots[index];
         }
         // 离壁太近转不开，往里收一点
         const double x = size.cabin_length / 2.0 - size.spot_radius;

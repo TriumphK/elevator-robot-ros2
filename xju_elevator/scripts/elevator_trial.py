@@ -225,7 +225,8 @@ class ElevatorTrial(Node):
     def odom_cb(self, msg):
         p = msg.pose.pose
         self.robot = (p.position.x, p.position.y, get_yaw(p.orientation))
-        inside = max(abs(p.position.x - self.cabin[0]), abs(p.position.y - self.cabin[1])) < 0.8
+        # 退出来时会在门槛上来回蹭, 出去时多算 10 cm, 免得当成又进去了一次
+        inside = max(abs(p.position.x - self.cabin[0]), abs(p.position.y - self.cabin[1])) < (0.9 if self.inside else 0.8)
         if inside:
             self.robot_floor = self.elevator_floor
         self.elevator_height = self.height if inside else None

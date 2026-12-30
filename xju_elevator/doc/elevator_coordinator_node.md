@@ -52,10 +52,11 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 | `PAUSED` | 传感器坏到不能走了，停在原地求助。恢复了按当时的情况接着走 |
 
 ### 倒着进
-`enter_backward` 设成 `true`：等电梯的时候就转过身，背对着门；门开了倒着进去，停下时正好朝着门，不用在轿厢里掉头，出来时直接往前走。中途出来让人也一样，往前走出来，等他走了再倒回去。
+`enter_backward` 设成 `true`（配置里默认就是）：等电梯的时候就转过身，背对着门；门开了倒着进去，停下时正好朝着门，不用在轿厢里掉头，出来时直接往前走。中途出来让人也一样，往前走出来，等他走了再倒回去。
 
 - **要看得到身后**：背面装一个深度相机，或者有三维激光，有一样就行。[sensor_guard_node](sensor_guard_node.md#看身后) 把后相机切成一层发到 `/scan_back`，这时看门、看人、找空位置都用它和 `/scan_around`
 - **看不到身后就正着进**：两样都没有数据，过 2 s 就转过来朝着门，和原来一样；正在往里倒的时候看不到了，先停下、出来，再转过来进
+- **停在哪里**：不用在里面掉头，只要放得下车身就能停，比正着进多一些位置可以选。车身多大写在配置的 `body_center`、`body_radius` 里
 - **什么时候叫电梯**：电梯在别的楼层，走到候梯点就先叫，一边转身一边等它来；就在这一层，转好了再叫，免得门开着等
 - **倒车用另一个控制器**：每次导航前往话题 `/controller_selector` 发名字，[行为树](../../xju_pnc/doc/navigation_launch.md) 按它换。倒着进用 `backward_controller`，别的时候用 `forward_controller`
 - 用机械臂时，按完呼梯键在门前面等的那一会儿转过身；门马上就开的话，正对着面板，就直接正着进去
@@ -146,7 +147,7 @@ ros2 topic echo /elevator/prompt --field text
 | `stuck_time` | 2.0 | 里面的人往门口走，停在半路多久，就出去让他 s |
 | `front_time` | 0.3 | 自己停在门的正前方时，用这个代替 `stuck_time` s |
 | `open_timeout` | 10.0 | 门开着、没有人进出，电梯多久不走就出去让一下 s。要比电梯自己关门的时间长，不然每一站都会白出去 |
-| `enter_backward` | false | 等电梯时转过身，倒着进轿厢 |
+| `enter_backward` | false（配置里是 true） | 等电梯时转过身，倒着进轿厢 |
 | `forward_controller` | `FollowPath` | 倒着进打开时，平时用哪个控制器 |
 | `backward_controller` | `BackIn` | 倒着进时用哪个控制器，在 `config/elevator_nav.yaml` 里 |
 | `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
