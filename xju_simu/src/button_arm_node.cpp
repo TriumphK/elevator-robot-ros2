@@ -43,7 +43,7 @@ public:
         heights = this->declare_parameter("floor_heights", std::vector<double>{0.0, 4.5, 8.1, 11.7, 15.3});
         elevator_pose = this->declare_parameter("elevator_pose", std::vector<double>{8.0, 0.0, 3.1416});
         cabin_size = this->declare_parameter("cabin_size", 1.6);
-        // 面板的位置，电梯坐标系：原点是轿厢中心，x 朝门外，y 朝左。厅外的在门那面墙上，轿厢里的在侧壁上
+        // 面板的位置，电梯坐标系：原点是轿厢中心，x 朝门外，y 朝左。厅外的在门那面墙上，轿厢里的在侧壁上，或者在门旁边
         hall_panel = this->declare_parameter("hall_panel", std::vector<double>{1.10, 0.75});
         cabin_panel = this->declare_parameter("cabin_panel", std::vector<double>{0.35, -0.80});
         reach = this->declare_parameter("reach", std::vector<double>{0.25, 0.90});
@@ -220,7 +220,8 @@ private:
             return hall ? "the robot is in the cabin" : "the robot is not in the cabin";
         }
         // 正对着墙停：沿墙的法线离墙多远，左右偏多少，车头偏多少
-        const Point normal = hall ? Point{1.0, 0.0} : Point{0.0, panel.y < 0.0 ? 1.0 : -1.0};
+        const Point side{0.0, panel.y < 0.0 ? 1.0 : -1.0};
+        const Point normal = hall ? Point{1.0, 0.0} : panel.x > std::fabs(panel.y) ? Point{-1.0, 0.0} : side;
         const double dx = panel.x - robot.x;
         const double dy = panel.y - robot.y;
         const double distance = -(dx * normal.x + dy * normal.y);
