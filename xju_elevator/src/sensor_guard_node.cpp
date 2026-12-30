@@ -92,6 +92,7 @@ public:
         points_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("obstacle_points", 5);
         around_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan_around", 5);
         back_pub_ = this->create_publisher<sensor_msgs::msg::LaserScan>("scan_back", 5);
+        back_points_pub_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("obstacle_points_back", 5);
         vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 5);
         limit_pub_ = this->create_publisher<nav2_msgs::msg::SpeedLimit>("speed_limit", 1);
         health_pub_ = this->create_publisher<SensorHealth>("sensor_health", rclcpp::QoS(1).transient_local());
@@ -230,12 +231,20 @@ private:
         if (get_depth_scan("back_camera", *msg, back_info, back_scan_frame, scan) && monitors["back_camera"].is_ok())
         {
             back_used = true;
-            back_pub_->publish(scan);
+            publish_back(scan);
             if (set_brake(back_brake, scan))
             {
                 back_time = get_time();
             }
         }
+    }
+
+    // 看门、看人用扫描；代价地图用点云。Nav2 1.3.14 的障碍层里，几路 LaserScan 共用一个换算用的缓存，没有加锁，
+    // 一路在接收数据的线程、另一路在接收 TF 的线程里同时算，大小又不一样，偶尔会让 controller_server、planner_server 崩溃
+    void publish_back(const sensor_msgs::msg::LaserScan& scan)
+    {
+        back_pub_->publish(scan);
+        back_points_pub_->publish(to_cloud(scan));
     }
 
     // 深度图切成一层，frame 是输出的坐标系，要水平。用不了返回 false
@@ -414,7 +423,7 @@ private:
             sensor_msgs::msg::LaserScan blank = ScanSlice(depth_slice).scan;
             blank.header.stamp = this->now();
             blank.header.frame_id = back_scan_frame;
-            back_pub_->publish(blank);
+            publish_back(blank);
         }
         update_backup(laser_ok, lidar3d_ok);
         const Source old_source = source;
@@ -646,6 +655,7 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points_pub_;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr around_pub_;
     rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr back_pub_;
+    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr back_points_pub_;
     rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr vel_pub_;
     rclcpp::Publisher<nav2_msgs::msg::SpeedLimit>::SharedPtr limit_pub_;
     rclcpp::Publisher<SensorHealth>::SharedPtr health_pub_;

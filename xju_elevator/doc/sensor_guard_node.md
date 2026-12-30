@@ -46,10 +46,11 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 ### 看身后
 [倒着进轿厢](elevator_coordinator_node.md#倒着进) 时，乘梯流程往 `/look_back` 发 `true`，这里才订阅后相机，平时不占带宽：
 
-- 后相机的深度图也切成离地 0.1 到 1.2 m 的一层，发到 `/scan_back`，看门、看人、代价地图都用它。三维激光装得高，身后近处矮的东西看不到，后相机看得到
+- 后相机的深度图也切成离地 0.1 到 1.2 m 的一层，发到 `/scan_back`，看门、看人用；同样的内容变成点云发到 `/obstacle_points_back`，代价地图用。三维激光装得高，身后近处矮的东西看不到，后相机看得到
 - 倒车时，身后有人走动也放慢、快碰到就停，做法和前面一样，后相机和三维激光看到的都算
 - 后相机和三维激光都没有数据，最多倒 `blind_speed`，等于停下，由乘梯流程决定转过来还是出来
 - 后相机关了、坏了，发一帧什么都不知道的，免得代价地图一直拿最后一帧当真
+- 代价地图不能直接用 `/scan_back`：Nav2 1.3.14 的障碍层里，几路 `LaserScan` 共用一个没有加锁的缓存，两路大小不一样时，偶尔会让 `controller_server` 或者 `planner_server` 崩溃（[别人也遇到过](https://github.com/ros-navigation/navigation2/pull/6587)，到 2026-12-29 Nav2 各个版本都还没有改）。点云不用那个缓存
 
 装在哪里都行，要在 URDF 里写上两个坐标系：相机自己的，和同一个位置上水平朝后的 `camera_back_scan`。
 
@@ -101,7 +102,8 @@ ros2 run xju_elevator sensor_guard_node --ros-args -p use_sim_time:=true
 | `/scan` | `sensor_msgs/LaserScan`，给定位、导航、看门用 | 发布 |
 | `/obstacle_points` | `sensor_msgs/PointCloud2`，给代价地图用 | 发布 |
 | `/scan_around` | `sensor_msgs/LaserScan`，三维激光切出来的一圈，看身后的人用 | 发布 |
-| `/scan_back` | `sensor_msgs/LaserScan`，后相机切出来的一层，倒着进轿厢时用 | 发布 |
+| `/scan_back` | `sensor_msgs/LaserScan`，后相机切出来的一层，倒着进轿厢时看门、看人用 | 发布 |
+| `/obstacle_points_back` | `sensor_msgs/PointCloud2`，同样的内容，给代价地图用 | 发布 |
 | `/cmd_vel` | `geometry_msgs/Twist`，给底盘 | 发布 |
 | `/speed_limit` | `nav2_msgs/SpeedLimit`，让 Nav2 按限速规划 | 发布 |
 | `/sensor_health` | `xju_interfaces/SensorHealth` | 发布 |

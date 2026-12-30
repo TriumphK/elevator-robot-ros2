@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -134,5 +135,35 @@ inline sensor_msgs::msg::LaserScan slice_depth(const sensor_msgs::msg::Image& im
     }
     slice.scan.header.stamp = image.header.stamp;
     return slice.scan;
+}
+
+// 切好的一层变成点云，给代价地图用。没有东西的方向放一个刚好在 range_max 的点，用来清掉路上的障碍，
+// 代价地图的 obstacle_max_range 要比 range_max 小，不然会当成障碍
+inline sensor_msgs::msg::PointCloud2 to_cloud(const sensor_msgs::msg::LaserScan& scan)
+{
+    sensor_msgs::msg::PointCloud2 cloud;
+    sensor_msgs::PointCloud2Modifier modifier(cloud);
+    modifier.setPointCloud2FieldsByString(1, "xyz");
+    modifier.resize(static_cast<size_t>(std::count_if(scan.ranges.begin(), scan.ranges.end(),
+                                                      [](float range) { return !std::isnan(range); })));
+    sensor_msgs::PointCloud2Iterator<float> x(cloud, "x");
+    sensor_msgs::PointCloud2Iterator<float> y(cloud, "y");
+    sensor_msgs::PointCloud2Iterator<float> z(cloud, "z");
+    for (size_t i = 0; i < scan.ranges.size(); ++i)
+    {
+        if (!std::isnan(scan.ranges[i]))
+        {
+            const float range = std::min(scan.ranges[i], scan.range_max);
+            const float angle = scan.angle_min + static_cast<float>(i) * scan.angle_increment;
+            *x = range * std::cos(angle);
+            *y = range * std::sin(angle);
+            *z = 0.0F;
+            ++x;
+            ++y;
+            ++z;
+        }
+    }
+    cloud.header = scan.header;
+    return cloud;
 }
 } // namespace xju_elevator

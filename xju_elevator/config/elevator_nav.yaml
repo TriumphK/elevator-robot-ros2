@@ -105,7 +105,8 @@ velocity_smoother:
 # 三维激光的点云先经过 sensor_guard_node 检查，坏掉的不会进代价地图
 # scan 里 inf 的方向也用来清除障碍，否则用深度相机时，电梯门开了以后，关门时留下的障碍清不掉
 # Nav2 把 inf 换成 range_max（深度相机是 4.5 m）处的一个点，obstacle_max_range 要比它小，不然会当成障碍
-# scan_back 是后相机切出来的，看得到身后比较低的东西，三维激光离得近时只看得到高处
+# obstacle_points_back 是后相机切出来的，看得到身后比较低的东西，三维激光离得近时只看得到高处。
+# 要用点云，不能再加一路 LaserScan：障碍层里几路 LaserScan 共用一个没有加锁的缓存，偶尔会让整个程序崩溃
 global_costmap:
   global_costmap:
     ros__parameters:
@@ -117,11 +118,10 @@ global_costmap:
           inf_is_valid: true
           obstacle_max_range: 4.4
         laser_back:
-          topic: /scan_back
-          data_type: "LaserScan"
+          topic: /obstacle_points_back
+          data_type: "PointCloud2"
           marking: true
           clearing: true
-          inf_is_valid: true
           max_obstacle_height: 2.0
           obstacle_max_range: 4.4
           raytrace_max_range: 4.5
@@ -137,11 +137,10 @@ local_costmap:
           inf_is_valid: true
           obstacle_max_range: 4.4
         laser_back:
-          topic: /scan_back
-          data_type: "LaserScan"
+          topic: /obstacle_points_back
+          data_type: "PointCloud2"
           marking: true
           clearing: true
-          inf_is_valid: true
           max_obstacle_height: 2.0
           obstacle_max_range: 4.4
           raytrace_max_range: 4.5

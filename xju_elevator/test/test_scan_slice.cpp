@@ -126,3 +126,28 @@ TEST(ScanSlice, Depth)
     EXPECT_TRUE(std::isinf(get_front(slice_depth(image, info, to_base, to_scan, near, 2))));
     EXPECT_TRUE(std::isnan(get_front(slice_depth(image_mm, info, to_base, to_scan, near, 2))));
 }
+
+// 变成点云给代价地图用：看到的在原来的位置，没有东西的方向在 range_max，不知道的不要
+TEST(ScanSlice, ToCloud)
+{
+    sensor_msgs::msg::LaserScan scan;
+    scan.header.frame_id = "camera_back_scan";
+    scan.header.stamp.sec = 7;
+    scan.angle_min = -M_PI / 2.0;
+    scan.angle_increment = M_PI / 2.0;
+    scan.range_max = 4.5F;
+    scan.ranges = {1.5F, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
+    const auto cloud = to_cloud(scan);
+    EXPECT_EQ(cloud.header, scan.header);
+    ASSERT_EQ(cloud.width * cloud.height, 2U);
+    sensor_msgs::PointCloud2ConstIterator<float> x(cloud, "x");
+    sensor_msgs::PointCloud2ConstIterator<float> y(cloud, "y");
+    EXPECT_NEAR(*x, 0.0, 1e-4);
+    EXPECT_NEAR(*y, -1.5, 1e-4);
+    ++x;
+    ++y;
+    EXPECT_NEAR(*x, 4.5, 1e-4);
+    EXPECT_NEAR(*y, 0.0, 1e-4);
+    scan.ranges.assign(3, std::numeric_limits<float>::quiet_NaN()); // 相机关了，发一帧空的
+    EXPECT_EQ(to_cloud(scan).width, 0U);
+}
