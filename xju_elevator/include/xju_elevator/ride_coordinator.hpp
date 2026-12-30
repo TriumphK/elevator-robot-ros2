@@ -57,7 +57,7 @@ public:
         double call_timeout = 900.0;  // 一直等不到电梯，多久以后放弃 s
         double ride_timeout = 300.0;  // 在轿厢里一直不走，也出不去，多久以后放弃 s
         double help_timeout = 600.0;  // 求助以后多久没有恢复就放弃 s
-        int max_yields = 2;  // 连着让了几趟，下一趟就不再等外面的人都进去。0 是一直让
+        int max_yields = 0;  // 连着让了几趟，下一趟就不再等外面的人都进去。0 是一直让
         int max_retries = 3; // 进梯、出梯、去候梯点、去面板，各允许失败几次
         int max_presses = 2; // 每次走到面板前面，最多按几下
         int max_exits = 5;   // 到站以后被挡住出不去，最多来回几趟

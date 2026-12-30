@@ -574,9 +574,12 @@ TEST_F(CoordinatorTest, Yield)
     EXPECT_EQ(coordinator.get_state(), State::ENTERING);
 }
 
-// 外面的人都要进，一直让就一直坐不上：连着让过两趟，下一趟里面的人出来以后就进，不再等他们都进去
+// 可以设成连着让过两趟，下一趟里面的人出来以后就进，不再等外面的人都进去
 TEST_F(CoordinatorTest, TakeTurn)
 {
+    RideCoordinator::Params params;
+    params.max_yields = 2;
+    coordinator = RideCoordinator(params);
     pass_full_elevators(2);
     in.people_present = in.people_moving = true; // 外面的人还在往里走
     in.cabin_moving = true;                      // 里面的人正出来
@@ -607,12 +610,9 @@ TEST_F(CoordinatorTest, OthersWaiting)
     run_until(State::ENTERING);
 }
 
-// 可以设成一直让
+// 不设就一直让
 TEST_F(CoordinatorTest, AlwaysYield)
 {
-    RideCoordinator::Params params;
-    params.max_yields = 0;
-    coordinator = RideCoordinator(params);
     pass_full_elevators(4);
     in.people_present = in.people_moving = true;
     in.door = DoorState::OPEN;
