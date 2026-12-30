@@ -137,6 +137,9 @@ EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
 FORBIDDEN = {"boarding": "STEP_OUT", "first_out": "STEP_OUT", "via_in": "STEP_OUT", "via_out": "STEP_OUT",
              "doorside": "LET_GO"}
 
+# 后相机、三维激光还有一个是好的, 应该照样倒着进, 进去以后不用掉头
+BACKWARD = {"back_camera_lost", "back_lidar3d_lost"}
+
 # 这些项目里升降检测必须每趟都给出可信的高度。其他项目只要不算错就行, 也可以说不知道
 SURE_RIDES = {"up", "down", "middle", "standard", "imu_lost", "imu_lost_riding", "imu_frozen", "barometer_lost", "barometer_lost_riding",
               "two_speed", "two_speed_imu", "highland", "imu_gap"}
@@ -487,6 +490,9 @@ class ElevatorTrial(Node):
             ok = False
         if name in FORBIDDEN and FORBIDDEN[name] in self.stages:
             notes.append(f"不应该经过 {FORBIDDEN[name]}")
+            ok = False
+        if name in BACKWARD and any(boarding["turn"] > math.pi / 2.0 for boarding in self.boardings):
+            notes.append("没有倒着进")
             ok = False
         if self.gap < 1.5:
             notes.append(f"离人最近 {self.gap:.2f} m, 在 {self.gap_stage}")

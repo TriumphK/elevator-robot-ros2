@@ -212,6 +212,7 @@ private:
         // 在轿厢里的话，哪怕就是这一层，也要先出来
         doorway.reset();
         coordinator.start(target, floor.in_cabin);
+        back_lost = false; // 上一趟看不到身后，这一趟重新看
         stage = Stage::RIDE;
     }
 
