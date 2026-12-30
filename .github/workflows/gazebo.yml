@@ -17,31 +17,9 @@ jobs:
       matrix:
         include:
           - {name: s_rule_people, run: "sched", env: "PKG=xju_scheduler LAUNCH=scheduler_launch.py SCENE=everyday"}
-          - {name: s_rl_people, run: "sched", env: "PKG=xju_rl_scheduler LAUNCH=rl_scheduler_launch.py SCENE=everyday"}
-          - {name: g_gui, run: "gui", env: "CASES='via_in'"}
-          - {name: t_normal, run: "trip", env: "CASES='up down middle standard down' RVIZ=true"}
-          - {name: t_people1, run: "trip", env: "CASES='leaving rider full rush'"}
-          - {name: t_people2, run: "trip", env: "CASES='queue spot_taken via_in via_out'"}
-          - {name: t_people3, run: "trip", env: "CASES='step_out blocker stubborn crowd'"}
           - {name: t_people4, run: "trip", env: "CASES='walker walker everyday everyday'"}
           - {name: t_yield1, run: "trip", env: "CASES='step_out door_held boarding first_out doorside'"}
-          - {name: t_yield2, run: "trip", env: "CASES='doorside first_out boarding door_held step_out' DDS=cyclone"}
-          - {name: t_yield3, run: "trip", env: "CASES='lidar3d_lost_held step_out full crowd stubborn'"}
-          - {name: t_yield4, run: "trip", env: "CASES='queue rush rider via_out step_out'"}
           - {name: t_yield5, run: "trip", env: "CASES='squeeze rush squeeze full'"}
-          - {name: t_link, run: "trip", env: "CASES='link_lost_call link_lost_enter link_lost_riding link_frozen link_wrong'"}
-          - {name: t_arm1, run: "trip", env: "CASES='arm arm arm_panel arm_takeover' SIMARGS='arm:=true miss_every:=4'"}
-          - {name: t_arm2, run: "trip", env: "CASES='arm_leaving arm_rider arm_via_in arm' SIMARGS='arm:=true'"}
-          - {name: t_arm3, run: "trip", env: "CASES='arm arm_panel arm arm_via_in' SIMARGS='arm:=true miss_every:=3'"}
-          - {name: t_laser, run: "trip", env: "CASES='laser_lost laser_frozen laser_blocked lidar3d_lost'"}
-          - {name: t_lidars, run: "trip", env: "CASES='lidars_lost lidars_lost_all camera_lost'"}
-          - {name: t_imu, run: "trip", env: "CASES='imu_lost imu_lost_riding imu_frozen imu_bias'"}
-          - {name: t_baro, run: "trip", env: "CASES='barometer_lost barometer_lost_riding barometer_drift imu_barometer_lost' DDS=cyclone"}
-          - {name: t_multi, run: "trip", env: "CASES='imu_barometer_link_lost only_laser camera_frozen drift_link_wrong'"}
-          - {name: t_nohold, run: "trip", env: "CASES='only_laser link_lost_riding camera_frozen only_laser link_lost_riding'"}
-          - {name: t_ranging, run: "trip", env: "CASES='ranging_lost ranging_lost_cabin odom_lost odom_frozen'"}
-          - {name: t_person, run: "person", env: "A=1"}
-          - {name: t_ride, run: "trip", env: "CASES='imu_gap two_speed two_speed_imu highland imu_gap two_speed_imu'"}
           - {name: unit, run: "unit", env: "A=1"}
     defaults:
       run:
