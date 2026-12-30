@@ -227,6 +227,7 @@ global_costmap:
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
+        min_obstacle_height: -0.1    # 高度从 base_link 算，它在轮轴那么高，二维激光还要低 1 cm。不写就是 0，二维激光的点会全部丢掉
         observation_sources: laser_3d laser_2d
         laser_3d:
           topic: /vlp_points
@@ -242,6 +243,7 @@ global_costmap:
           data_type: "LaserScan"
           marking: true
           clearing: true
+          min_obstacle_height: -0.1
           max_obstacle_height: 2.0
           obstacle_max_range: 6.0
           raytrace_max_range: 6.5
@@ -278,6 +280,7 @@ local_costmap:
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: true
+        min_obstacle_height: -0.1    # 和全局的一样，不写的话二维激光用不上
         observation_sources: laser_3d laser_2d
         laser_3d:
           topic: /vlp_points
@@ -293,6 +296,7 @@ local_costmap:
           data_type: "LaserScan"
           marking: true
           clearing: true
+          min_obstacle_height: -0.1
           max_obstacle_height: 2.0
           obstacle_max_range: 6.0
           raytrace_max_range: 6.5

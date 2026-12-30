@@ -59,6 +59,7 @@ state_machine ─────┘
 | --- | --- | --- |
 | `footprint` | 见文件 | 车体轮廓，换车必改，全局和局部代价地图各一处 |
 | `inflation_radius` | `0.36` | 膨胀半径，m |
+| `obstacle_layer.min_obstacle_height`、`laser_2d.min_obstacle_height` | `-0.1` | 比它低的点不算障碍，高度从 `base_link` 算，m。两处都要比二维激光装的高度低，不然它看到的全部不算 |
 | `FollowPath.vx_max`、`wz_max` | `1.0`、`0.5` | 点到点导航的最大速度。`velocity_smoother` 里的上限要一起改 |
 | `TrackPath.desired_linear_vel` | `0.6` | 跟线速度 |
 | `goal_checker.xy_goal_tolerance`、`yaw_goal_tolerance` | `0.2`、`0.1` | 到达判定，m、rad。改小 `xy_goal_tolerance` 时，`GoalAngleCritic.threshold_to_consider` 要一起改小，否则小车会停在终点旁边不动 |
