@@ -105,7 +105,7 @@ ros2 launch xju_scheduler fleet_sim_launch.py params_file:=$P tasks:=360.0 robot
 ### 还没有做的
 - 这些数都来自快速仿真。电梯的用时是在 Gazebo 里量的，人坐电梯的规律来自公开的调查；任务多少、机器人耗电是估的。真的楼里会差多少，要接上以后记几周数据才知道
 - 几台机器人一起，只在快速仿真和虚拟机器人里跑过；Gazebo 里只有一台。一趟坐两台，真的乘梯程序还不会
-- 机器人进轿厢要 12.5 s，其中掉头朝着门就要 6 s 多，掉好头才做下一步。电梯自己怎么运行、门开多久不去改，只让机器人少占 6.5 s，在快速仿真里能让人少等四分之一，扣的分也少四分之一，比一趟坐两台管用。乘梯程序还没有改
+- 快速仿真里，机器人进出电梯的用时还是正着进时量的（进 12.5 s，门再开 5 s，出 5.7 s）。现在默认[倒着进](../xju_elevator/README.md#倒着进)，每趟少占 3.9 s，照这个再算，三台时让人多等的从 255 min 降到 214 min，扣的分从 283 降到 236；六台时从 558 min 降到 461 min，从 748 降到 583。上面的表都没有重算
 - 机器人在走廊里互相让路不归它管
 - 省电费不是重点：一台机器人充满一次不到 1 度电，三台一天的电费一两元
 
@@ -113,5 +113,5 @@ ros2 launch xju_scheduler fleet_sim_launch.py params_file:=$P tasks:=360.0 robot
 - 办公楼什么时候坐电梯的人多：[Designing Buildings](https://www.designingbuildings.co.uk/wiki/Lifts_for_office_buildings)
 - 电池和充电时间：[普渡 BellaBot Pro](https://academy.pudutech.com/en/docs/bei-la-Pro-jian-jie)
 - 机器人种类多、台数多，可以换成 [Open-RMF](https://github.com/open-rmf/rmf_task)。它的文档里没有提到会考虑机器人占着电梯让人多等
-- 机器人让人多等多少：[Smith，2018](https://liftescalatorlibrary.org/paper_indexing/papers/00000161.pdf) 在 25 层的酒店里仿真，假设机器人进出各 2.4 s。Gazebo 里量到的要慢得多，进去 12.5 s，出来 5.7 s
+- 机器人让人多等多少：[Smith，2018](https://liftescalatorlibrary.org/paper_indexing/papers/00000161.pdf) 在 25 层的酒店里仿真，假设机器人进出各 2.4 s。Gazebo 里量到的要慢得多，正着进去 12.5 s，出来 5.7 s
 - 几台机器人怎么排着用电梯：[Chakravarty 等，2025](https://www.mdpi.com/2227-7390/13/18/3031)，假设一部电梯一次只坐一台，两台一起坐留作以后再做
