@@ -76,6 +76,19 @@ TEST_F(PeopleTrackerTest, StopsHalfway)
     EXPECT_LT(tracker.get_stuck_time(), 0.9);
 }
 
+// 他先站到门口去，等下一站下。已经走过去了的不算
+TEST_F(PeopleTrackerTest, WaitsAtTheDoor)
+{
+    look(1.2, [](double t) -> std::vector<Point2D> { return {walk({-0.5, 0.5}, {0.45, 0.05}, t / 1.2)}; });
+    look(1.5, {{0.45, 0.05}});
+    EXPECT_GT(tracker.get_stuck_time(), 0.9);
+    double limit = 0.6;
+    const auto is_past = [&](const Point2D& p) { return p.x > limit; };
+    EXPECT_GT(tracker.get_stuck_time(is_past), 0.9);
+    limit = 0.2;
+    EXPECT_EQ(tracker.get_stuck_time(is_past), 0.0);
+}
+
 // 轿厢里还有没有人
 TEST_F(PeopleTrackerTest, AnyoneInside)
 {

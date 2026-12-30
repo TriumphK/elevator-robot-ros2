@@ -283,6 +283,7 @@ public:
         }
         const Pose2D here = compose(parked_pose, relative_to(parked_odom, odom));
         const Pose2D laser = compose(here, mount);
+        tracked_pose = here;
         std::vector<Point2D> points;
         for (size_t i = 0; i < scan.ranges.size(); ++i)
         {
@@ -368,10 +369,10 @@ public:
         return tracker.is_anyone_inside();
     }
 
-    // 轿厢里有人想出去，走到一半停住多久了 s，没有就是 0
+    // 轿厢里有人想出去，被自己挡住多久了 s，没有就是 0
     double get_stuck_time() const
     {
-        return tracker.get_stuck_time();
+        return tracker.get_stuck_time([this](const Point2D& person) { return is_past(person); });
     }
 
     // 第一个空着的停车位，没有返回 -1
@@ -631,10 +632,31 @@ private:
         return false;
     }
 
+    // 他是不是已经从自己和两边的门框之间走过去了，再往前就是门口
+    // ---每一边从车身离门框最近的地方到门框连一条线，在靠近门中间的那一侧就是过去了
+    bool is_past(const Point2D& person) const
+    {
+        for (const double side : {1.0, -1.0})
+        {
+            const Point2D jamb{size.get_door_x(), side * size.door_width / 2.0};
+            const Pose2D local = relative_to(tracked_pose, {jamb.x, jamb.y, 0.0});
+            const Point2D closest = transform(
+                tracked_pose, {std::clamp(local.x, 2.0 * size.body_center - size.robot_radius, size.robot_radius),
+                               std::clamp(local.y, -size.robot_width / 2.0, size.robot_width / 2.0)});
+            const double cross =
+                (jamb.x - closest.x) * (person.y - closest.y) - (jamb.y - closest.y) * (person.x - closest.x);
+            if (side * cross >= 0.0)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static bool is_empty(const std::vector<Point2D>& points, const Point2D& center, double radius)
     {
-        return std::none_of(points.begin(), points.end(), [&](const Point2D& p)
-                            { return std::hypot(p.x - center.x, p.y - center.y) < radius; });
+        return std::none_of(points.begin(), points.end(),
+                            [&](const Point2D& p) { return std::hypot(p.x - center.x, p.y - center.y) < radius; });
     }
 
     // 从门的哪些位置能过去：正中间，或者往旁边让一点
@@ -724,8 +746,9 @@ private:
     People inside_only;      // 只看轿厢里
     PeopleTracker tracker;
     bool parked = false;
-    Pose2D parked_pose; // 自己停在哪里
-    Pose2D parked_odom; // 那时候里程计的位姿
+    Pose2D parked_pose;  // 自己停在哪里
+    Pose2D parked_odom;  // 那时候里程计的位姿
+    Pose2D tracked_pose; // 看人的时候自己在哪里
     bool doorway_busy = false;
     bool exit_clear = false;
     bool exit_tight = false;

@@ -110,6 +110,7 @@ public:
         params.front_time = this->declare_parameter("front_time", params.front_time);
         params.open_timeout = this->declare_parameter("open_timeout", params.open_timeout);
         params.squeeze_time = this->declare_parameter("squeeze_time", params.squeeze_time);
+        params.step_out_time = this->declare_parameter("step_out_time", params.step_out_time);
         params.let_go_time = this->declare_parameter("let_go_time", params.let_go_time);
         params.call_timeout = this->declare_parameter("call_timeout", params.call_timeout);
         params.ride_timeout = this->declare_parameter("ride_timeout", params.ride_timeout);

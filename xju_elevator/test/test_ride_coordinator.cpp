@@ -874,6 +874,64 @@ TEST_F(CoordinatorTest, StepOut)
     EXPECT_EQ(count(Move::TO_CABIN), 2);
 }
 
+// 想出去让人，门口又站着别人，走不出去：不能一直按住门，十几秒以后就算了，跟着电梯走
+TEST_F(CoordinatorTest, StepOutBlocked)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = true;
+    in.exit_clear = false;
+    ride_to(1);
+    run_until(State::WAIT_FLOOR);
+    in.people_present = true;
+    in.stuck_time = 0.5;
+    run_until(State::STEP_OUT);
+    move_time = -1000.0;
+    run(11.0);
+    EXPECT_EQ(coordinator.get_state(), State::STEP_OUT);
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    run(1.5);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    EXPECT_EQ(moves.back(), Move::CANCEL);
+    run(20.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1); // 路还堵着，不再试
+    expect_command(true, false);
+    in.exit_clear = true;
+    run_until(State::STEP_OUT, 1.0); // 路空了，他还过不来
+    run_until(State::YIELD_ENTER);
+    in.people_present = false;
+    in.stuck_time = 0.0;
+    run_until(State::WAIT_FLOOR);
+    // 到了下一层重新算
+    in.exit_clear = false;
+    ride_to(3);
+    run_until(State::WAIT_FLOOR);
+    in.people_present = true;
+    in.stuck_time = 0.5;
+    run_until(State::STEP_OUT, 5.0);
+}
+
+// 出来让人，候梯点旁边站着人，停不到位：已经不挡着门口了，就停在那里，不能一直按住门等导航放弃
+TEST_F(CoordinatorTest, StepOutParkNearby)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = true;
+    ride_to(1);
+    run_until(State::WAIT_FLOOR);
+    in.people_present = true;
+    in.stuck_time = 0.5;
+    run_until(State::STEP_OUT);
+    move_time = -1000.0;
+    run(6.0);
+    in.in_cabin = false;
+    in.out_of_door = in.in_front = true; // 出了门，还在门的正前方
+    run(20.0);
+    EXPECT_EQ(coordinator.get_state(), State::STEP_OUT);
+    in.in_front = false;
+    run(0.2);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    EXPECT_EQ(moves.back(), Move::CANCEL);
+}
+
 // 停在旁边也可能挡着，比如他推着轮椅。自己出得去才出去
 TEST_F(CoordinatorTest, StepOutForWheelchair)
 {

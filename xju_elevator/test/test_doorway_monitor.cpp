@@ -2,6 +2,8 @@
 
 #include <functional>
 #include <limits>
+#include <utility>
+#include <vector>
 
 #include "xju_elevator/doorway_monitor.hpp"
 
@@ -468,6 +470,50 @@ TEST_F(DoorwayTest, StuckBehind)
     const Pose2D turned{0.15, 0.0, 0.3};
     track(turned, 3.0);
     EXPECT_LT(monitor.get_stuck_time(), 1.0);
+}
+
+// 有人先走到门口站着，等下一站下：自己停在他后面，没有挡着他。站得偏一点也一样
+TEST_F(DoorwayTest, WaitsAtTheDoor)
+{
+    const std::vector<std::pair<Pose2D, Point2D>> cases{{{-0.11, -0.18, 0.3}, {0.45, 0.05}},
+                                                        {{-0.11, -0.18, 0.3}, {0.5, 0.25}},
+                                                        {{-0.25, -0.32, 0.29}, {0.5, -0.2}},
+                                                        {{0.1, -0.32, 0.0}, {0.5, 0.0}}};
+    for (const auto& [robot, end] : cases)
+    {
+        monitor.reset();
+        const auto to_door = [&, end = end](double t)
+        {
+            const double k = std::min(t / 1.5, 1.0);
+            scene.people = {{-0.5 + (end.x + 0.5) * k, 0.5 + (end.y - 0.5) * k}};
+        };
+        track(robot, 1.0, [&](double) { to_door(0.0); });
+        track(robot, 5.0, to_door);
+        EXPECT_TRUE(monitor.is_anyone_inside());
+        EXPECT_EQ(monitor.get_stuck_time(), 0.0) << robot.x << " " << end.x << " " << end.y;
+    }
+}
+
+// 自己停在门的正前方，他从旁边走到车头和门框之间，过不去。这些是 Gazebo 里停过的位置
+TEST_F(DoorwayTest, StuckBesideTheFront)
+{
+    const std::vector<std::pair<Pose2D, Point2D>> cases{{{0.14, -0.03, -0.25}, {0.62, 0.37}},
+                                                        {{0.20, 0.0, 0.21}, {0.60, 0.53}},
+                                                        {{0.15, -0.01, 0.28}, {0.59, 0.49}},
+                                                        {{0.28, 0.02, 0.08}, {0.44, 0.54}},
+                                                        {{0.27, 0.05, 0.01}, {0.61, 0.56}}};
+    for (const auto& [robot, end] : cases)
+    {
+        monitor.reset();
+        const auto move = [&, end = end](double t)
+        {
+            const double k = std::min(t / 1.5, 1.0);
+            scene.people = {{-0.25 + (end.x + 0.25) * k, 0.54 + (end.y - 0.54) * k}, {-0.25, -0.54}};
+        };
+        track(robot, 1.0, [&](double) { move(0.0); });
+        track(robot, 4.0, move);
+        EXPECT_GT(monitor.get_stuck_time(), 1.0) << robot.x << " " << end.x << " " << end.y;
+    }
 }
 
 // 自己站着没动，定位慢慢漂了二十几厘米：不能当成自己在动，也不能当成人在动

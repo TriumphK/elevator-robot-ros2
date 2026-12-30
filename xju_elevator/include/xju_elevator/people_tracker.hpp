@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 #include "xju_elevator/geometry_2d.hpp"
@@ -135,12 +136,13 @@ public:
     }
 
     // 里面有人想出去，走到一半停住多久了 s。没有这样的人就是 0
-    double get_stuck_time() const
+    // is_past 说他是不是已经走过去了，前面就是门口：那是他自己站着不走，不算
+    double get_stuck_time(const std::function<bool(const Point2D&)>& is_past = nullptr) const
     {
         double longest = 0.0;
         for (const Track& track : tracks)
         {
-            if (is_leaving(track))
+            if (is_leaving(track) && !(is_past && is_past(track.position)))
             {
                 longest = std::max(longest, last_time - track.nearest_time);
             }
