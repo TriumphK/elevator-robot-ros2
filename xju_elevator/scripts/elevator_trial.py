@@ -22,7 +22,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from ros_gz_interfaces.msg import Float32Array
-from std_msgs.msg import String
+from std_msgs.msg import Int32, String
 from tf2_ros import Buffer, TransformListener
 from xju_interfaces.action import GoToFloor, PressButton
 from xju_interfaces.msg import ElevatorPrompt, FloorState, RideState, SensorHealth
@@ -35,7 +35,7 @@ GOALS = {"F1": (0.0, 0.0, 0.0), "F2": (0.5, 0.0, 180.0), "F3": (-0.5, -3.0, 90.0
 # 目标楼层写 far 表示离现在最远的那一层。场面见 xju_simu 的 elevator_passengers.yaml
 # 故障: (什么时候, 过几秒, 传感器, 方式, 数值)。时候是 start 或者流程里的一个阶段, 见 elevator_coordinator_node 的说明
 LIFT_LOST = ("RIDING", 1, "lift", "drop", 0)
-# creep 不是故障, 是把电梯换成双速梯: 停层前以多快的速度爬行, 爬行多久
+# creep 不是故障, 是把电梯换成双速梯: 停层前以多快的速度爬行, 爬行多久。car 也不是, 是有人把电梯叫走了
 TWO_SPEED = ("start", 0, "creep", 0.2, 1.5)
 CASES = {
     # 正常
@@ -72,6 +72,7 @@ CASES = {
     "link_wrong": ("电梯报告的楼层一直差一层", "far", "empty", [("start", 0, "lift", "bias", 1)]),
     # 用机械臂按按钮, 启动仿真时要加 arm:=true
     "arm": ("一直没有通信, 全用机械臂按", "far", "empty", [("start", 0, "lift", "drop", 0)]),
+    "arm_away": ("用机械臂, 电梯在别的楼层, 要等它来", "far", "empty", [("start", 0, "lift", "drop", 0), ("start", 0, "car", "away", 0)]),
     "arm_rider": ("用机械臂, 有人一直站在轿厢的角上", "far", "rider", [("start", 0, "lift", "drop", 0)]),
     "arm_leaving": ("用机械臂, 里面的两个人正要出来", "far", "leaving", [("start", 0, "lift", "drop", 0)]),
     "arm_via_in": ("用机械臂, 中途有人上来", "far", "via_in", [("start", 0, "lift", "drop", 0)]),
@@ -137,7 +138,7 @@ EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
 FORBIDDEN = {"boarding": "STEP_OUT", "first_out": "STEP_OUT", "via_in": "STEP_OUT", "via_out": "STEP_OUT",
              "doorside": "LET_GO"}
 
-# 后相机、三维激光还有一个是好的, 应该照样倒着进, 进去以后不用掉头
+# 后相机、三维激光还有一个是好的, 应该照样倒着进
 BACKWARD = {"back_camera_lost", "back_lidar3d_lost"}
 
 # 这些项目里升降检测必须每趟都给出可信的高度。其他项目只要不算错就行, 也可以说不知道
@@ -212,6 +213,7 @@ class ElevatorTrial(Node):
         self.create_subscription(SensorHealth, "sensor_health", lambda msg: setattr(self, "health", msg), latched)
         self.create_subscription(RideState, "elevator/ride_state", self.ride_cb, latched)
         self.creep_pub = self.create_publisher(Float32Array, "elevator_sim/creep", 10)
+        self.press_pub = self.create_publisher(Int32, "elevator_sim/press", 10)
         self.scene_pub = self.create_publisher(String, "elevator_sim/scene", 10)
         self.fault_client = self.create_client(SetFault, "set_fault")
         self.buffer = Buffer()
@@ -248,7 +250,8 @@ class ElevatorTrial(Node):
         front = max(x + a * math.cos(yaw) - b * math.sin(yaw) for a in BODY[:2] for b in (-BODY[2], BODY[2]))
         last = self.boardings[-1] if self.boardings else None
         if front < 0.8 and self.inside and (last is None or last["out"]):
-            self.boardings.append({"open": self.open_time, "in": now, "still": None, "go": None, "out": False, "turn": 0.0, "yaw": yaw, "rest": None})
+            self.boardings.append({"open": self.open_time, "in": now, "still": None, "go": None, "out": False, "turn": 0.0, "yaw": yaw, "rest": None,
+                                   "back": abs(yaw) < math.pi / 2.0})
             return
         if last is None or last["out"]:
             return
@@ -334,6 +337,12 @@ class ElevatorTrial(Node):
     def set_fault(self, sensor, mode, value=0.0):
         if sensor == "creep":
             self.set_creep(mode, value)
+            return
+        if sensor == "car":
+            # 有人把电梯叫走了
+            middle = len(self.names) // 2
+            self.press_pub.publish(Int32(data=0 if self.robot_floor == middle else middle))
+            self.log("电梯被叫到别的楼层去了")
             return
         self.fault_client.call_async(SetFault.Request(sensor=sensor, mode=mode, value=float(value)))
         self.log(f"故障 {sensor}: {mode}")
@@ -423,7 +432,7 @@ class ElevatorTrial(Node):
             if b["go"] is None:
                 continue  # 又出来了, 比如让里面的人先下
             still = b["still"] or b["go"]
-            texts.append(f"开门到出发 {b['go'] - b['open']:.1f} s (车全进去 {b['in'] - b['open']:.1f} s, 再停好 {still - b['in']:.1f} s, 在里面转了 {math.degrees(b['turn']):.0f} 度)")
+            texts.append(f"{'倒着' if b['back'] else '正着'}进, 开门到出发 {b['go'] - b['open']:.1f} s (车全进去 {b['in'] - b['open']:.1f} s, 再停好 {still - b['in']:.1f} s, 在里面转了 {math.degrees(b['turn']):.0f} 度)")
         return texts
 
     # ---------- 一个项目 ----------
@@ -491,7 +500,7 @@ class ElevatorTrial(Node):
         if name in FORBIDDEN and FORBIDDEN[name] in self.stages:
             notes.append(f"不应该经过 {FORBIDDEN[name]}")
             ok = False
-        if name in BACKWARD and any(boarding["turn"] > math.pi / 2.0 for boarding in self.boardings):
+        if name in BACKWARD and any(not boarding["back"] for boarding in self.boardings):
             notes.append("没有倒着进")
             ok = False
         if self.gap < 1.5:

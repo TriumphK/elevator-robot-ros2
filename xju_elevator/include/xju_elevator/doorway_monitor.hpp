@@ -71,7 +71,7 @@ enum class SpotState
        一直看不清（比如转过去按按钮了）就算不知道，这期间门可能已经关了又开了
     ---人：轿厢里和门口除了墙以外的激光点。激光分不出人和东西，所以不动的也当作人
        从里面往外走的、走到一半过不来的，由 PeopleTracker 跟着看
-    ---位置：轿厢里有几个可以停车的地方，哪些空着、哪些有人、哪些看不到
+    ---位置：轿厢里有几个可以停车的地方，还有按钮面板前面，哪些空着、哪些有人、哪些看不到
     ---路：进电梯、出电梯的通道上有没有障碍。门的正中间站着人，就看能不能从旁边过；直着走不通，就看拐一下行不行
     ---可以同时用几个传感器看：背对着门的时候，前面的激光看不到门，要靠后面的相机和三维激光
 */
@@ -112,11 +112,14 @@ public:
 
     DoorwayMonitor() = default;
 
-    DoorwayMonitor(const ElevatorSize& size, const Params& params, const std::vector<Pose2D>& spots):
+    // panel 是按轿厢里的按钮时停在哪里
+    DoorwayMonitor(const ElevatorSize& size, const Params& params, const std::vector<Pose2D>& spots,
+                   const Pose2D& panel = Pose2D()):
         size(size),
         params(params),
         spots(spots),
-        spot_states(spots.size(), SpotState::UNSEEN)
+        spot_states(spots.size(), SpotState::UNSEEN),
+        panel(panel)
     {
         PeopleTracker::Params tracking;
         tracking.door_x = size.get_door_x();
@@ -134,6 +137,7 @@ public:
         tracker.reset();
         parked = false;
         std::fill(spot_states.begin(), spot_states.end(), SpotState::UNSEEN);
+        panel_state = SpotState::UNSEEN;
     }
 
     // 定位刚刚修正过，或者自己在走，看到的东西都会挪一点，不是有人在动
@@ -245,26 +249,26 @@ public:
                        params.min_points;
         const std::vector<Point2D> gaps = find_gaps(points, get_half_path());
         const Point2D here{robot.x, robot.y};
-        for (size_t i = 0; i < spots.size(); ++i)
+        // straight 是倒着进去就停在那里，不用再转身
+        const auto judge = [&](const Pose2D& place, bool straight)
         {
-            const Point2D spot{spots[i].x, spots[i].y};
+            const Point2D spot{place.x, place.y};
             // 已经停在这里了，不用再看
             const bool parked = std::hypot(robot.x - spot.x, robot.y - spot.y) < 0.2;
-            const Point2D center{spot.x + (backward ? size.body_center : 0.0), spot.y};
-            const double radius = backward ? size.body_radius : size.spot_radius;
+            const Point2D center = get_center(place, straight);
+            const double radius = straight ? size.body_radius : size.spot_radius;
             if (!is_empty(cabin_points, center, radius) ||
                 !(robot.x < door_x ? is_reachable(points, here, spot, get_half_path(), 3)
                                    : can_pass(points, gaps, spot, get_half_path(), 3)))
             {
-                spot_states[i] = SpotState::TAKEN;
+                return SpotState::TAKEN;
             }
-            else
-            {
-                spot_states[i] = parked || get_seen_ratio(views, center, radius) >= params.spot_seen
-                                     ? SpotState::FREE
-                                     : SpotState::UNSEEN;
-            }
-        }
+            return parked || get_seen_ratio(views, center, radius) >= params.spot_seen ? SpotState::FREE
+                                                                                       : SpotState::UNSEEN;
+        };
+        std::transform(spots.begin(), spots.end(), spot_states.begin(),
+                       [&](const Pose2D& spot) { return judge(spot, backward); });
+        panel_state = judge(panel, backward && is_facing_out(panel));
         // 出去的路只有一条，拐弯的地方试得细一些
         exit_clear = can_pass(points, gaps, here, get_half_path(), 6);
         exit_tight = exit_clear || can_pass(points, find_gaps(points, get_tight_path()), here, get_tight_path(), 6);
@@ -417,17 +421,19 @@ public:
     // 为这个退出来不值得。所以余量只留一半再看一遍，还不行才算
     bool is_spot_lost(int index) const
     {
-        if (get_spot(index) != SpotState::TAKEN)
-        {
-            return false;
-        }
-        const Point2D spot{spots[index].x, spots[index].y};
-        const Point2D center{spot.x + (last.backward ? size.body_center : 0.0), spot.y};
-        const double radius = (last.backward ? size.body_radius : size.spot_radius) - size.path_margin / 2.0;
-        const double path = get_tight_path();
-        return !is_empty(last.cabin_points, center, radius) ||
-               !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
-                             : can_pass(last.points, find_gaps(last.points, path), spot, path, 6));
+        return get_spot(index) == SpotState::TAKEN && is_lost(spots[index], last.backward);
+    }
+
+    // 按钮面板前面空不空，去不去得了
+    SpotState get_panel() const
+    {
+        return panel_state;
+    }
+
+    // 正在往面板前面走，那里是不是真的没有位置了
+    bool is_panel_lost() const
+    {
+        return panel_state == SpotState::TAKEN && is_lost(panel, last.backward && is_facing_out(panel));
     }
 
     // 第一个空着的或者看不到的，没有返回 -1。和 get_free_spot 不一样，就是有更好的位置还没有看到
@@ -450,6 +456,29 @@ public:
     }
 
 private:
+    // 停在这里时差不多朝着门，倒着进去就不用转身
+    static bool is_facing_out(const Pose2D& place)
+    {
+        return std::fabs(place.yaw) < 0.6;
+    }
+
+    // 停在这里时要空出一个圆，它的圆心。要转身的以 base_link 为圆心，不用转的以车身中心为圆心
+    Point2D get_center(const Pose2D& place, bool straight) const
+    {
+        return {place.x + (straight ? size.body_center : 0.0), place.y};
+    }
+
+    // 余量只留一半，还是停不下或者过不去
+    bool is_lost(const Pose2D& place, bool straight) const
+    {
+        const Point2D spot{place.x, place.y};
+        const double radius = (straight ? size.body_radius : size.spot_radius) - size.path_margin / 2.0;
+        const double path = get_tight_path();
+        return !is_empty(last.cabin_points, get_center(place, straight), radius) ||
+               !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
+                             : can_pass(last.points, find_gaps(last.points, path), spot, path, 6));
+    }
+
     // 门洞从右到左分成几份，y 在第几份
     int get_bin(double y, int bins) const
     {
@@ -810,6 +839,8 @@ private:
     Params params;
     std::vector<Pose2D> spots; // 轿厢里可以停车的地方，按喜好排
     std::vector<SpotState> spot_states;
+    Pose2D panel; // 按钮面板前面
+    SpotState panel_state = SpotState::UNSEEN;
     DoorState door = DoorState::UNKNOWN;
     double door_time = -1e9; // 上次看清门是什么时候
     size_t view_count = 1;   // 上一次用了几个传感器

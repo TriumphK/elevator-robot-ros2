@@ -106,10 +106,14 @@ const std::vector<Pose2D> ALL_SPOTS{{-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.
                                     {0.15, 0.0, 0.0},    {-0.25, 0.0, 0.0},  {-0.05, -0.2, 0.0}, {-0.05, 0.2, 0.0},
                                     {0.15, -0.18, 0.0},  {0.15, 0.18, 0.0},  {-0.1, 0.0, 0.0},   {0.28, 0.0, 0.0}};
 
+// 按轿厢里的按钮时停的地方，正对着侧壁；从厅外的按钮面板前面看过去
+const Pose2D PANEL{0.15, -0.32, -1.5708};
+const Pose2D HALL_PANEL{1.75, 0.4, 3.0};
+
 class DoorwayTest: public ::testing::Test
 {
 protected:
-    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS)
+    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, PANEL)
     {
     }
 
@@ -771,6 +775,51 @@ TEST_F(DoorwayTest, SpotWithoutTurning)
     scene.people = {{0.1, -0.35, 0.18}, {0.0, 0.3, 0.18}};
     look_back(FRONT_BACK, 1.0, true, true);
     EXPECT_EQ(monitor.get_free_spot(), -1);
+}
+
+// 在门外就看得清按钮面板前面空不空。要在那里转身，旁边近处有人就不行；进去就朝着门停、不用转的，离得近一些也行
+TEST_F(DoorwayTest, PanelFree)
+{
+    look_back(FRONT_BACK, 1.0, true, false);
+    EXPECT_EQ(monitor.get_panel(), SpotState::FREE);
+    look(HALL_PANEL, 1.0);
+    EXPECT_EQ(monitor.get_panel(), SpotState::FREE);
+    // 从门的同一侧斜着看，被门框挡住了
+    look({2.2, -0.9, 2.57}, 1.0);
+    EXPECT_EQ(monitor.get_panel(), SpotState::UNSEEN);
+    // 里面的角上站着人，不碍事
+    scene.people = {{-0.5, -0.5}};
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_panel(), SpotState::FREE);
+    // 站在面板旁边
+    scene.people = {{0.45, -0.5}};
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_panel(), SpotState::TAKEN);
+    look(HALL_PANEL, 1.0);
+    EXPECT_EQ(monitor.get_panel(), SpotState::TAKEN);
+    // 站在车尾那边
+    scene.people = {{-0.38, -0.32}};
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_panel(), SpotState::TAKEN);
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {0.15, -0.32, 0.4});
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_panel(), SpotState::FREE);
+}
+
+// 正在往面板前面走：旁边的人只差几厘米的不算，真的站过去了才算
+TEST_F(DoorwayTest, PanelTakenWhileBacking)
+{
+    const Pose2D robot{1.4, 0.0, 0.0};
+    scene.people = {{-0.42, -0.32}};
+    look_back(robot, 1.0, true, true);
+    EXPECT_EQ(monitor.get_panel(), SpotState::TAKEN);
+    EXPECT_FALSE(monitor.is_panel_lost());
+    scene.people = {{0.2, -0.5}};
+    look_back(robot, 1.0, true, true);
+    EXPECT_TRUE(monitor.is_panel_lost());
+    scene.people.clear();
+    look_back(robot, 1.0, true, true);
+    EXPECT_FALSE(monitor.is_panel_lost());
 }
 
 // 倒着往里走的时候，要去的位置被人占了，看得到

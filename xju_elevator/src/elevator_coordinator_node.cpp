@@ -91,6 +91,7 @@ public:
         controls = this->declare_parameter("controls", std::vector<std::string>{"link", "arm"});
         person_margin = this->declare_parameter("person_margin", 0.3);
         cabin_panel = get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708});
+        alone_panel = get_pose_parameter(*this, "alone_panel_pose", {0.2, -0.05, -1.5708});
         const auto values = this->declare_parameter(
             "park_spots",
             std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1,  -0.32, 0.1,  0.32, 0.15, 0.0, -0.25, 0.0,
@@ -119,11 +120,12 @@ public:
         params.max_retries = this->declare_parameter("max_retries", params.max_retries);
         enter_backward = this->declare_parameter("enter_backward", params.enter_backward);
         params.enter_backward = enter_backward;
+        params.enter_to_panel = this->declare_parameter("enter_to_panel", params.enter_to_panel);
         hall_controller = this->declare_parameter("hall_controller", "FollowPath");
         cabin_controller = this->declare_parameter("cabin_controller", "CabinPath");
         help_timeout = params.help_timeout;
         coordinator = RideCoordinator(params);
-        doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots);
+        doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots, cabin_panel);
 
         tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
         tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
@@ -292,6 +294,10 @@ private:
         // 自己动没动只看里程计，定位修正也会让位姿变
         const Pose2D here = relative_to(odom, base);
         const bool moving = has_odom && is_changed(last_here, here, 0.01, 0.01);
+        if (has_odom && std::hypot(here.x - last_here.x, here.y - last_here.y) > 0.05 * (time - scan_time))
+        {
+            roll_time = time;
+        }
         last_here = here;
         std::vector<DoorwayMonitor::View> views{{msg.get(), relative_to(elevator, laser)}};
         if (has_odom && is_facing_away())
@@ -495,6 +501,7 @@ private:
                       std::fabs(robot.y) < size.door_width / 2.0 + size.robot_width / 2.0;
         in.back_to_door = !floor.in_cabin && std::fabs(robot.yaw) < M_PI / 2.0;
         in.near_goal = navigating && is_near(move_goal, 0.35);
+        in.rolling = time - roll_time < 0.2;
         in.can_move = health.can_move;
         in.can_see_back = can_see_back(time);
         in.door = seeing ? doorway.get_door() : DoorState::UNKNOWN;
@@ -513,7 +520,8 @@ private:
         in.spot = seeing ? doorway.get_free_spot() : -1;
         in.spot_in_the_way = in.spot >= 0 && is_in_the_way(spots[in.spot]);
         in.possible_spot = seeing ? doorway.get_possible_spot() : 0;
-        in.spot_taken = seeing && doorway.is_spot_lost(coordinator.get_spot());
+        in.spot_taken = seeing && (coordinator.is_to_panel() ? doorway.is_panel_lost()
+                                                             : doorway.is_spot_lost(coordinator.get_spot()));
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
         in.exit_tight = seeing && doorway.is_exit_tight();
@@ -521,6 +529,7 @@ private:
         in.waiting_taken.resize(floors[floor.index].waiting.size());
         in.goal_taken = goal_taken;
         in.panel_taken = panel_taken;
+        in.panel_free = seeing && !floor.in_cabin && doorway.get_panel() == SpotState::FREE;
         in.move_result = get_move_result(time);
         in.press_result = get_press_result();
         if (in.control != last_control)
@@ -552,10 +561,11 @@ private:
                 send_goal(floors[floor.index].exit, move_timeout, in.facing_door);
                 break;
             case RideCoordinator::Move::TO_HALL_PANEL:
-                send_goal(floors[floor.index].panel, move_timeout);
+                send_goal(line_up(floors[floor.index].panel), move_timeout);
                 break;
             case RideCoordinator::Move::TO_CABIN_PANEL:
-                send_goal(compose(floors[floor.index].elevator, cabin_panel), move_timeout);
+                send_goal(line_up(compose(floors[floor.index].elevator, out.option == 1 ? alone_panel : cabin_panel)),
+                          move_timeout, out.backward);
                 break;
             case RideCoordinator::Move::CANCEL:
                 stop_moving();
@@ -816,6 +826,13 @@ private:
         return std::hypot(robot.x - place.x, robot.y - place.y) < distance;
     }
 
+    // 去按按钮的位置。已经在那里了，只是朝向没有对准，就在原地转正，不用为几厘米来回挪
+    Pose2D line_up(const Pose2D& pose) const
+    {
+        const Pose2D here = compose(floors[floor.index].elevator, robot);
+        return is_near(pose, 0.2) ? Pose2D{here.x, here.y, pose.yaw} : pose;
+    }
+
     void stop_moving()
     {
         navigator.cancel_goal();
@@ -1053,6 +1070,7 @@ private:
     PromptTexts texts;
     std::vector<Pose2D> spots;         // 轿厢里可以停车的地方，电梯坐标系，车头朝门，按喜好排
     Pose2D cabin_panel;                // 在轿厢里用机械臂按按钮时停在哪里
+    Pose2D alone_panel;                // 倒着进、没有别人时停在哪里
     double person_margin;              // 候梯时离别人至少多远
     std::vector<std::string> controls; // 操作电梯的办法，按喜好排
     std::string global_frame;
@@ -1111,6 +1129,7 @@ private:
     double correction_time = -1e9; // 上次修正定位的时间
     Pose2D last_odom;              // 那时候里程计坐标系在地图里的位姿
     Pose2D last_here;              // 上一帧激光时，机器人在里程计坐标系里的位姿
+    double roll_time = -1e9;       // 上次看到自己走得比 0.05 m/s 快是什么时候
     double last_time = 0.0;
     std::string last_stage;
     std::string last_door; // 发布出去的
