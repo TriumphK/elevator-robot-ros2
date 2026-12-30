@@ -1,5 +1,0 @@
-<library path="backward_plugins">
-  <class type="xju_pnc::BackwardController" base_class_type="nav2_core::Controller">
-    <description>和 Nav2 的 RotationShimController 一样，只是转的是车尾：先原地转到车尾对着路，再倒过去</description>
-  </class>
-</library>

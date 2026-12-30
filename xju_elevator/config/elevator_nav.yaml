@@ -1,7 +1,7 @@
 # 乘电梯时的 Nav2 参数，叠加在 xju_pnc 的 nav2.yaml 后面，只写不一样的
 controller_server:
   ros__parameters:
-    controller_plugins: ["FollowPath", "TrackPath", "BackIn"]
+    controller_plugins: ["FollowPath", "TrackPath", "CabinPath"]
     progress_checker:
       plugin: "nav2_controller::PoseProgressChecker"    # 用深度相机时转得慢，在原地转也算在走
       required_movement_angle: 0.3
@@ -13,11 +13,11 @@ controller_server:
       rotate_to_heading_angular_vel: 0.8
       angular_dist_threshold: 0.35    # 门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
       angular_disengage_threshold: 0.15
-    # 倒着进轿厢，elevator.yaml 里 enter_backward 打开时用。和 FollowPath 一样，只有几处不同：
-    #   外面一层转的是车尾；MPPI 可以倒着走，车头、车尾对着路都行，去掉了偏爱往前走的 PreferForwardCritic
-    #   门边站着人时，要绕一个小弯进去。用默认的参数，有时会停在门口几秒到几十秒，所以改了后面写明的四个
-    BackIn:
-      plugin: "xju_pnc::BackwardController"
+    # 倒着进、往前出轿厢，elevator.yaml 里 enter_backward 打开时用。和 FollowPath 一样，只有几处不同：
+    #   车头、车尾哪一头离路近就用哪一头，MPPI 可以倒着走，去掉了偏爱往前走的 PreferForwardCritic
+    #   门边站着人时，进出都要绕一个小弯。用 FollowPath 的参数，有时会停在门口几秒到几十秒，所以改了后面写明的四个
+    CabinPath:
+      plugin: "xju_pnc::EitherEndController"
       primary_controller: "nav2_mppi_controller::MPPIController"
       angular_dist_threshold: 0.35
       angular_disengage_threshold: 0.15

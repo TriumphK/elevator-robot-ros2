@@ -1,0 +1,5 @@
+<library path="either_end_plugins">
+  <class type="xju_pnc::EitherEndController" base_class_type="nav2_core::Controller">
+    <description>和 Nav2 的 RotationShimController 一样，只是车头、车尾都行：哪一头离路的方向近，就先原地转到那一头对着路，再走过去</description>
+  </class>
+</library>

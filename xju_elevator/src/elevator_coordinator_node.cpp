@@ -119,8 +119,8 @@ public:
         params.max_retries = this->declare_parameter("max_retries", params.max_retries);
         enter_backward = this->declare_parameter("enter_backward", params.enter_backward);
         params.enter_backward = enter_backward;
-        forward_controller = this->declare_parameter("forward_controller", "FollowPath");
-        backward_controller = this->declare_parameter("backward_controller", "BackIn");
+        hall_controller = this->declare_parameter("hall_controller", "FollowPath");
+        cabin_controller = this->declare_parameter("cabin_controller", "CabinPath");
         help_timeout = params.help_timeout;
         coordinator = RideCoordinator(params);
         doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots);
@@ -533,7 +533,8 @@ private:
         switch (out.move)
         {
             case RideCoordinator::Move::TO_WAITING:
-                send_goal(turn(floors[floor.index].waiting[out.option], out.backward), move_timeout);
+                send_goal(turn(floors[floor.index].waiting[out.option], out.backward), move_timeout,
+                          in.facing_door && coordinator.get_state() == RideCoordinator::State::STEP_OUT);
                 break;
             case RideCoordinator::Move::TO_LOOK:
                 // 已经背对着电梯的话，倒着挪过去，少转半圈
@@ -547,7 +548,7 @@ private:
                 send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
                 break;
             case RideCoordinator::Move::TO_EXIT:
-                send_goal(floors[floor.index].exit, move_timeout);
+                send_goal(floors[floor.index].exit, move_timeout, in.facing_door);
                 break;
             case RideCoordinator::Move::TO_HALL_PANEL:
                 send_goal(floors[floor.index].panel, move_timeout);
@@ -764,11 +765,12 @@ private:
     // ---------- 导航 ----------
     // 上一个目标还没走完，就先取消，过一会儿再发新的。直接换的话，Nav2 要等下一次规划才换路，最多晚 1 s，
     // 还可能把上一个目标的“到了”当成新目标的
-    void send_goal(const Pose2D& pose, double timeout, bool backward = false)
+    // in_out 是进出轿厢：倒着进，或者车头朝着门往外走
+    void send_goal(const Pose2D& pose, double timeout, bool in_out = false)
     {
         const double time = this->now().seconds();
         move_goal = pose;
-        move_backward = backward;
+        move_in_out = in_out;
         move_deadline = time + timeout;
         resends = 0;
         navigating = true;
@@ -798,12 +800,12 @@ private:
         {
             // 行为树里的 ControllerSelector 按它换控制器
             std_msgs::msg::String msg;
-            msg.data = move_backward ? backward_controller : forward_controller;
+            msg.data = move_in_out ? cabin_controller : hall_controller;
             controller_pub_->publish(msg);
         }
         navigator.send_goal(goal);
         RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f%s.", pose.x, pose.y, pose.yaw,
-                    move_backward ? " backward" : "");
+                    move_in_out ? ", in or out of the cabin" : "");
     }
 
     // 离这个位置多近，地图坐标
@@ -1059,9 +1061,9 @@ private:
     double goal_timeout;
     double help_timeout;
     int goal_retries;
-    bool enter_backward;            // 等电梯时背对着门，倒着进轿厢
-    std::string forward_controller; // 平时用哪个控制器
-    std::string backward_controller;
+    bool enter_backward;         // 等电梯时背对着门，倒着进轿厢
+    std::string hall_controller; // 平时用哪个控制器
+    std::string cabin_controller;
 
     // 任务
     Stage stage = Stage::IDLE;
@@ -1083,7 +1085,7 @@ private:
     double cancel_time = 0.0;
     double move_deadline = 0.0;
     Pose2D move_goal;
-    bool move_backward = false;      // 倒着走过去
+    bool move_in_out = false;        // 在进出轿厢
     int resends = 0;                 // 同一个目标重发了几次
     std::vector<bool> waiting_taken; // 每个候梯点有没有站着人
     bool goal_taken = false;         // 要去的地方有没有站着人

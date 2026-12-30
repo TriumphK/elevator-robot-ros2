@@ -66,10 +66,10 @@ ament_target_dependencies(
   "tf2_geometry_msgs"
 )
 
-# 倒着走的控制器插件
-add_library(backward_plugins SHARED src/backward_controller.cpp)
+# 车头、车尾都能走的控制器插件
+add_library(either_end_plugins SHARED src/either_end_controller.cpp)
 ament_target_dependencies(
-  backward_plugins
+  either_end_plugins
   "geometry_msgs"
   "nav2_core"
   "nav2_costmap_2d"
@@ -131,12 +131,12 @@ ament_target_dependencies(
 
 install(TARGETS
   xju_pnc_core
-  backward_plugins
+  either_end_plugins
   lattice_plugins
   DESTINATION lib)
 
 pluginlib_export_plugin_description_file(nav2_core lattice_plugins.xml)
-pluginlib_export_plugin_description_file(nav2_core backward_plugins.xml)
+pluginlib_export_plugin_description_file(nav2_core either_end_plugins.xml)
 
 install(DIRECTORY
   include/

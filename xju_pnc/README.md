@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | `xju_pnc::LatticePlanner` | `nav2_smac_planner::SmacPlannerLattice` | 补上路径里缺的点。相邻两点隔得太远时，Nav2 1.3.14 的 `controller_server` 会崩溃 |
 | `xju_pnc::LatticeController` | `RegulatedPurePursuitController` | 前视距离随速度变化时，也能把路径在终点后面延长，停下来时车头更准 |
-| `xju_pnc::BackwardController` | `RotationShimController` | 倒着走用：先原地转到车尾对着路，再交给里面的控制器倒过去 |
+| `xju_pnc::EitherEndController` | `RotationShimController` | 车头、车尾都能走：哪一头离路的方向近，就先原地转到那一头对着路，再交给里面的控制器 |
 
 ### 参数文件
 

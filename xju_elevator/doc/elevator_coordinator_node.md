@@ -58,7 +58,7 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 - **看不到身后就正着进**：两样都没有数据，过 2 s 就转过来朝着门，和原来一样；正在往里倒的时候看不到了，先停下、出来，再转过来进
 - **停在哪里**：不用在里面掉头，只要放得下车身就能停，比正着进多一些位置可以选。车身多大写在配置的 `body_center`、`body_radius` 里
 - **什么时候叫电梯**：电梯在别的楼层，走到候梯点就先叫，一边转身一边等它来；就在这一层，转好了再叫，免得门开着等
-- **倒车用另一个控制器**：每次导航前往话题 `/controller_selector` 发名字，[行为树](../../xju_pnc/doc/navigation_launch.md) 按它换。倒着进用 `backward_controller`，别的时候用 `forward_controller`
+- **进出轿厢用另一个控制器**：每次导航前往话题 `/controller_selector` 发名字，[行为树](../../xju_pnc/doc/navigation_launch.md) 按它换。倒着进、往前出用 `cabin_controller`，它能倒着走，挨着人绕小弯时也不容易停住；别的时候用 `hall_controller`
 - 用机械臂时，按完呼梯键在门前面等的那一会儿转过身；门马上就开的话，正对着面板，就直接正着进去
 
 ### 怎么操作电梯
@@ -153,8 +153,8 @@ ros2 topic echo /elevator/prompt --field text
 | `squeeze_time` | 5.0 | 到站时出不去，请人让了多久还没有让开，就两边只留一半的余量，慢慢出去 s |
 | `step_out_time` | 12.0 | 出去让人时，在轿厢里多久还走不出去，就不出去了 s |
 | `enter_backward` | false（配置里是 true） | 等电梯时转过身，倒着进轿厢 |
-| `forward_controller` | `FollowPath` | 倒着进打开时，平时用哪个控制器 |
-| `backward_controller` | `BackIn` | 倒着进时用哪个控制器，在 `config/elevator_nav.yaml` 里 |
+| `hall_controller` | `FollowPath` | 倒着进打开时，平时用哪个控制器 |
+| `cabin_controller` | `CabinPath` | 倒着进打开时，进出轿厢用哪个控制器，在 `config/elevator_nav.yaml` 里 |
 | `let_go_time` | 6.0 | 放电梯走以后，门关上多久再叫 s。每多一次就多等一些 |
 | `ask_open_time` | 6.0 | 用机械臂或者请人代按时，到站以后门多久没开就再按一次 s |
 | `prompt_period` | 8.0 | 同一句话隔多久重复 s |
