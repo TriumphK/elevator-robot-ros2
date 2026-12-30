@@ -55,6 +55,7 @@ public:
         double panel_time = 4.0;      // 按完先在面板前面等多久 s，电梯可能就在这一层
         double ask_panel_time = 5.0;  // 有人站在面板前面，多久以后请他让一下 s
         double ask_way_time = 5.0;    // 往外走，多久还没有出门，就请人让一下 s
+        double squeeze_time = 5.0;    // 出不去，请人让了多久还没有让开，就两边只留一半的余量，慢慢出去 s
         double recall_time = 60.0;    // 用机械臂按过以后，多久没有动静就再按 s
         double hurry_ratio = 0.3;     // 没有人按住门时，让人的时间缩短到几成
         double prompt_period = 8.0;   // 同一句提示隔多久重复 s
@@ -207,6 +208,7 @@ public:
         bool spot_taken = false;      // 正在去的停车位被人占了
         int front_spot = -1;          // 在轿厢里时，比现在离门更近的空位置，-1 是没有
         bool exit_clear = false;
+        bool exit_tight = false; // 两边只留一半的余量，出得去
         std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
         bool goal_taken = false;                       // 正在去的位置上站着人
         bool panel_taken = false; // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
@@ -1150,7 +1152,7 @@ private:
             {
                 face_door(in, out); // 朝着门才看得清外面
             }
-            else if (in.exit_clear)
+            else if (in.exit_clear || (in.exit_tight && way_time > params.squeeze_time))
             {
                 tell_exiting(out);
                 enter(State::EXITING);
@@ -1159,6 +1161,7 @@ private:
             else
             {
                 asked_way = true;
+                way_time += in.dt;
                 say(out, Prompt::MAKE_WAY);
             }
         }
@@ -1445,6 +1448,7 @@ private:
         if (state == State::RIDING)
         {
             told_stop = told_arriving = stepped_out = false;
+            way_time = 0.0;
         }
         else
         {
@@ -1575,6 +1579,7 @@ private:
     double lost_time = 0.0;
     double press_wait = 0.0;
     double exit_time = 1e9; // 说过“我要出电梯了”以后多久了
+    double way_time = 0.0;  // 这次停靠时，出不去、请人让了多久
     double back_time = 0.0; // 背对着门，多久没有看到身后了
 
     int waiting = 0; // 去第几个候梯点

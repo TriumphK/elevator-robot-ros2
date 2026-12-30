@@ -994,6 +994,23 @@ TEST_F(CoordinatorTest, ExitBlocked)
     EXPECT_TRUE(said(Prompt::THANKS));
 }
 
+// 旁边的人一直不让，路窄一点但是过得去：请他让几秒，还不让就慢慢出去
+TEST_F(CoordinatorTest, SqueezeOut)
+{
+    enter_cabin();
+    in.exit_clear = false;
+    in.exit_tight = true;
+    in.people_present = true;
+    ride_to(2);
+    run_until(State::YIELD_EXIT);
+    run(5.0);
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    EXPECT_EQ(count(Move::TO_EXIT), 0);
+    run_until(State::DONE);
+    EXPECT_EQ(count(Move::TO_EXIT), 1);
+    EXPECT_FALSE(said(Prompt::STAY_IN));
+}
+
 // 来回好几趟都出不去，放弃
 TEST_F(CoordinatorTest, NeverGetOut)
 {

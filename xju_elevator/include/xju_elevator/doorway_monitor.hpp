@@ -237,7 +237,7 @@ public:
         doorway_busy = std::count_if(points.begin(), points.end(), [&](const Point2D& p)
                                      { return p.x > door_x && p.x < door_x + size.door_outer + size.wall_margin; }) >=
                        params.min_points;
-        const std::vector<Point2D> gaps = find_gaps(points);
+        const std::vector<Point2D> gaps = find_gaps(points, get_half_path());
         const Point2D here{robot.x, robot.y};
         for (size_t i = 0; i < spots.size(); ++i)
         {
@@ -246,9 +246,9 @@ public:
             const bool parked = std::hypot(robot.x - spot.x, robot.y - spot.y) < 0.2;
             const Point2D center{spot.x + (backward ? size.body_center : 0.0), spot.y};
             const double radius = backward ? size.body_radius : size.spot_radius;
-            const bool free = std::none_of(cabin_points.begin(), cabin_points.end(), [&](const Point2D& p)
-                                           { return std::hypot(p.x - center.x, p.y - center.y) < radius; });
-            if (!free || !(robot.x < door_x ? is_reachable(points, here, spot) : can_pass(points, gaps, spot)))
+            if (!is_empty(cabin_points, center, radius) ||
+                !(robot.x < door_x ? is_reachable(points, here, spot, get_half_path(), 3)
+                                   : can_pass(points, gaps, spot, get_half_path(), 3)))
             {
                 spot_states[i] = SpotState::TAKEN;
             }
@@ -259,7 +259,10 @@ public:
                                      : SpotState::UNSEEN;
             }
         }
-        exit_clear = can_pass(points, gaps, here);
+        // 出去的路只有一条，拐弯的地方试得细一些
+        exit_clear = can_pass(points, gaps, here, get_half_path(), 6);
+        exit_tight = exit_clear || can_pass(points, find_gaps(points, get_tight_path()), here, get_tight_path(), 6);
+        last = {std::move(points), std::move(cabin_points), here, robot.x < door_x, backward};
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。scan 最好四周都看得到，人多半站在机器人旁边和身后
@@ -400,6 +403,23 @@ public:
         return index >= 0 && index < static_cast<int>(spot_states.size()) ? spot_states[index] : SpotState::UNSEEN;
     }
 
+    // 已经在往里走了，要去的停车位是不是真的没有了。有人站得近时，定位差几厘米，就会一会儿算占着、一会儿算空着，
+    // 为这个退出来不值得。所以余量只留一半再看一遍，还不行才算
+    bool is_spot_lost(int index) const
+    {
+        if (get_spot(index) != SpotState::TAKEN)
+        {
+            return false;
+        }
+        const Point2D spot{spots[index].x, spots[index].y};
+        const Point2D center{spot.x + (last.backward ? size.body_center : 0.0), spot.y};
+        const double radius = (last.backward ? size.body_radius : size.spot_radius) - size.path_margin / 2.0;
+        const double path = get_tight_path();
+        return !is_empty(last.cabin_points, center, radius) ||
+               !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
+                             : can_pass(last.points, find_gaps(last.points, path), spot, path, 6));
+    }
+
     // 第一个空着的或者看不到的，没有返回 -1。和 get_free_spot 不一样，就是有更好的位置还没有看到
     int get_possible_spot() const
     {
@@ -411,6 +431,12 @@ public:
     bool is_exit_clear() const
     {
         return exit_clear;
+    }
+
+    // 两边只留一半的余量，出不出得去
+    bool is_exit_tight() const
+    {
+        return exit_tight;
     }
 
 private:
@@ -605,15 +631,21 @@ private:
         return false;
     }
 
+    static bool is_empty(const std::vector<Point2D>& points, const Point2D& center, double radius)
+    {
+        return std::none_of(points.begin(), points.end(), [&](const Point2D& p)
+                            { return std::hypot(p.x - center.x, p.y - center.y) < radius; });
+    }
+
     // 从门的哪些位置能过去：正中间，或者往旁边让一点
-    std::vector<Point2D> find_gaps(const std::vector<Point2D>& points) const
+    std::vector<Point2D> find_gaps(const std::vector<Point2D>& points, double half_path) const
     {
         const double door_x = size.get_door_x();
-        const double side = std::max(0.0, size.door_width / 2.0 - get_half_path());
+        const double side = std::max(0.0, size.door_width / 2.0 - half_path);
         std::vector<Point2D> gaps;
         for (const double y : {0.0, 0.5 * side, -0.5 * side, side, -side})
         {
-            if (is_clear(points, {door_x + size.exit_depth, 0.5 * y}, {door_x, y}, get_half_path()))
+            if (is_clear(points, {door_x + size.exit_depth, 0.5 * y}, {door_x, y}, half_path))
             {
                 gaps.push_back({door_x, y});
             }
@@ -622,16 +654,17 @@ private:
     }
 
     // 轿厢里的一个位置和门外之间，能不能走通
-    bool can_pass(const std::vector<Point2D>& points, const std::vector<Point2D>& gaps, const Point2D& inner) const
+    bool can_pass(const std::vector<Point2D>& points, const std::vector<Point2D>& gaps, const Point2D& inner,
+                  double half_path, int turns) const
     {
         return std::any_of(gaps.begin(), gaps.end(),
-                           [&](const Point2D& gap) { return is_reachable(points, gap, inner); });
+                           [&](const Point2D& gap) { return is_reachable(points, gap, inner, half_path, turns); });
     }
 
-    // 直着走，或者中间拐一下，能不能走通
-    bool is_reachable(const std::vector<Point2D>& points, const Point2D& a, const Point2D& b) const
+    // 直着走，或者中间拐一下，能不能走通。half_path 是路的一半有多宽，拐弯的地方左右各试 turns 个
+    bool is_reachable(const std::vector<Point2D>& points, const Point2D& a, const Point2D& b, double half_path,
+                      int turns) const
     {
-        const double half_path = get_half_path();
         if (is_clear(points, a, b, half_path))
         {
             return true;
@@ -640,9 +673,9 @@ private:
         const double y = size.cabin_width / 2.0 - size.spot_radius;
         for (int i = 0; i < 3; ++i)
         {
-            for (int j = -3; j <= 3; ++j)
+            for (int j = -turns; j <= turns; ++j)
             {
-                const Point2D turn{x - 0.2 * i, y * j / 3.0};
+                const Point2D turn{x - 0.2 * i, y * j / turns};
                 if (is_clear(points, a, turn, half_path) && is_clear(points, turn, b, half_path))
                 {
                     return true;
@@ -655,6 +688,12 @@ private:
     double get_half_path() const
     {
         return size.robot_width / 2.0 + size.path_margin;
+    }
+
+    // 余量只留一半
+    double get_tight_path() const
+    {
+        return (size.robot_width + size.path_margin) / 2.0;
     }
 
     // 线段两侧 half_width 以内没有点
@@ -689,5 +728,16 @@ private:
     Pose2D parked_odom; // 那时候里程计的位姿
     bool doorway_busy = false;
     bool exit_clear = false;
+    bool exit_tight = false;
+
+    // 最近一次看到的
+    struct Look
+    {
+        std::vector<Point2D> points;       // 轿厢里、门口、门外的人和东西
+        std::vector<Point2D> cabin_points; // 其中轿厢里的
+        Point2D robot;
+        bool inside = false; // 自己在轿厢里
+        bool backward = false;
+    } last;
 };
 } // namespace xju_elevator

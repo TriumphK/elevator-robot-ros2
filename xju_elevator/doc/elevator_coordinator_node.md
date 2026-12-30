@@ -71,7 +71,8 @@ ros2 action send_goal --feedback /go_to_floor xju_interfaces/action/GoToFloor "{
 
 ### 人优先
 - 轿厢里和门口，除了墙和门以外的激光点都当作人。有人在走动就一直等；站着不动的，等 4 s，路通才走。进电梯时，别的候梯点还站着人也等 4 s，他们多半也在等这部电梯，只是还没有迈步
-- 路不通只提示，不硬挤。门的正中间站着人，就看能不能从旁边过；直着走不通，就看拐一下行不行
+- 路不通只提示，不硬挤。门的正中间站着人，就看能不能从旁边过；直着走不通，就看拐一下行不行。车的两边平时各留 10 cm
+- 有两种情况，两边各留 5 cm 就行：到站时请人让了 `squeeze_time` 秒还没有让开；已经在往里走了，不因为旁边的人挨着停车位、只差几厘米就退出来
 - 出不去时，等 30 s 就放电梯走，跟着坐一程再回来，最多 5 趟
 - 停在边上，不挡门口；去的位置离别人太近就换一个
 
@@ -147,6 +148,7 @@ ros2 topic echo /elevator/prompt --field text
 | `stuck_time` | 2.0 | 里面的人往门口走，停在半路多久，就出去让他 s |
 | `front_time` | 0.3 | 自己停在门的正前方时，用这个代替 `stuck_time` s |
 | `open_timeout` | 10.0 | 门开着、没有人进出，电梯多久不走就出去让一下 s。要比电梯自己关门的时间长，不然每一站都会白出去 |
+| `squeeze_time` | 5.0 | 到站时出不去，请人让了多久还没有让开，就两边只留一半的余量，慢慢出去 s |
 | `enter_backward` | false（配置里是 true） | 等电梯时转过身，倒着进轿厢 |
 | `forward_controller` | `FollowPath` | 倒着进打开时，平时用哪个控制器 |
 | `backward_controller` | `BackIn` | 倒着进时用哪个控制器，在 `config/elevator_nav.yaml` 里 |

@@ -546,6 +546,43 @@ TEST_F(DoorwayTest, PlaceTaken)
     EXPECT_TRUE(is_taken({1.75, 0.35, 3.1416}, 0.4));
 }
 
+// 两边和门边都站着人，自己停得偏了一点：按平时的余量出不去，留一半就出得去。门边的人再往中间站，就真的出不去
+TEST_F(DoorwayTest, ExitTight)
+{
+    scene.people = {{-0.1, 0.6}, {-0.1, -0.6}, {0.44, 0.27}};
+    look({-0.28, -0.08, 0.0}, 2.0);
+    EXPECT_FALSE(monitor.is_exit_clear());
+    EXPECT_TRUE(monitor.is_exit_tight());
+    scene.people[2] = {0.44, 0.05};
+    look({-0.28, -0.08, 0.0}, 2.0);
+    EXPECT_FALSE(monitor.is_exit_tight());
+}
+
+// 正在往里走，旁边的人离停车位只差几厘米：看起来算占着了，但是不用退出来。真的有人站上去了才算
+TEST_F(DoorwayTest, KeepTheSpot)
+{
+    const Pose2D robot{1.4, 0.0, 0.0};
+    const auto back_in = [&]()
+    {
+        DoorwayMonitor all(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+        for (int i = 0; i < 20; ++i)
+        {
+            const Pose2D top = compose(robot, {0.1, 0.0, 0.0});
+            const auto around = scene.scan(top, true);
+            all.update({{&around, top}}, robot, 0.1 * i, true);
+        }
+        return all;
+    };
+    const int middle = 5; // 两边和门边都有人时，停在中间
+    scene.people = {{-0.1, 0.6}, {-0.1, -0.54}, {0.44, 0.3}};
+    EXPECT_EQ(back_in().get_spot(middle), SpotState::TAKEN);
+    EXPECT_FALSE(back_in().is_spot_lost(middle));
+    scene.people[1] = {-0.1, -0.35};
+    EXPECT_TRUE(back_in().is_spot_lost(middle));
+    scene.people.clear();
+    EXPECT_FALSE(back_in().is_spot_lost(middle));
+}
+
 // 出电梯时门口站着人
 TEST_F(DoorwayTest, ExitBlocked)
 {

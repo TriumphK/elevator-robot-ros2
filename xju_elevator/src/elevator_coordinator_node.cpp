@@ -109,6 +109,7 @@ public:
         params.stuck_time = this->declare_parameter("stuck_time", params.stuck_time);
         params.front_time = this->declare_parameter("front_time", params.front_time);
         params.open_timeout = this->declare_parameter("open_timeout", params.open_timeout);
+        params.squeeze_time = this->declare_parameter("squeeze_time", params.squeeze_time);
         params.let_go_time = this->declare_parameter("let_go_time", params.let_go_time);
         params.call_timeout = this->declare_parameter("call_timeout", params.call_timeout);
         params.ride_timeout = this->declare_parameter("ride_timeout", params.ride_timeout);
@@ -510,9 +511,10 @@ private:
         in.spot = seeing ? doorway.get_free_spot() : -1;
         in.spot_in_the_way = in.spot >= 0 && is_in_the_way(spots[in.spot]);
         in.possible_spot = seeing ? doorway.get_possible_spot() : 0;
-        in.spot_taken = seeing && doorway.get_spot(coordinator.get_spot()) == SpotState::TAKEN;
+        in.spot_taken = seeing && doorway.is_spot_lost(coordinator.get_spot());
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
+        in.exit_tight = seeing && doorway.is_exit_tight();
         in.waiting_taken = waiting_taken;
         in.waiting_taken.resize(floors[floor.index].waiting.size());
         in.goal_taken = goal_taken;
