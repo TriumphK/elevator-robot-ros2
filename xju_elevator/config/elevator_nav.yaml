@@ -15,6 +15,7 @@ controller_server:
       angular_disengage_threshold: 0.15
     # 倒着进轿厢，elevator.yaml 里 enter_backward 打开时用。和 FollowPath 一样，只有几处不同：
     #   外面一层转的是车尾；MPPI 可以倒着走，车头、车尾对着路都行，去掉了偏爱往前走的 PreferForwardCritic
+    #   门边站着人时，要绕一个小弯进去。用默认的参数，有时会停在门口几秒到几十秒，所以改了后面写明的四个
     BackIn:
       plugin: "xju_pnc::BackwardController"
       primary_controller: "nav2_mppi_controller::MPPIController"
@@ -41,7 +42,7 @@ controller_server:
       az_max: 3.5
       vx_std: 0.3
       vy_std: 0.0
-      wz_std: 0.4
+      wz_std: 0.8                  # 比 FollowPath 大一倍，不然试不出绕过去的走法
       temperature: 0.3
       gamma: 0.015
       prune_distance: 2.8
@@ -55,7 +56,7 @@ controller_server:
       CostCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 3.81
+        cost_weight: 2.0           # 默认 3.81，太不愿意挨着人走。碰不碰得到另外算，不受它影响
         near_collision_cost: 253
         critical_cost: 300.0
         consider_footprint: true
@@ -65,7 +66,7 @@ controller_server:
       GoalCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 5.0
+        cost_weight: 4.0           # 默认 5.0。它直直地往终点拉，不管路是弯的
         threshold_to_consider: 1.4
       GoalAngleCritic:
         enabled: true
@@ -79,7 +80,7 @@ controller_server:
         max_path_occupancy_ratio: 0.05
         trajectory_point_step: 4
         threshold_to_consider: 0.5
-        offset_from_furthest: 20
+        offset_from_furthest: 6    # 默认 20，走得慢时就不管有没有跟着路走
         use_path_orientations: false
       PathFollowCritic:
         enabled: true
