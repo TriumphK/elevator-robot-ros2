@@ -312,7 +312,7 @@ private:
         {
             doorway.rebase();
         }
-        doorway.update(views, robot, time);
+        doorway.update(views, robot, time, is_facing_away());
         scan_time = time;
     }
 

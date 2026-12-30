@@ -80,6 +80,8 @@
     hall_door: 0.15
     robot_radius: 0.30    # 从 base_link 到车体最远处，这个范围里的激光点当作自己
     robot_width: 0.4      # 判断路够不够宽时用
+    body_center: 0.1      # 车身中心在 base_link 前面多远
+    body_radius: 0.36     # 倒着进时停车位要空出多大：从车身中心到最远的角，再多留 8 cm
 
     # 每升高 1 m 气压下降多少 Pa，0 表示按测到的气压算，换到高原也不用改
     pa_per_meter: 0.0

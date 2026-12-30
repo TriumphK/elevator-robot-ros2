@@ -34,6 +34,8 @@ struct ElevatorSize
     double path_margin = 0.10;  // 过门时两边各要留多少
     double exit_depth = 0.8;    // 出门以后要空出多深
     double spot_radius = 0.42;  // 停车位周围多大范围里不能有人，车在里面能原地掉头
+    double body_center = 0.10;  // 车身中心在 base_link 前面多远
+    double body_radius = 0.36;  // 倒着进不用在里面掉头，车身中心周围这么大范围里没有人就行
 
     double get_door_x() const
     {
@@ -141,8 +143,8 @@ public:
         update({{&scan, laser}}, robot, time);
     }
 
-    // 几个传感器一起看
-    void update(const std::vector<View>& views, const Pose2D& robot, double time)
+    // 几个传感器一起看。backward 是准备倒着进，在里面不用掉头，停车位旁边要空出的地方小一些
+    void update(const std::vector<View>& views, const Pose2D& robot, double time, bool backward = false)
     {
         const double door_x = size.get_door_x();
         const double half_door = size.door_width / 2.0 - 0.05;
@@ -242,16 +244,19 @@ public:
             const Point2D spot{spots[i].x, spots[i].y};
             // 已经停在这里了，不用再看
             const bool parked = std::hypot(robot.x - spot.x, robot.y - spot.y) < 0.2;
+            const Point2D center{spot.x + (backward ? size.body_center : 0.0), spot.y};
+            const double radius = backward ? size.body_radius : size.spot_radius;
             const bool free = std::none_of(cabin_points.begin(), cabin_points.end(), [&](const Point2D& p)
-                                           { return std::hypot(p.x - spot.x, p.y - spot.y) < size.spot_radius; });
+                                           { return std::hypot(p.x - center.x, p.y - center.y) < radius; });
             if (!free || !(robot.x < door_x ? is_reachable(points, here, spot) : can_pass(points, gaps, spot)))
             {
                 spot_states[i] = SpotState::TAKEN;
             }
             else
             {
-                spot_states[i] =
-                    parked || get_seen_ratio(views, spot) >= params.spot_seen ? SpotState::FREE : SpotState::UNSEEN;
+                spot_states[i] = parked || get_seen_ratio(views, center, radius) >= params.spot_seen
+                                     ? SpotState::FREE
+                                     : SpotState::UNSEEN;
             }
         }
         exit_clear = can_pass(points, gaps, here);
@@ -560,16 +565,16 @@ private:
     };
 
     // 停车位的范围里，有多少地方是看得到的，哪个传感器看到都行
-    double get_seen_ratio(const std::vector<View>& views, const Point2D& spot) const
+    double get_seen_ratio(const std::vector<View>& views, const Point2D& center, double radius) const
     {
         int seen = 0;
         int total = 0;
         for (int i = 0; i <= 16; ++i)
         {
             // 中心一个，两圈各 8 个
-            const double radius = i == 0 ? 0.0 : (i <= 8 ? 0.2 : size.spot_radius - 0.05);
+            const double distance = i == 0 ? 0.0 : (i <= 8 ? 0.2 : radius - 0.05);
             const double direction = i * M_PI / 4.0;
-            const Point2D point{spot.x + radius * std::cos(direction), spot.y + radius * std::sin(direction)};
+            const Point2D point{center.x + distance * std::cos(direction), center.y + distance * std::sin(direction)};
             if (std::fabs(point.x) > size.cabin_length / 2.0 - 0.05 ||
                 std::fabs(point.y) > size.cabin_width / 2.0 - 0.05)
             {

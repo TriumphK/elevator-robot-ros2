@@ -126,9 +126,9 @@ protected:
         }
     }
 
-    // 背对着电梯，前面的激光加上后面的相机、三维激光一起看
+    // 背对着电梯，前面的激光加上后面的相机、三维激光一起看。backward 是准备倒着进
     void look_back(const Pose2D& robot, double duration, bool camera, bool around,
-                   const std::function<void(double)>& change = nullptr)
+                   const std::function<void(double)>& change = nullptr, bool backward = true)
     {
         for (double t = 0.0; t < duration; t += 0.1)
         {
@@ -149,7 +149,7 @@ protected:
             {
                 views.push_back({&scans[2], poses[2]});
             }
-            monitor.update(views, robot, time);
+            monitor.update(views, robot, time, backward);
             time += 0.1;
         }
     }
@@ -639,6 +639,25 @@ TEST_F(DoorwayTest, SensorComesAndGoes)
             EXPECT_FALSE(monitor.is_people_moving());
         }
     }
+}
+
+// 倒着进去不用在里面掉头，后面近处站着人也停得下，就不用停到门的正前方去挡路。车头那边有人还是不行
+TEST_F(DoorwayTest, SpotWithoutTurning)
+{
+    scene.people = {{-0.46, -0.5, 0.18}, {-0.46, 0.5, 0.18}};
+    look_back(FRONT_BACK, 1.0, true, true, nullptr, false);
+    EXPECT_EQ(monitor.get_free_spot(), 4);
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_free_spot(), 2);
+    look_back(FRONT_BACK, 1.0, true, false);
+    EXPECT_EQ(monitor.get_free_spot(), 2);
+    scene.people = {{0.45, -0.3, 0.18}, {-0.46, 0.5, 0.18}};
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_NE(monitor.get_spot(2), SpotState::FREE);
+    // 两边都站着人，和要掉头时一样，一个位置也没有
+    scene.people = {{0.1, -0.35, 0.18}, {0.0, 0.3, 0.18}};
+    look_back(FRONT_BACK, 1.0, true, true);
+    EXPECT_EQ(monitor.get_free_spot(), -1);
 }
 
 // 倒着往里走的时候，要去的位置被人占了，看得到
