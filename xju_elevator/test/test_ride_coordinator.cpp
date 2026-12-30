@@ -900,8 +900,14 @@ TEST_F(CoordinatorTest, StepOutBlocked)
     in.others_inside = true;
     run_until(State::STEP_OUT, 1.0); // 电梯一直不走，是他按着开门键
     run_until(State::WAIT_FLOOR, 13.0);
-    in.others_inside = false;
+    in.stuck_time = 0.0; // 自己动过以后重新看人，他站着不动，看不出来了
     in.exit_clear = true;
+    run(9.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 2);
+    run_until(State::STEP_OUT, 2.0);
+    run_until(State::WAIT_FLOOR, 13.0);
+    in.others_inside = false;
+    in.stuck_time = 0.5;
     run_until(State::STEP_OUT, 1.0); // 路空了，他还过不来
     run_until(State::YIELD_ENTER);
     in.people_present = false;

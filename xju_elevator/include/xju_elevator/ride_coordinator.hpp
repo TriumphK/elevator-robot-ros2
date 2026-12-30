@@ -1229,10 +1229,15 @@ private:
         {
             return false;
         }
+        // 刚才没有走出去。自己已经放开门了，电梯却还不走，是他一直按着开门键，真的要下，再试一次。
+        // 自己动过以后要重新看人，他站着不动就看不出来，所以不能等看出来
+        if (shut_in && in.others_inside && state_time > params.open_timeout)
+        {
+            return true;
+        }
         if (shut_in && !in.exit_clear)
         {
-            // 刚才没有走出去。自己已经放开门了，电梯却还不走，是他一直按着开门键，真的要下，再试一次
-            return in.others_inside && state_time > params.open_timeout;
+            return false;
         }
         // 没有人按住门，也没有人进出，门却一直开着，或者关了又开：多半是他在按开门键，只是没有看到
         open_time = in.doorway_busy ? 0.0 : open_time + (in.near_door && in.others_inside ? in.dt : 0.0);
