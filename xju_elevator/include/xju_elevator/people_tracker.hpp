@@ -12,6 +12,7 @@ namespace xju_elevator
 /*
     跟着轿厢里和门口的人，分清谁是从里面往外走的，有没有走到一半停住
     ---前后挨着的激光点算一段，一段大约是一条腿，或者一辆车的侧面；两帧之间离得最近的当作同一段
+    ---同一个人，远的时候看到身子，走近了只看得到两条腿，一段会变成两段，新的接着原来那一段算
     ---开门的时候就在里面，往门口走近了一段的，是想出去；从门外进来的，在里面怎么挪都不算
     ---想出去，却停在里面不再往前走，就是过不去
     ---位置都在电梯坐标系里：原点是轿厢中心，x 轴朝门外，y 轴朝左
@@ -26,6 +27,7 @@ public:
         double point_gap = 0.10;      // 前后两个点离得比它远，就是两段 m
         int min_points = 3;           // 一段至少几个点
         double walk_speed = 1.5;      // 人最快走多快 m/s，两帧之间挪得更远就不是同一段
+        double body_size = 0.25;      // 离刚看到的一段这么近，又冒出来一段，是同一个人 m
         double lost_time = 0.3;       // 走着的人，这么久没看到就不跟了 s
         double hidden_time = 2.0;     // 站着的人，会被走过去的人挡住一会儿，多等一等 s
         double still_time = 0.6;      // 在原地多久算站着 s
@@ -100,12 +102,7 @@ public:
                     track.rest = track.position;
                     track.rest_time = time;
                 }
-                const double left = get_left(track.position);
-                if (left < track.nearest - params.stuck_distance)
-                {
-                    track.nearest = left;
-                    track.nearest_time = time;
-                }
+                update_nearest(track);
             }
         }
         tracks.erase(std::remove_if(tracks.begin(), tracks.end(),
@@ -115,17 +112,15 @@ public:
                                         return time - track.time > (still ? params.hidden_time : params.lost_time);
                                     }),
                      tracks.end());
+        std::vector<Track> added;
         for (size_t j = 0; j < segments.size(); ++j)
         {
             if (!matched[j])
             {
-                Track track;
-                track.position = track.rest = segments[j];
-                track.time = track.rest_time = time;
-                start(track);
-                tracks.push_back(track);
+                added.push_back(make_track(segments[j], time));
             }
         }
+        tracks.insert(tracks.end(), added.begin(), added.end());
     }
 
     // 轿厢里除了自己还有没有人
@@ -135,14 +130,28 @@ public:
                            [this](const Track& track) { return is_visible(track) && is_inside(track.position); });
     }
 
+    // 现在看得到的每一段在哪里
+    std::vector<Point2D> get_positions() const
+    {
+        std::vector<Point2D> positions;
+        for (const Track& track : tracks)
+        {
+            if (is_visible(track))
+            {
+                positions.push_back(track.position);
+            }
+        }
+        return positions;
+    }
+
     // 里面有人想出去，走到一半停住多久了 s。没有这样的人就是 0
-    // is_past 说他是不是已经走过去了，前面就是门口：那是他自己站着不走，不算
-    double get_stuck_time(const std::function<bool(const Point2D&)>& is_past = nullptr) const
+    // can_leave 说他是不是走得出去：走得出去却停着，是他自己站着不走，不算
+    double get_stuck_time(const std::function<bool(const Point2D&)>& can_leave = nullptr) const
     {
         double longest = 0.0;
         for (const Track& track : tracks)
         {
-            if (is_leaving(track) && !(is_past && is_past(track.position)))
+            if (is_leaving(track) && !(can_leave && can_leave(track.position)))
             {
                 longest = std::max(longest, last_time - track.nearest_time);
             }
@@ -168,6 +177,42 @@ private:
         track.inside = is_inside(track.position);
         track.first = track.nearest = get_left(track.position);
         track.nearest_time = track.time;
+    }
+
+    // 新冒出来的一段。紧挨着刚看到的人，就接着他算，不然从现在算起
+    Track make_track(const Point2D& position, double time) const
+    {
+        const Track* person = nullptr;
+        double nearest = params.body_size;
+        for (const Track& track : tracks)
+        {
+            const double distance = std::hypot(track.position.x - position.x, track.position.y - position.y);
+            if (distance < nearest && time - track.time < params.lost_time)
+            {
+                person = &track;
+                nearest = distance;
+            }
+        }
+        Track track = person ? *person : Track();
+        track.position = track.rest = position;
+        track.time = track.rest_time = time;
+        if (!person)
+        {
+            start(track);
+        }
+        update_nearest(track);
+        return track;
+    }
+
+    // 又往门口走近了
+    void update_nearest(Track& track) const
+    {
+        const double left = get_left(track.position);
+        if (left < track.nearest - params.stuck_distance)
+        {
+            track.nearest = left;
+            track.nearest_time = track.time;
+        }
     }
 
     // 现在看得到

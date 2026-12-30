@@ -892,9 +892,15 @@ TEST_F(CoordinatorTest, StepOutBlocked)
     run(1.5);
     EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
     EXPECT_EQ(moves.back(), Move::CANCEL);
-    run(20.0);
-    EXPECT_EQ(count(Prompt::STEP_OUT), 1); // 路还堵着，不再试
+    run(9.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1); // 路还堵着，不再试，也不按住门
     expect_command(true, false);
+    run(20.0);
+    EXPECT_EQ(count(Prompt::STEP_OUT), 1); // 里面没有别人，再等也一样
+    in.others_inside = true;
+    run_until(State::STEP_OUT, 1.0); // 电梯一直不走，是他按着开门键
+    run_until(State::WAIT_FLOOR, 13.0);
+    in.others_inside = false;
     in.exit_clear = true;
     run_until(State::STEP_OUT, 1.0); // 路空了，他还过不来
     run_until(State::YIELD_ENTER);

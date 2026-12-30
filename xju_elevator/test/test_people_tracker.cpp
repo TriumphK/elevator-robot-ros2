@@ -31,6 +31,15 @@ protected:
         }
     }
 
+    // 照到的一小段，10 cm 宽
+    static void add_piece(std::vector<Point2D>& points, const Point2D& center)
+    {
+        for (int i = -2; i <= 2; ++i)
+        {
+            points.push_back({center.x + 0.025 * i, center.y});
+        }
+    }
+
     // 看 duration 秒，move 给出每个人这时候在哪里
     void look(double duration, const std::function<std::vector<Point2D>(double)>& move)
     {
@@ -162,4 +171,48 @@ TEST_F(PeopleTrackerTest, MovesDuringRide)
     tracker.restart();
     look(3.0, {{0.1, -0.52}});
     EXPECT_LT(tracker.get_stuck_time(), 0.9);
+}
+
+// 三维激光装在半人高。他离得远时照到的是身子，走到机器人旁边，中间照到腿，两边照到身子，一段变成三段，
+// 原来那一段接着就不见了。这是 Gazebo 里记下来的位置
+TEST_F(PeopleTrackerTest, BodyAndLegs)
+{
+    const auto look_at = [&](double duration, const std::function<std::vector<Point2D>(double)>& pieces)
+    {
+        for (double t = 0.0; t < duration; t += 0.1)
+        {
+            std::vector<Point2D> points;
+            for (const Point2D& piece : pieces(t))
+            {
+                add_piece(points, piece);
+            }
+            tracker.update(points, time += 0.1);
+        }
+    };
+    look_at(1.0, [](double) -> std::vector<Point2D> { return {{-0.10, 0.44}}; });
+    look_at(0.7, [](double t) -> std::vector<Point2D> { return {walk({-0.03, 0.44}, {0.36, 0.42}, t / 0.6)}; });
+    look_at(0.3, [](double) -> std::vector<Point2D> { return {{0.38, 0.37}, {0.50, 0.48}, {0.26, 0.48}}; });
+    look_at(1.5, [](double) -> std::vector<Point2D> { return {{0.54, 0.43}}; });
+    EXPECT_GT(tracker.get_stuck_time(), 1.0);
+}
+
+// 一个人从站着的人身边走过去，出去了。站着的那个被他挡住一会儿，再看到时不能接着他算
+TEST_F(PeopleTrackerTest, WalksPastSomeone)
+{
+    const Point2D standing{0.1, -0.35};
+    look(1.0, {{-0.5, -0.55}, standing});
+    const auto move = [](double t) { return walk({-0.5, -0.55}, {1.6, 0.0}, t / 2.4); };
+    for (double t = 0.0; t < 2.4; t += 0.1)
+    {
+        std::vector<Point2D> points;
+        add_person(points, move(t));
+        if (std::hypot(move(t).x - standing.x, move(t).y - standing.y) > 0.4)
+        {
+            add_person(points, standing);
+        }
+        tracker.update(points, time += 0.1);
+        EXPECT_LT(tracker.get_stuck_time(), 0.3);
+    }
+    look(3.0, {standing});
+    EXPECT_DOUBLE_EQ(tracker.get_stuck_time(), 0.0);
 }

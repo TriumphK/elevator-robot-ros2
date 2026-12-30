@@ -516,6 +516,36 @@ TEST_F(DoorwayTest, StuckBesideTheFront)
     }
 }
 
+// 旁边过得去一个人、过不去一辆车：他站着不走，先不算；等久了还在，多半是推着车
+TEST_F(DoorwayTest, MaybeWithCart)
+{
+    const Pose2D robot{0.15, -0.18, 0.0};
+    const auto move = [&](double t)
+    {
+        const double k = std::min(t / 1.2, 1.0);
+        scene.people = {{-0.45 + 0.8 * k, 0.5 - 0.1 * k}};
+    };
+    track(robot, 1.0, [&](double) { move(0.0); });
+    track(robot, 4.5, move);
+    EXPECT_LT(monitor.get_stuck_time(), 0.1);
+    track(robot, 2.0);
+    EXPECT_GT(monitor.get_stuck_time(), 0.5);
+}
+
+// 挡着他的是站在门边的另外两个人，自己让开他也出不去，不用出去让
+TEST_F(DoorwayTest, StuckBehindOthers)
+{
+    const Pose2D robot{0.1, -0.32, 0.0};
+    const auto move = [&](double t)
+    {
+        const double k = std::min(t / 1.0, 1.0);
+        scene.people = {{-0.5 + 0.6 * k, 0.45 - 0.1 * k}, {0.5, 0.42}, {0.6, 0.0}};
+    };
+    track(robot, 1.0, [&](double) { move(0.0); });
+    track(robot, 4.0, move);
+    EXPECT_LT(monitor.get_stuck_time(), 0.1);
+}
+
 // 自己站着没动，定位慢慢漂了二十几厘米：不能当成自己在动，也不能当成人在动
 TEST_F(DoorwayTest, DriftWhileParked)
 {

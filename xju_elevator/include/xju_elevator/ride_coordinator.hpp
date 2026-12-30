@@ -1225,9 +1225,14 @@ private:
     bool is_blocking(const Input& in)
     {
         const bool stuck = is_anyone_stuck(in);
-        if (door != DoorState::OPEN || (shut_in && !in.exit_clear))
+        if (door != DoorState::OPEN)
         {
             return false;
+        }
+        if (shut_in && !in.exit_clear)
+        {
+            // 刚才没有走出去。自己已经放开门了，电梯却还不走，是他一直按着开门键，真的要下，再试一次
+            return in.others_inside && state_time > params.open_timeout;
         }
         // 没有人按住门，也没有人进出，门却一直开着，或者关了又开：多半是他在按开门键，只是没有看到
         open_time = in.doorway_busy ? 0.0 : open_time + (in.near_door && in.others_inside ? in.dt : 0.0);
@@ -1291,7 +1296,7 @@ private:
         enter(in.door == DoorState::OPEN ? State::YIELD_ENTER : State::WAIT_CALL);
     }
 
-    // 想出去让人，门口却一直站着别人，出不去：不再按住门，跟着电梯走。这次停靠，路空出来以前不再试
+    // 想出去让人，门口却一直站着别人，出不去：不再按住门，跟着电梯走。路空出来了，或者电梯一直不走，才再试
     void stay_in(Output& out)
     {
         shut_in = true;
