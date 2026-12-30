@@ -14,7 +14,7 @@ namespace xju_elevator
     ---人优先：门口或轿厢里有人在走动时一律等待；站着不动的，还在候梯的，多等一会儿；路不通只提示，不硬挤
     ---一直让会一直坐不上，所以连着让过几趟以后按先来后到：里面的人出来了就进。让几趟可以改，也可以一直让
     ---轿厢里没有合适的位置就等下一趟；停在门口挡了别人的路，就先出来让一让
-    ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人
+    ---按住门有时间限制，等太久就放电梯走，回头再来，不耽误别人。整个车身一进来、一出去就放开，不等停好
     ---不在目标楼层时留在原地，中途停靠不受影响
     ---传感器都坏到不能走时停在原地求助，恢复以后根据当时的情况接着走
     ---IMU 和气压计都坏了，又没有电梯报告的状态：门关上就当作电梯在走，门打开以后再判断是几楼
@@ -187,15 +187,16 @@ public:
         bool car_away = false;  // 轿厢不在这一层
         bool car_ready = false; // 轿厢在这一层，门开着
         // 位置
-        bool in_cabin = false;     // 整个机器人都在轿厢里
-        bool out_of_door = false;  // 已经完全出了电梯门
-        bool facing_door = true;   // 在轿厢里时车头朝着门
-        bool in_the_way = false;   // 在轿厢里，停在门的正前方，别人不好进出
-        bool near_door = false;    // 在轿厢里，停的位置靠近门，里面的人要从旁边过
-        bool in_front = false;     // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
-        bool back_to_door = false; // 在厅外，车尾朝着电梯
-        bool near_goal = false;    // 已经走到要去的地方，最多还差转身
-        bool rolling = false;      // 刚走到，车还在往前、往后滑
+        bool in_cabin = false;      // 整个机器人都在轿厢里
+        bool clear_of_door = false; // 在轿厢里，车身也都过了门口，门关上碰不到
+        bool out_of_door = false;   // 已经完全出了电梯门
+        bool facing_door = true;    // 在轿厢里时车头朝着门
+        bool in_the_way = false;    // 在轿厢里，停在门的正前方，别人不好进出
+        bool near_door = false;     // 在轿厢里，停的位置靠近门，里面的人要从旁边过
+        bool in_front = false;      // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
+        bool back_to_door = false;  // 在厅外，车尾朝着电梯
+        bool near_goal = false;     // 已经走到要去的地方，最多还差转身
+        bool rolling = false;       // 刚走到，车还在往前、往后滑
         // 看
         bool can_move = true;      // 测距传感器和里程计能用
         bool can_see_back = false; // 看得到身后，可以倒着走
@@ -670,6 +671,7 @@ private:
     void start_entering(const Input& in, int where, Output& out)
     {
         backward = wants_backward(in) && in.back_to_door;
+        selected = false;
         say(out, Prompt::ENTERING, true);
         enter(State::ENTERING);
         go_spot(where, out);
@@ -695,6 +697,7 @@ private:
 
     void update_entering(const Input& in, Output& out)
     {
+        selected = selected || (in.clear_of_door && in.accepted); // 一进来就选了楼层，还没有停好
         // 整个车都进去了就算成功，停得偏一点没有关系
         if (in.move_result == MoveResult::SUCCEEDED || (in.move_result == MoveResult::FAILED && in.in_cabin))
         {
@@ -705,11 +708,13 @@ private:
                 enter(State::PRESS);
             }
         }
-        else if (to_panel && is_leaving(in))
+        else if (is_leaving(in))
         {
+            // 还没有停好电梯就走了。去停车位的接着停好；去按钮面板前面的，别人按了楼层，先不用去了
             get_in();
-            enter(State::RIDING); // 还没有停好，别人按了楼层，电梯走了
-            out.move = Move::CANCEL;
+            enter(State::RIDING);
+            turning = !to_panel;
+            out.move = to_panel ? Move::CANCEL : Move::NONE;
         }
         else if (door == DoorState::CLOSED && !in.in_cabin)
         {
@@ -748,7 +753,7 @@ private:
     {
         enter_retries = 0;
         let_go_count = 0;
-        selected = pressed = false;
+        pressed = false;
         press_wait = lost_time = 0.0;
         told_stop = true; // 进来的时候说过去几楼了
         enter(State::WAIT_FLOOR);
@@ -1481,9 +1486,11 @@ private:
             case State::WAIT_CALL:
             case State::YIELD_ENTER:
             case State::LOOK:
-            case State::ENTERING:
             case State::STEP_OUT:
                 return here;
+            case State::ENTERING:
+                // 车身都进来了，就选楼层、放开门，不等停好：门过几秒才关，这几秒里正好停好。又退到门口了，就再按住
+                return in.clear_of_door ? Command{true, true, false} : here;
             case State::WAIT_FLOOR:
             case State::RIDING:
                 return {true, true, false};
@@ -1492,8 +1499,10 @@ private:
                 return state_time < params.hold_timeout / 2.0 ? here : Command{true, true, false};
             case State::WAIT_DOOR:
             case State::YIELD_EXIT:
-            case State::EXITING:
                 return {true, true, true};
+            case State::EXITING:
+                // 车身都出去了，就用不着电梯了，不等走到位
+                return in.out_of_door ? none : Command{true, true, true};
             case State::PAUSED:
                 // 停在门中间时按住门，免得被夹。在里面或者外面就不占着电梯
                 return !in.in_cabin && !in.out_of_door ? here : none;
@@ -1697,7 +1706,7 @@ private:
     bool door_missed = false; // 这次停靠时，没来得及出去，门又关了
     bool asked_way = false;
     bool was_leaving = false;
-    bool turning = false;       // 正在轿厢里掉头，或者往门口挪
+    bool turning = false;       // 正在轿厢里掉头，或者往门口挪，或者电梯走了还没有停好
     bool blind = false;         // 没有办法知道电梯动没动，靠门判断
     bool stranded = false;      // 关在轿厢里走不了，叫过人
     bool told_stop = false;     // 这次停靠时说过自己还没到

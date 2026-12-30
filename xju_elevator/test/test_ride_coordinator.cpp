@@ -220,6 +220,12 @@ TEST_F(CoordinatorTest, WholeTripByLink)
     ride_to(2);
     run(0.2);
     expect_command(true, true);
+    run_until(State::EXITING);
+    expect_command(true, true);
+    in.out_of_door = true;
+    run(0.2);
+    EXPECT_EQ(coordinator.get_state(), State::EXITING);
+    EXPECT_FALSE(command.active); // 车身都出去了，不用等走到位
     run_until(State::DONE);
     step();
     EXPECT_FALSE(command.active);
@@ -258,6 +264,101 @@ TEST_F(CoordinatorTest, LinkLostInCabin)
     EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
     in.control = Control::LINK;
     run_until(State::WAIT_FLOOR);
+}
+
+// 车身一进来就选楼层、放开门，不等停好。被人挤回门口了，就再按住
+TEST_F(CoordinatorTest, SelectBeforeParked)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    in.out_of_door = false;
+    in.in_cabin = true;
+    step();
+    expect_command(false, true); // 车头还在门口
+    in.clear_of_door = true;
+    step();
+    expect_command(true, false);
+    in.clear_of_door = false;
+    step();
+    expect_command(false, true);
+    in.clear_of_door = true;
+    run_until(State::WAIT_FLOOR);
+    expect_command(true, false);
+    ride_to(2);
+    run_until(State::DONE);
+}
+
+// 还没有停好电梯就走了：接着停好。到站了还没有停好，就停下来准备出去
+TEST_F(CoordinatorTest, LeaveBeforeParked)
+{
+    for (const bool parked : {true, false})
+    {
+        in = RideCoordinator::Input();
+        in.exit_clear = in.out_of_door = true;
+        in.door = DoorState::CLOSED;
+        moves.clear();
+        coordinator.start(2, false);
+        run_until(State::WAIT_CALL);
+        in.door = DoorState::OPEN;
+        run_until(State::ENTERING);
+        in.out_of_door = false;
+        in.in_cabin = in.clear_of_door = in.accepted = in.riding = true;
+        run(0.3);
+        EXPECT_EQ(coordinator.get_state(), State::ENTERING); // 门还开着，不会走
+        in.door = DoorState::CLOSED;
+        run_until(State::RIDING);
+        EXPECT_EQ(moves.back(), Move::TO_CABIN); // 没有停下来
+        expect_command(true, false);
+        run(parked ? 8.0 : 0.5);
+        in.riding = false;
+        in.floor = 2;
+        run(0.3);
+        EXPECT_EQ(moves.back(), parked ? Move::TO_CABIN : Move::CANCEL);
+        run(2.0);
+        in.door = DoorState::OPEN;
+        run_until(State::DONE);
+        EXPECT_TRUE(said(Prompt::EXITING));
+    }
+}
+
+// 还没有停好，电梯就接受了楼层，这时通信断了：不用出去等，坐过去就是
+TEST_F(CoordinatorTest, LinkLostBeforeParked)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.door = DoorState::OPEN;
+    run_until(State::ENTERING);
+    in.out_of_door = false;
+    in.in_cabin = in.clear_of_door = in.accepted = true;
+    run(0.5);
+    in.accepted = false;
+    in.control = Control::NONE;
+    run_until(State::WAIT_FLOOR);
+    run(10.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    EXPECT_FALSE(said(Prompt::GET_OFF));
+    ride_to(2);
+    run_until(State::DONE);
+}
+
+// 上一趟选过的不算：出来让过人，再进去时通信断了，还是要出来等
+TEST_F(CoordinatorTest, SelectAgain)
+{
+    enter_cabin();
+    in.accepted = true;
+    run(0.5);
+    in.others_inside = in.in_the_way = true;
+    in.stuck_time = 1.0;
+    run_until(State::STEP_OUT);
+    in.accepted = in.others_inside = in.in_the_way = false;
+    in.stuck_time = 0.0;
+    run_until(State::ENTERING);
+    run_until(State::WAIT_FLOOR);
+    in.control = Control::NONE;
+    run_until(State::STEP_OUT);
+    EXPECT_TRUE(said(Prompt::GET_OFF));
 }
 
 // 电梯已经接受了楼层，通信再断也没有关系

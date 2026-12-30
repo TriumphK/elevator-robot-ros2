@@ -492,6 +492,7 @@ private:
         in.car_away = car.connected && !car_here;
         in.car_ready = car_here && car.door == ElevatorCar::DOOR_OPEN;
         in.in_cabin = floor.in_cabin;
+        in.clear_of_door = floor.in_cabin && size.is_clear_of_door(robot);
         in.out_of_door = is_out_of_door();
         in.facing_door =
             std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;

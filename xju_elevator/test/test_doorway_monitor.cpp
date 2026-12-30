@@ -185,6 +185,22 @@ protected:
 };
 } // namespace
 
+// 车身是不是都过了门口。车头长、车尾短，所以倒着进来的要再往里一些；斜着的时候，角伸得更远
+TEST(ElevatorSizeTest, ClearOfDoor)
+{
+    const ElevatorSize size;
+    EXPECT_FALSE(size.is_clear_of_door({0.5, 0.0, 0.0}));
+    EXPECT_TRUE(size.is_clear_of_door({0.42, 0.0, 0.0}));
+    EXPECT_FALSE(size.is_clear_of_door({0.42, 0.0, 0.6}));
+    EXPECT_FALSE(size.is_clear_of_door({0.7, 0.0, 3.1416}));
+    EXPECT_TRUE(size.is_clear_of_door({0.6, 0.0, 3.1416}));
+    EXPECT_FALSE(size.is_clear_of_door({-1.0, 0.0, 0.0})); // 在轿厢后面，不在里面
+    for (const auto& spot : ALL_SPOTS)
+    {
+        EXPECT_TRUE(size.is_clear_of_door(spot));
+    }
+}
+
 TEST_F(DoorwayTest, DoorFromInside)
 {
     scene.door = 0.0;

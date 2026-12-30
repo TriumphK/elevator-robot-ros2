@@ -47,6 +47,15 @@ struct ElevatorSize
     {
         return std::fabs(pose.x) < cabin_length / 2.0 - margin && std::fabs(pose.y) < cabin_width / 2.0 - margin;
     }
+
+    // 在轿厢里，而且整个车身都过了门口，门关上也碰不到。车头朝着门时，base_link 要再往里一些才算
+    bool is_clear_of_door(const Pose2D& pose) const
+    {
+        const double front = robot_radius * std::cos(pose.yaw);
+        const double rear = (2.0 * body_center - robot_radius) * std::cos(pose.yaw);
+        const double side = robot_width / 2.0 * std::fabs(std::sin(pose.yaw));
+        return is_inside(pose, 0.0) && pose.x + std::max(front, rear) + side < get_door_x() - path_margin / 2.0;
+    }
 };
 
 enum class DoorState
