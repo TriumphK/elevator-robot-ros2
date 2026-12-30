@@ -39,7 +39,7 @@ ros2 topic echo /elevator/car_state
 1. `LiftState` 每秒至少发一次，`lift_time` 填当时的时间，`lift_name` 和配置里的 `lift_name` 一致
 2. `current_floor` 填电梯显示的楼层名。和机器人用的不一样，就在 `elevator.yaml` 那一层下面写 `lift_floor`，比如 `lift_floor: "1"`
 3. 收到 `LiftRequest`：`request_type` 是 `REQUEST_END_SESSION` 就放开门，忘掉这个机器人；否则登记 `destination_floor`，接受了就把它写进 `LiftState` 的 `destination_floor`，把 `session_id` 也写进去
-4. `door_state` 是 `DOOR_OPEN`，到了以后一直按住开门键；是 `DOOR_CLOSED` 就不管，让门按正常的时间关
+4. `door_state` 是 `DOOR_OPEN`，到了以后一直按住开门键；是 `DOOR_CLOSED` 就不管，让门按正常的时间关，不要当成按关门键：机器人的车身刚进轿厢就会这样发，它还在里面停车
 5. 好几秒没有收到请求，就当机器人掉线了，放开门，不影响别人用
 
 电梯的接口要找物业和电梯厂家开通。没有接口时，可以给机器人装机械臂，或者请人代按，见 [操作电梯的办法](elevator_launch.md#操作电梯的办法)。
