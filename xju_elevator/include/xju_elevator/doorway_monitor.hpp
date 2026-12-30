@@ -817,9 +817,9 @@ private:
     People inside_only;      // 只看轿厢里
     PeopleTracker tracker;
     bool parked = false;
-    Pose2D parked_pose;  // 自己停在哪里
-    Pose2D parked_odom;  // 那时候里程计的位姿
-    Pose2D tracked_pose; // 看人的时候自己在哪里
+    Pose2D parked_pose;   // 自己停在哪里
+    Pose2D parked_odom;   // 那时候里程计的位姿
+    Pose2D tracked_pose;  // 看人的时候自己在哪里
     Pose2D tracked_laser; // 那时候激光在哪里
     bool doorway_busy = false;
     bool exit_clear = false;
