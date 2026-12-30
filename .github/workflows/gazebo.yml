@@ -28,6 +28,7 @@ jobs:
           - {name: t_yield2, run: "trip", env: "CASES='doorside first_out boarding door_held step_out' DDS=cyclone"}
           - {name: t_yield3, run: "trip", env: "CASES='lidar3d_lost_held step_out full crowd stubborn'"}
           - {name: t_yield4, run: "trip", env: "CASES='queue rush rider via_out step_out'"}
+          - {name: t_yield5, run: "trip", env: "CASES='squeeze rush squeeze full'"}
           - {name: t_link, run: "trip", env: "CASES='link_lost_call link_lost_enter link_lost_riding link_frozen link_wrong'"}
           - {name: t_arm1, run: "trip", env: "CASES='arm arm arm_panel arm_takeover' SIMARGS='arm:=true miss_every:=4'"}
           - {name: t_arm2, run: "trip", env: "CASES='arm_leaving arm_rider arm_via_in arm' SIMARGS='arm:=true'"}
