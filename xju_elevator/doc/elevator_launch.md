@@ -107,7 +107,7 @@ Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再
    | `park_spots` | 轿厢里可以停的位置，从前往后找第一个空着的。轿厢大小不一样时要改，离墙至少 0.45 m，不然掉不了头 |
    | `waiting_offsets`、`look_offset`、`exit_offset` | 候梯点、门前面、出梯点，一般不用改。候梯点那里有东西，就给那一层单独写 `waiting_poses` |
    | `lift_floor` | 电梯那边怎么叫这一层，和楼层名一样就不用写 |
-   | `panel_offset`、`cabin_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙 |
+   | `panel_offset`、`cabin_panel_pose`、`alone_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙。后两个都在轿厢里，最后一个是倒着进、没有别人时用的，[怎么选](elevator_coordinator_node.md#用机械臂时停在哪里) |
    | `pa_per_meter` | 0 表示按测到的气压算，一般不用改 |
 
 3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 5 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断
@@ -127,6 +127,6 @@ ros2 launch xju_elevator elevator_launch.py use_sim_time:=false params_file:=/ho
 - **一直停在 `WAIT_CALL`，电梯不来**：看 `/elevator/car_state` 的 `connected`。是 `false` 就看 `detail` 写的原因；仿真里是 `xju_simu` 的 `elevator_server_node` 在收发，看它有没有启动。是 `true` 就看 `destination` 是不是机器人现在这一层
 - **门开了却不进去**：看 RViz 里轿厢的框和激光有没有对上。差得多，是 `elevator_pose` 或者电梯尺寸不对；`/elevator/door` 一直是 `closed`，多半是 `door_outer` 太大
 - **里面有位置，它却说“我等下一趟”**：激光在那个位置或者去的路上看到了东西，RViz 里能看到是什么。轿厢小，就把 `park_spots` 改成合适的位置
-- **用机械臂时总是赶不上，门先关了**：量一下门开着多久。按钮离门远、机器人转得慢，都会来不及。可以请物业把开门时间调长，或者把 `elevator_nav.yaml` 里的转速调快
+- **用机械臂时总是赶不上，门先关了**：量一下门开着多久。按钮离门远、机器人转得慢，都会来不及。能省的在机器人自己这边：机械臂够得着的话，把 `panel_offset` 写得离门近一些；底盘转得动的话，把 `elevator_nav.yaml` 里的转速调快
 - **听不到声音**：先看 `/elevator/prompt` 有没有话，再看终端里 `voice` 的警告。写着 `No recordings` 是没有录音，写着 `Cannot speak` 是没有装播放程序或者没有接喇叭，见 [voice_node](voice_node.md)
 - **目标没有被接受**：终端里有原因，一般是楼层名写错了，或者上一个目标还没有结束

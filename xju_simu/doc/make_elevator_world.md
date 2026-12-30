@@ -27,7 +27,7 @@ ros2 run xju_simu make_elevator_world.py --config xju_simu/config/elevator_build
 | 楼层数、楼层高度 | `xju_elevator/config/elevator.yaml` 的 `floors`、`height`，仿真里几个节点的参数 `floors`、`floor_heights` |
 | 电梯位置、`map_origin` | 同一个文件里的 `elevator_pose`，脚本运行完会打印出来 |
 | 电梯尺寸 | 同一个文件里的 `cabin_length`、`door_width` 等 |
-| 按钮面板的位置 | [button_arm_node](button_arm_node.md) 的 `hall_panel`、`cabin_panel`，`elevator.yaml` 的 `panel_offset`、`cabin_panel_pose` |
+| 按钮面板的位置 | [button_arm_node](button_arm_node.md) 的 `hall_panel`、`cabin_panel`，`elevator.yaml` 的 `panel_offset`、`cabin_panel_pose`、`alone_panel_pose` |
 | 乘客的人数 | [elevator_passenger_node](elevator_passenger_node.md) 的 `count` |
 
 地图里电梯门是开着的，轿厢停在这一层，相当于开着门建图。

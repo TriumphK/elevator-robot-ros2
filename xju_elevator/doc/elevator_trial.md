@@ -75,7 +75,8 @@ ros2 launch xju_simu elevator_world_launch.py gui:=false scene:=empty arm:=true 
 
 | 项目 | 内容 |
 | --- | --- |
-| `arm` | 一直没有通信，全用机械臂按 |
+| `arm` | 一直没有通信，全用机械臂按。接着上一趟跑的话，电梯就在这一层，按完门马上开 |
+| `arm_away` | 同上，但是电梯在别的楼层，要等它来 |
 | `arm_takeover` | 刚进轿厢通信断了，换成机械臂 |
 | `arm_panel` | 有人站在呼梯面板前面：等一会儿还不走，就请他让一下 |
 | `arm_leaving`、`arm_rider`、`arm_via_in` | 用机械臂，同时有人出来、有人站在里面、中途有人上来 |
