@@ -232,7 +232,7 @@ scenes:
       steps:
         - robot: true
         - wait: 3
-        - walk: [[0.45, 0.05]]
+        - walk: [[0.40, 0.05]]    # 再往外 5 cm 就挡住光幕，门关不上，电梯走不了
         - door: to
         - wait: 9
         - walk: [[1.6, 0.0], [2.3, -1.6], [2.3, -2.6]]
@@ -243,7 +243,7 @@ scenes:
       steps:
         - robot: true
         - wait: 3
-        - walk: [[0.45, 0.05]]
+        - walk: [[0.44, 0.05]]    # 再往里几厘米，机器人就能从他旁边绕出去
         - door: to
         - wait: 38
         - press: via

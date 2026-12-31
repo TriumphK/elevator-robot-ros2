@@ -134,6 +134,9 @@ EXPECTED = {"step_out": "STEP_OUT", "door_held": "STEP_OUT", "lidar3d_lost_held"
             "ranging_lost": "PAUSED", "ranging_lost_cabin": "PAUSED", "odom_lost": "PAUSED", "odom_frozen": "PAUSED"}
 EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
 
+# 用机械臂时停的地方、等的地方和用通信时不一样, 这些项目不一定要退出来、不一定说等下一趟, 只看有没有碰到人, 要下的人下去没有
+FREE_BY_ARM = ("step_out", "squeeze")
+
 # 这些项目不应该经过某个阶段, 经过了说明它看错了
 FORBIDDEN = {"boarding": "STEP_OUT", "first_out": "STEP_OUT", "via_in": "STEP_OUT", "via_out": "STEP_OUT",
              "doorside": "LET_GO"}
@@ -369,7 +372,8 @@ class ElevatorTrial(Node):
 
     def is_ready(self):
         return (self.robot is not None and self.floor_state is not None and self.health is not None and
-                self.action_client.server_is_ready() and self.fault_client.service_is_ready())
+                self.action_client.server_is_ready() and self.fault_client.service_is_ready() and
+                self.buffer.can_transform("map", "base_link", rclpy.time.Time()))  # 定位还没有好就出发, 导航一动就失败
 
     def all_sensors_ok(self):
         return self.health is not None and all(state == SensorHealth.OK for state in self.health.states)
@@ -407,7 +411,12 @@ class ElevatorTrial(Node):
                 left = abs(elevator_height - height[floor]) if elevator_height is not None else math.inf
                 if left > min(abs(value - height[floor]) for key, value in height.items() if key != floor) + 0.5:
                     problems.append(f"还差 {left:.1f} m 就说快到了")
-        problems += [f"没有说 {PROMPT_NAMES[kind]}" for kind in EXPECTED_PROMPTS.get(name, []) if kind not in types]
+        # 中途停靠时还要按楼层的, 说的是要按几楼, 不再说自己还没到
+        origin = self.prompts[0][3] if self.prompts else floor
+        if any(kind == ElevatorPrompt.PRESSING and here not in (origin, floor) for _, kind, _, here, _ in self.prompts):
+            types.add(ElevatorPrompt.GOING)
+        expected = [] if name in FREE_BY_ARM and "PRESS" in self.stages else EXPECTED_PROMPTS.get(name, [])
+        problems += [f"没有说 {PROMPT_NAMES[kind]}" for kind in expected if kind not in types]
         return problems
 
     def check_rides(self, name):
@@ -499,7 +508,7 @@ class ElevatorTrial(Node):
                  if kind in {prompt[1] for prompt in self.prompts}]
         if "STEP_OUT" in self.stages:
             notes.append("中途出来过")
-        if name in EXPECTED and EXPECTED[name] not in self.stages:
+        if name in EXPECTED and EXPECTED[name] not in self.stages and not (name in FREE_BY_ARM and "PRESS" in self.stages):
             notes.append(f"没有经过 {EXPECTED[name]}")
             ok = False
         if name in FORBIDDEN and FORBIDDEN[name] in self.stages:
