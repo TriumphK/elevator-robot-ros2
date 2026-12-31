@@ -172,8 +172,8 @@ public:
         double watch_width = 1.5;    // 左右各多宽以内的人 m
         double rest_time = 1.5;      // 从里面出来的人，在门口停了这么久，就是走不过去 s
         double turn_gap = 0.10;      // 在轿厢里原地转身时，车头的角离旁边的人至少多远 m
-        double press_gap = 0.15;     // 停下按按钮时，车身离旁边的人至少多远 m。激光照到的是腿，身子还要宽一些
-        double facing_angle = 0.6;   // 和正对着门差不到这么多，就算朝着门 rad
+        double press_gap = 0.15; // 按按钮时，车身离旁边的人至少多远 m。激光照到的是腿，身子更宽
+        double facing_angle = 0.6; // 和正对着门差不到这么多，就算朝着门 rad
     };
 
     DoorwayMonitor() = default;
@@ -1016,9 +1016,9 @@ private:
         const auto get_distance = [&](const Point2D& point)
         {
             const Pose2D local = relative_to(tracked_pose, {point.x, point.y, 0.0});
-            return std::hypot(std::max({2.0 * size.body_center - size.robot_radius - local.x, 0.0,
-                                        local.x - size.robot_radius}),
-                              std::max(std::fabs(local.y) - size.robot_width / 2.0, 0.0));
+            return std::hypot(
+                std::max({2.0 * size.body_center - size.robot_radius - local.x, 0.0, local.x - size.robot_radius}),
+                std::max(std::fabs(local.y) - size.robot_width / 2.0, 0.0));
         };
         // 他已经站得更近了，就按现在这么近算
         const double gap = std::clamp(get_distance(from) - half_width, 0.0, params.person_gap);

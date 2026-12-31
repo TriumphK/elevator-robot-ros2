@@ -235,11 +235,11 @@ public:
         std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
         std::vector<bool> beside_taken{false, false};  // 门边的每个位置有没有站着人
         bool goal_taken = false;                       // 正在去的位置上站着人
-        bool panel_taken = false;  // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
-        bool panel_free = false;   // 在厅外看，轿厢里的面板前面空着，去得了
-        int panel_spot = 0;        // 轿厢里有几个地方按得到按钮，现在能用第几个。正要去的还能用，就还是它
+        bool panel_taken = false; // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
+        bool panel_free = false;  // 在厅外看，轿厢里的面板前面空着，去得了
+        int panel_spot = 0;       // 轿厢里按得到按钮的地方有几个，现在用第几个
         bool panel_in_the_way = false; // 那个地方在门的正前方，别人不好进出
-        bool facing_panel = false; // 在轿厢里，就停在面板前面，朝着它，不用挪就按得到
+        bool facing_panel = false;     // 在轿厢里，就停在面板前面，朝着它，不用挪就按得到
 
         DoorwayMonitor::Traffic traffic; // 门口的人往哪边走
         // 导航和机械臂的结果，各只报一次
