@@ -138,6 +138,9 @@ EXPECTED.update({name: "PRESS" for name in CASES if name.startswith("arm")})
 FORBIDDEN = {"boarding": "STEP_OUT", "first_out": "STEP_OUT", "via_in": "STEP_OUT", "via_out": "STEP_OUT",
              "doorside": "LET_GO"}
 
+# 这些项目里有人要在中途下, 最后他真的要在那一层的厅外
+LEAVING = ("step_out", "via_out")
+
 # 后相机、三维激光还有一个是好的, 应该照样倒着进
 BACKWARD = {"back_camera_lost", "back_lidar3d_lost"}
 
@@ -182,6 +185,7 @@ class ElevatorTrial(Node):
         self.names = list(self.floors)
         self.cabin = building["elevator"]["pose"]
         self.robot = None
+        self.people = []       # 每个乘客现在离轿厢中心多远, 多高
         self.elevator_floor = 0
         self.height = 0.0
         self.elevator_height = None    # 机器人在轿厢里时, 轿厢的高度
@@ -295,6 +299,7 @@ class ElevatorTrial(Node):
 
     def people_cb(self, msg):
         """这一趟里离人最近的时候, 车体和人之间还有多远"""
+        self.people = [(math.hypot(pose.position.x - self.cabin[0], pose.position.y - self.cabin[1]), pose.position.z) for pose in msg.poses]
         if self.robot is None:
             return
         height = self.floors[self.names[self.robot_floor]]["height"] if self.elevator_height is None else self.elevator_height
@@ -499,6 +504,9 @@ class ElevatorTrial(Node):
             ok = False
         if name in FORBIDDEN and FORBIDDEN[name] in self.stages:
             notes.append(f"不应该经过 {FORBIDDEN[name]}")
+            ok = False
+        if name in LEAVING and not any(far > 1.5 and abs(z - self.floors[via]["height"]) < 1.0 for far, z in self.people):
+            notes.append(f"要下的人没有在 {via} 下去")
             ok = False
         if name in BACKWARD and any(not boarding["back"] for boarding in self.boardings):
             notes.append("没有倒着进")
