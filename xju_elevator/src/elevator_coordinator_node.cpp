@@ -938,15 +938,16 @@ private:
 
     // 去按按钮的位置。已经在那里了，只是朝向没有对准，就在原地转正，不用为几厘米来回挪
     // missed 是刚才没有按到。导航离目标 0.2 m 就算走到了，左右偏得多，机械臂够不着，停在原地再按多少次也没有用：
-    // 沿着墙挪回去，多指 0.15 m，走过去就正好
+    // 沿着墙挪回去。目标要指到另一边去，走到它旁边停下来，正好就在 pose 前后；离得不到 0.2 m 导航也不会动
     Pose2D line_up(const Pose2D& pose, bool missed = false) const
     {
         const Pose2D here = compose(floors[floor.index].elevator, robot);
         const Pose2D local = relative_to(pose, here); // x 朝着墙，y 沿着墙
         const double distance = std::hypot(local.x, local.y);
-        if (missed && distance < 0.4 && std::fabs(local.y) > 0.08)
+        if (missed && distance < 0.4 && std::fabs(local.y) > 0.03)
         {
-            return compose(pose, {local.x, local.y > 0.0 ? -0.15 : 0.15, 0.0});
+            const double over = std::max(0.15, 0.25 - std::fabs(local.y));
+            return compose(pose, {local.x, local.y > 0.0 ? -over : over, 0.0});
         }
         return distance < 0.2 ? Pose2D{here.x, here.y, pose.yaw} : pose;
     }
