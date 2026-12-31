@@ -167,8 +167,8 @@ public:
                     look(msg, back);
                 });
             look_back_pub_ = this->create_publisher<std_msgs::msg::Bool>("look_back", latched);
-            controller_pub_ = this->create_publisher<std_msgs::msg::String>("controller_selector", latched);
         }
+        controller_pub_ = this->create_publisher<std_msgs::msg::String>("controller_selector", latched);
         floor_sub_ = this->create_subscription<FloorState>(
             "elevator/floor_state", latched, [this](const FloorState::ConstSharedPtr msg) { floor = *msg; });
         ride_sub_ = this->create_subscription<RideState>("elevator/ride_state", latched,
@@ -237,6 +237,7 @@ private:
     void finish(bool success, const std::string& message)
     {
         navigator.cancel_goal();
+        use_controller(hall_controller); // 不乘电梯了，别的导航还用平时的
         arm.cancel_goal();
         pressing = false;
         send_command(RideCoordinator::Command()); // 不用电梯了
@@ -674,10 +675,10 @@ private:
                 break;
             case RideCoordinator::Move::TO_CABIN:
                 send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
-                          out.backward || in.in_cabin);
+                          out.backward);
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
-                send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout, true);
+                send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
                 break;
             case RideCoordinator::Move::BACK_IN:
                 send_goal(compose(floors[floor.index].elevator, parked), move_timeout, true);
@@ -690,7 +691,7 @@ private:
                 break;
             case RideCoordinator::Move::TO_CABIN_PANEL:
                 send_goal(line_up(compose(floors[floor.index].elevator, panels[out.option])), move_timeout,
-                          out.backward || in.in_cabin);
+                          out.backward);
                 break;
             case RideCoordinator::Move::CANCEL:
                 stop_moving();
@@ -949,17 +950,23 @@ private:
         goal.pose.pose.position.y = pose.y;
         goal.pose.pose.orientation.z = std::sin(pose.yaw / 2.0);
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
-        if (enter_backward)
-        {
-            // 行为树里的 ControllerSelector 按它换控制器。就在原地转的也用 cabin_controller，它往近的那边直接转过去：
-            // FollowPath 要先转到对着路，终点就在脚下时路朝哪边是乱的，有时多转大半圈，从旁边的人跟前扫过去
-            std_msgs::msg::String msg;
-            msg.data = move_in_out || is_near(pose, 0.1) ? cabin_controller : hall_controller;
-            controller_pub_->publish(msg);
-        }
+        // 倒着进、往前出用 cabin_controller，它能倒着走。在轿厢里挪动、就在原地转的也用它，往近的那边转：
+        // FollowPath 要先转到对着路，终点就在脚下时路朝哪边是乱的，有时多转大半圈，从旁边的人跟前扫过去
+        const Pose2D place = relative_to(floors[floor.index].elevator, pose);
+        const bool nearby = is_near(pose, 0.1) || (floor.in_cabin && size.is_inside(place, 0.0));
+        const std::string& controller = nearby || (enter_backward && move_in_out) ? cabin_controller : hall_controller;
+        use_controller(controller);
         navigator.send_goal(goal);
-        RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f%s.", pose.x, pose.y, pose.yaw,
-                    move_in_out ? ", into, inside or out of the cabin" : "");
+        RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f by %s.", pose.x, pose.y, pose.yaw,
+                    controller.c_str());
+    }
+
+    // 行为树里的 ControllerSelector 按它换控制器
+    void use_controller(const std::string& name)
+    {
+        std_msgs::msg::String msg;
+        msg.data = name;
+        controller_pub_->publish(msg);
     }
 
     // 离这个位置多近，地图坐标
@@ -1264,7 +1271,7 @@ private:
     double cancel_time = 0.0;
     double move_deadline = 0.0;
     Pose2D move_goal;
-    bool move_in_out = false;        // 在进出轿厢
+    bool move_in_out = false;        // 倒着进或者往前出，正对着门走
     int resends = 0;                 // 同一个目标重发了几次
     std::vector<bool> waiting_taken; // 每个候梯点有没有站着人
     std::vector<bool> beside_taken;  // 门边的每个位置有没有站着人
