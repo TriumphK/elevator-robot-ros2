@@ -13,8 +13,8 @@ controller_server:
       rotate_to_heading_angular_vel: 0.8
       angular_dist_threshold: 0.35    # 门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
       angular_disengage_threshold: 0.15
-    # 倒着进、往前出轿厢，elevator.yaml 里 enter_backward 打开时用。和 FollowPath 一样，只有几处不同：
-    #   车头、车尾哪一头离路近就用哪一头，MPPI 可以倒着走，去掉了偏爱往前走的 PreferForwardCritic
+    # 倒着进、往前出轿厢，elevator.yaml 里 enter_backward 打开时用；在轿厢里挪动、就在原地转身，一直用它。和 FollowPath 一样，只有几处不同：
+    #   车头、车尾哪一头合适就用哪一头，MPPI 可以倒着走，去掉了偏爱往前走的 PreferForwardCritic
     #   门边站着人时，进出都要绕一个小弯。用 FollowPath 的参数，有时会停在门口几秒到几十秒，所以改了后面写明的五个
     CabinPath:
       plugin: "xju_pnc::EitherEndController"
