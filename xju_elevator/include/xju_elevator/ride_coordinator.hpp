@@ -821,8 +821,9 @@ private:
         }
         enter(State::ENTERING);
         go_spot(where, out);
+        // 只剩门的正前方按得到时，旁边还有停车位的话先停过去，不挡着后面的人
         if (params.enter_to_panel && in.control == Control::ARM && in.panel_free &&
-            (!in.panel_in_the_way || in.spot_in_the_way || !is_anyone_waiting(in)))
+            (!in.panel_in_the_way || in.spot_in_the_way))
         {
             // 要自己按楼层，直接停到面板前面。倒着进、又没有别人时，停得离门的中线近一些：不用给谁留路，少绕、少转一点。
             // 正着进是斜着走过来的，本来就顺路，不用改

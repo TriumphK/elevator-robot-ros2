@@ -1221,25 +1221,25 @@ TEST_F(CoordinatorTest, EnterToPanel)
                                         Move::TO_EXIT}));
 }
 
-// 面板前面旁边站着人，换一个按得到的地方。要是在门的正前方，外面还有人在等，就先停到旁边，不挡着他们
+// 面板旁边站着人，直接停到另一个按得到的地方。那里在门的正前方的话，停车位也只剩那里才去，不然先停到旁边，不挡着后面的人
 TEST_F(CoordinatorTest, EnterToAnotherPanelSpot)
 {
-    for (const bool waiting : {false, true})
+    for (const bool panel_front : {false, true})
     {
-        for (const bool only_front : {false, true})
+        for (const bool spot_front : {false, true})
         {
             in = RideCoordinator::Input();
-            in.exit_clear = in.out_of_door = in.panel_free = in.people_present = in.panel_in_the_way = true;
+            in.exit_clear = in.out_of_door = in.panel_free = in.people_present = true;
             in.door = DoorState::CLOSED;
             in.control = Control::ARM;
             in.panel_spot = 2;
-            in.spot_in_the_way = only_front;
-            in.waiting_taken = {false, waiting};
+            in.panel_in_the_way = panel_front;
+            in.spot_in_the_way = spot_front;
             coordinator.start(2, false);
             run_until(State::WAIT_CALL);
             in.door = DoorState::OPEN;
             run_until(State::ENTERING);
-            const bool direct = !waiting || only_front;
+            const bool direct = !panel_front || spot_front;
             EXPECT_EQ(coordinator.is_to_panel(), direct);
             EXPECT_EQ(moves.back(), direct ? Move::TO_CABIN_PANEL : Move::TO_CABIN);
             EXPECT_EQ(coordinator.get_panel_spot(), direct ? 2 : -1);
