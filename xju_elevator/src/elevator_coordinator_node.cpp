@@ -171,7 +171,7 @@ public:
             "elevator/car_state", latched, [this](const ElevatorCar::ConstSharedPtr msg) { car = *msg; });
         correction_sub_ = this->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
             "initialpose", 5, [this](const geometry_msgs::msg::PoseWithCovarianceStamped::ConstSharedPtr)
-            { correction_time = this->now().seconds(); });
+            { correction_time = align_time = this->now().seconds(); });
         health_sub_ = this->create_subscription<SensorHealth>(
             "sensor_health", latched, [this](const SensorHealth::ConstSharedPtr msg) { health = *msg; });
         server_ = rclcpp_action::create_server<GoToFloor>(
@@ -308,6 +308,7 @@ private:
         // 自己动没动只看里程计，定位修正也会让位姿变
         const Pose2D here = relative_to(odom, base);
         const bool moving = has_odom && is_changed(last_here, here, 0.01, 0.01);
+        move_time = moving ? time : move_time;
         if (has_odom && std::hypot(here.x - last_here.x, here.y - last_here.y) > 0.05 * (time - scan_time))
         {
             roll_time = time;
@@ -423,7 +424,10 @@ private:
         // 感觉不到升降时，门关着就当作在走
         const bool moving = is_riding() || (!can_feel() && doorway.get_door() == DoorState::CLOSED);
         track_time = this->now().seconds();
-        doorway.track(scan, laser, robot, odom, moving, track_time, track_time - correction_time < 1.0);
+        // 定位刚重新对准过，或者自己刚转完身、还在修正，就换成新的位姿。站久了再变，多半是定位自己在漂，不管它
+        const bool corrected =
+            track_time - align_time < 1.0 || (track_time - correction_time < 1.0 && track_time - move_time < 4.0);
+        doorway.track(scan, laser, robot, odom, moving, track_time, corrected);
     }
 
     // 看门口的人往哪边走。换地图的时候位姿对不上，先不看
@@ -1251,6 +1255,8 @@ private:
     double track_time = -1e9;      // 上次看轿厢里的人想不想出去的时间
     double watch_time = -1e9;      // 上次看门口的人往哪边走的时间
     double correction_time = -1e9; // 上次修正定位的时间
+    double align_time = -1e9;      // 上次用激光重新对准定位的时间
+    double move_time = -1e9;       // 上次自己在动的时间，转身也算
     Pose2D last_odom;              // 那时候里程计坐标系在地图里的位姿
     Pose2D last_here;              // 上一帧激光时，机器人在里程计坐标系里的位姿
     double roll_time = -1e9;       // 上次看到自己走得比 0.05 m/s 快是什么时候
