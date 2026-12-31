@@ -423,7 +423,7 @@ private:
         // 感觉不到升降时，门关着就当作在走
         const bool moving = is_riding() || (!can_feel() && doorway.get_door() == DoorState::CLOSED);
         track_time = this->now().seconds();
-        doorway.track(scan, laser, robot, odom, moving, track_time);
+        doorway.track(scan, laser, robot, odom, moving, track_time, track_time - correction_time < 1.0);
     }
 
     // 看门口的人往哪边走。换地图的时候位姿对不上，先不看

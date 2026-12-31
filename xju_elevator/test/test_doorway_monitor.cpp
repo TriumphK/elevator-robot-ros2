@@ -201,16 +201,18 @@ protected:
                 change(t);
             }
             const Pose2D mount{0.1, 0.0, 0.0};
-            const Pose2D guess{robot.x + drift.x * t, robot.y + drift.y * t, robot.yaw}; // 定位会漂
+            const Pose2D guess{robot.x + error.x + drift.x * t, robot.y + error.y + drift.y * t, robot.yaw + error.yaw};
             monitor.track(scene.scan(compose(robot, mount), true), mount, guess, compose({3.0, 2.0, 1.0}, robot),
-                          riding, time);
+                          riding, time, corrected);
             time += 0.1;
         }
     }
 
     Scene scene;
     DoorwayMonitor monitor;
-    Point2D drift; // 站着的时候，定位漂得多快 m/s
+    Point2D drift;          // 站着的时候，定位漂得多快 m/s
+    Pose2D error;           // 定位差多少
+    bool corrected = false; // 定位刚刚重新对准过
     double time = 0.0;
 };
 } // namespace
@@ -603,6 +605,45 @@ TEST_F(DoorwayTest, StuckBehindOthers)
     track(robot, 1.0, [&](double) { move(0.0); });
     track(robot, 4.0, move);
     EXPECT_LT(monitor.get_stuck_time(), 0.1);
+}
+
+// 在轿厢里转过身，朝向差了 7°，到站以后才对准：侧壁不能一直当成站在里面的人
+TEST_F(DoorwayTest, CorrectedAfterRide)
+{
+    const Pose2D robot{0.2, -0.3, 0.3};
+    error = {0.0, -0.04, 0.13};
+    track(robot, 2.0, nullptr, true);
+    track(robot, 1.5);
+    EXPECT_TRUE(monitor.is_anyone_inside());
+    error = Pose2D();
+    corrected = true;
+    track(robot, 1.0);
+    corrected = false;
+    track(robot, 4.0);
+    EXPECT_FALSE(monitor.is_anyone_inside());
+    EXPECT_DOUBLE_EQ(monitor.get_stuck_time(), 0.0);
+}
+
+// 他正往外走的时候定位对准了，看到的都挪了几厘米：后来被挡住，还是看得出来。一直站着的不算
+TEST_F(DoorwayTest, CorrectedWhileWalking)
+{
+    const Pose2D robot{0.15, 0.0, 0.0};
+    for (const bool walks : {true, false})
+    {
+        monitor.reset();
+        const auto move = [&](double t)
+        { scene.people = {{walks ? -0.5 + 0.5 * std::clamp(t, 0.0, 1.2) : -0.5, -0.5, 0.25}}; };
+        error = {0.03, -0.03, 0.1};
+        track(robot, 1.0, [&](double) { move(0.0); });
+        track(robot, 0.6, move);
+        error = Pose2D();
+        corrected = true;
+        track(robot, 1.0, [&](double t) { move(0.6 + t); });
+        corrected = false;
+        track(robot, 2.0);
+        EXPECT_EQ(monitor.get_stuck_time() > 1.0, walks);
+        EXPECT_EQ(monitor.get_stuck_time() > 0.0, walks);
+    }
 }
 
 // 自己站着没动，定位慢慢漂了二十几厘米：不能当成自己在动，也不能当成人在动

@@ -407,6 +407,10 @@ class ElevatorTrial(Node):
                 left = abs(elevator_height - height[floor]) if elevator_height is not None else math.inf
                 if left > min(abs(value - height[floor]) for key, value in height.items() if key != floor) + 0.5:
                     problems.append(f"还差 {left:.1f} m 就说快到了")
+        # 中途停靠时还要按楼层的, 说的是要按几楼, 不再说自己还没到
+        origin = self.prompts[0][3] if self.prompts else floor
+        if any(kind == ElevatorPrompt.PRESSING and here not in (origin, floor) for _, kind, _, here, _ in self.prompts):
+            types.add(ElevatorPrompt.GOING)
         problems += [f"没有说 {PROMPT_NAMES[kind]}" for kind in EXPECTED_PROMPTS.get(name, []) if kind not in types]
         return problems
 

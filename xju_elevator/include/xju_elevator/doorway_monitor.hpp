@@ -395,8 +395,9 @@ public:
     // mount 是激光装在车上的哪里，odom 是里程计给的位姿，riding 是电梯在走
     // 走的时候、自己在动的时候一直重新开始，这期间挪了位置不算。自己动没动只看里程计，站着的时候也按刚停下时的位姿算：
     // 定位自己会漂几厘米，按它算，站着的人看起来也在动
+    // corrected 是定位刚刚重新对准过，换成新的位姿：在轿厢里转过身，朝向会差好几度，侧壁看起来就像站在里面的人
     void track(const sensor_msgs::msg::LaserScan& scan, const Pose2D& mount, const Pose2D& robot, const Pose2D& odom,
-               bool riding, double time)
+               bool riding, double time, bool corrected = false)
     {
         const Pose2D step = relative_to(parked_odom, odom);
         const bool restart = riding || !parked || std::hypot(step.x, step.y) > params.own_distance ||
@@ -404,6 +405,18 @@ public:
         if (restart)
         {
             parked = true;
+            parked_pose = robot;
+            parked_odom = odom;
+        }
+        else if (corrected)
+        {
+            const Pose2D before = compose(parked_pose, relative_to(parked_odom, odom));
+            tracker.move(
+                [&](const Point2D& p)
+                {
+                    const Pose2D place = compose(robot, relative_to(before, {p.x, p.y, 0.0}));
+                    return Point2D{place.x, place.y};
+                });
             parked_pose = robot;
             parked_odom = odom;
         }

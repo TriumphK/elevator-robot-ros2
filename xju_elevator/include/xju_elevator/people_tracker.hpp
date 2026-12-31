@@ -66,6 +66,20 @@ public:
         }
     }
 
+    // 自己的定位修正了一下，同一个地方的坐标变了，人没有动。change 把原来的坐标换成现在的，走了多远、停了多久接着算
+    void move(const std::function<Point2D(const Point2D&)>& change)
+    {
+        for (Track& track : tracks)
+        {
+            const double left = get_left(track.position);
+            track.position = change(track.position);
+            track.rest = change(track.rest);
+            const double shift = get_left(track.position) - left;
+            track.first += shift;
+            track.nearest += shift;
+        }
+    }
+
     // 看到的都挪了位置，和刚才的对不上了
     void reset()
     {
