@@ -674,10 +674,10 @@ private:
                 break;
             case RideCoordinator::Move::TO_CABIN:
                 send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
-                          out.backward);
+                          out.backward || in.in_cabin);
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
-                send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
+                send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout, true);
                 break;
             case RideCoordinator::Move::BACK_IN:
                 send_goal(compose(floors[floor.index].elevator, parked), move_timeout, true);
@@ -951,14 +951,15 @@ private:
         goal.pose.pose.orientation.w = std::cos(pose.yaw / 2.0);
         if (enter_backward)
         {
-            // 行为树里的 ControllerSelector 按它换控制器
+            // 行为树里的 ControllerSelector 按它换控制器。就在原地转的也用 cabin_controller，它往近的那边直接转过去：
+            // FollowPath 要先转到对着路，终点就在脚下时路朝哪边是乱的，有时多转大半圈，从旁边的人跟前扫过去
             std_msgs::msg::String msg;
-            msg.data = move_in_out ? cabin_controller : hall_controller;
+            msg.data = move_in_out || is_near(pose, 0.1) ? cabin_controller : hall_controller;
             controller_pub_->publish(msg);
         }
         navigator.send_goal(goal);
         RCLCPP_INFO(this->get_logger(), "Navigate to %.2f %.2f %.2f%s.", pose.x, pose.y, pose.yaw,
-                    move_in_out ? ", in or out of the cabin" : "");
+                    move_in_out ? ", into, inside or out of the cabin" : "");
     }
 
     // 离这个位置多近，地图坐标
