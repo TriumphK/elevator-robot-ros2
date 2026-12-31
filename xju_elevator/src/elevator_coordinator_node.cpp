@@ -337,7 +337,7 @@ private:
         {
             doorway.rebase();
         }
-        // 在轿厢里朝着门时，身后哪里空着也要看，给后上来的人让位置时用
+        // 在轿厢里，前面的激光看不到的地方也要看：身后哪里空着，转身会不会碰到旁边的人
         const bool looking = floor.in_cabin && !behind.empty();
         doorway.update(views, robot, time, is_facing_away(), looking ? &behind.back() : nullptr);
         scan_time = time;
@@ -354,7 +354,7 @@ private:
     {
         Pose2D laser;
         const bool blank = std::all_of(scan->ranges.begin(), scan->ranges.end(), [](float r) { return std::isnan(r); });
-        if (!enter_backward || blank || !get_pose(odom_frame, scan->header.frame_id, laser))
+        if (blank || !get_pose(odom_frame, scan->header.frame_id, laser))
         {
             return;
         }
