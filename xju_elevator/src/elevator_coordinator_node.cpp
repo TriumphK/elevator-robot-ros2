@@ -947,7 +947,7 @@ private:
         const double short_by = (stop.y - robot.y) * side; // 离按钮远了多少
         if (missed && short_by > 0.03 && std::hypot(stop.x - robot.x, stop.y - robot.y) < 0.4)
         {
-            const double over = std::max(0.15, 0.25 - short_by);
+            const double over = std::max(0.05, 0.25 - short_by);
             return compose(floors[floor.index].elevator, {robot.x, stop.y + side * over, stop.yaw});
         }
         return std::hypot(stop.x - robot.x, stop.y - robot.y) < 0.2 ? Pose2D{here.x, here.y, pose.yaw} : pose;
