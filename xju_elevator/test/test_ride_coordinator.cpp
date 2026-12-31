@@ -476,10 +476,12 @@ TEST_F(CoordinatorTest, ArmMisses)
     run_until(State::GO_WAITING);
     EXPECT_EQ(presses.size(), 2U);
     EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_HALL_PANEL, Move::TO_BESIDE}));
+    EXPECT_EQ(std::vector<int>(options.begin(), options.begin() + 2), (std::vector<int>{0, 1})); // 第二次要走得准一些
     arm_ok = true;
     run_until(State::PRESS);
     run_until(State::WAIT_CALL);
     EXPECT_EQ(count(Move::TO_HALL_PANEL), 3);
+    EXPECT_EQ(options[3], 0);
 }
 
 // 走到了，但是车还在滑：停住了再伸手
@@ -1089,15 +1091,11 @@ TEST_F(CoordinatorTest, TurnWhenHeMoves)
     EXPECT_TRUE(in.facing_door);
 }
 
-// 到站了还没有转过来，他还站在旁边：请他让。只挪开一点的，过一会儿慢慢转出去
+// 到站了还没有转过来，他还站在旁边：请他让。他只挪开一点，再等一会儿，还是只有这么宽就转出去
 TEST_F(CoordinatorTest, AskBeforeTurning)
 {
-    in.control = Control::ARM;
     enter_cabin();
-    in.door = DoorState::CLOSED;
-    run_until(State::PRESS);
-    run_until(State::WAIT_FLOOR);
-    in.turn_clear = in.turn_tight = false;
+    in.facing_door = in.turn_clear = in.turn_tight = false;
     ride_to(2);
     run_until(State::YIELD_EXIT);
     run(4.0);
@@ -1107,6 +1105,25 @@ TEST_F(CoordinatorTest, AskBeforeTurning)
     run(1.0);
     EXPECT_EQ(count(Move::TO_EXIT), 0);
     run_until(State::EXITING, 3.0);
+    run_until(State::DONE);
+}
+
+// 用机械臂时没有人请电梯等着，门几秒就关：他挪开一点就马上转出去
+TEST_F(CoordinatorTest, TurnBeforeDoorCloses)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.turn_clear = in.turn_tight = false;
+    ride_to(2);
+    run_until(State::YIELD_EXIT);
+    run(2.0);
+    EXPECT_EQ(count(Move::TO_EXIT), 0);
+    in.turn_tight = true;
+    run(0.3);
+    EXPECT_EQ(count(Move::TO_EXIT), 1);
     run_until(State::DONE);
 }
 
@@ -1124,6 +1141,36 @@ TEST_F(CoordinatorTest, TurnAfterAsking)
     EXPECT_TRUE(said(Prompt::MAKE_WAY));
     run_until(State::EXITING, 6.0);
     run_until(State::DONE);
+}
+
+// 旁边站着人，一直没有转过来，到站时没有出去：还对着面板，不用再挪，马上再按一次。按不到才重新对准
+TEST_F(CoordinatorTest, PressWithoutMoving)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.facing_panel = true;
+    in.turn_clear = in.turn_tight = false;
+    ride_to(2);
+    for (const bool reachable : {true, false})
+    {
+        run_until(State::YIELD_EXIT);
+        run(1.0);
+        in.door = DoorState::CLOSED;
+        run_until(State::WAIT_DOOR);
+        const int moved = count(Move::TO_CABIN_PANEL);
+        const size_t pressed = presses.size();
+        arm_ok = reachable;
+        run_until(State::PRESS, 2.0);
+        run(2.5);
+        EXPECT_EQ(presses.size(), pressed + 1);
+        EXPECT_EQ(count(Move::TO_CABIN_PANEL), moved);
+        run(3.0);
+        EXPECT_EQ(count(Move::TO_CABIN_PANEL), reachable ? moved : moved + 1);
+        in.door = DoorState::OPEN;
+    }
 }
 
 // 轿厢里的面板前面空着：进去直接停到那里，马上按，不先停好再过去

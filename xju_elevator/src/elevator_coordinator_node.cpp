@@ -605,6 +605,7 @@ private:
         in.goal_taken = goal_taken;
         in.panel_taken = panel_taken;
         in.panel_free = seeing && !floor.in_cabin && doorway.get_panel() == SpotState::FREE;
+        in.facing_panel = floor.in_cabin && (is_lined_up(cabin_panel) || is_lined_up(alone_panel));
         in.move_result = get_move_result(time);
         in.press_result = get_press_result();
         if (in.control != last_control)
@@ -649,7 +650,7 @@ private:
                 send_goal(floors[floor.index].exit, move_timeout, in.facing_door);
                 break;
             case RideCoordinator::Move::TO_HALL_PANEL:
-                send_goal(line_up(floors[floor.index].panel), move_timeout);
+                send_goal(line_up(floors[floor.index].panel, out.option == 1), move_timeout);
                 break;
             case RideCoordinator::Move::TO_CABIN_PANEL:
                 send_goal(line_up(compose(floors[floor.index].elevator, out.option == 1 ? alone_panel : cabin_panel)),
@@ -932,10 +933,25 @@ private:
     }
 
     // 去按按钮的位置。已经在那里了，只是朝向没有对准，就在原地转正，不用为几厘米来回挪
-    Pose2D line_up(const Pose2D& pose) const
+    // again 是刚才没有按到。导航离目标 0.2 m 就算走到了，偏得多了机械臂够不着，停在原地再按多少次也没有用：
+    // 往前多指 0.15 m，走过去就正好停在那里
+    Pose2D line_up(const Pose2D& pose, bool again = false) const
     {
         const Pose2D here = compose(floors[floor.index].elevator, robot);
-        return is_near(pose, 0.2) ? Pose2D{here.x, here.y, pose.yaw} : pose;
+        const double distance = std::hypot(pose.x - here.x, pose.y - here.y);
+        if (again && distance > 0.1 && distance < 0.3)
+        {
+            const double scale = 1.0 + 0.15 / distance;
+            return {here.x + scale * (pose.x - here.x), here.y + scale * (pose.y - here.y), pose.yaw};
+        }
+        return distance < 0.2 ? Pose2D{here.x, here.y, pose.yaw} : pose;
+    }
+
+    // 已经停在轿厢里的这个位置，朝向也差不多，机械臂按得到。电梯坐标
+    bool is_lined_up(const Pose2D& pose) const
+    {
+        return std::hypot(robot.x - pose.x, robot.y - pose.y) < 0.2 &&
+               std::fabs(normalize_angle(robot.yaw - pose.yaw)) < 0.35;
     }
 
     void stop_moving()

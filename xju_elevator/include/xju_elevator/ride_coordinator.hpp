@@ -150,7 +150,7 @@ public:
         TO_DOOR_SIDE, // 去第 option 个停车位，但是朝着门的方向停，准备出去
         BACK_IN,      // 想出去让人，没有出去成，倒回刚才停的地方
         TO_EXIT,
-        TO_HALL_PANEL,
+        TO_HALL_PANEL,  // option 是 1 就走得准一些，刚才停偏了、没有按到时用
         TO_CABIN_PANEL, // option 是 1 就停得离门的中线近一些，倒着进、没有别人时用
         CANCEL
     };
@@ -234,8 +234,10 @@ public:
         std::vector<bool> waiting_taken{false, false}; // 每个候梯点有没有站着人
         std::vector<bool> beside_taken{false, false};  // 门边的每个位置有没有站着人
         bool goal_taken = false;                       // 正在去的位置上站着人
-        bool panel_taken = false; // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
-        bool panel_free = false;  // 在厅外看，轿厢里的面板前面空着，去得了
+        bool panel_taken = false;  // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
+        bool panel_free = false;   // 在厅外看，轿厢里的面板前面空着，去得了
+        bool facing_panel = false; // 在轿厢里，就停在面板前面，朝着它，不用挪就按得到
+
         DoorwayMonitor::Traffic traffic; // 门口的人往哪边走
         // 导航和机械臂的结果，各只报一次
         MoveResult move_result = MoveResult::NONE;
@@ -448,7 +450,7 @@ private:
     {
         if (in.control == Control::ARM)
         {
-            go_panel(out, false);
+            go_panel(in, out, false);
         }
         else
         {
@@ -633,7 +635,7 @@ private:
             }
             else if ((free_time += in.dt) > params.taken_time / 2.0)
             {
-                go_panel(out, false);
+                go_panel(in, out, false);
             }
         }
         else if (at_panel && state_time > params.panel_time)
@@ -932,9 +934,14 @@ private:
     }
 
     // ---------- 机械臂 ----------
-    void go_panel(Output& out, bool inside)
+    void go_panel(const Input& in, Output& out, bool inside)
     {
         prepare_press(inside);
+        if (inside && in.facing_panel)
+        {
+            enter(State::PRESS); // 按完一直没有转过来，还在面板前面，不用再挪。按不到会重新对准
+            return;
+        }
         panel_option = 0;
         move_to_panel(out);
     }
@@ -1037,6 +1044,7 @@ private:
             if (press_retries > 0 && !lined_up)
             {
                 lined_up = true;
+                panel_option = panel_inside ? panel_option : 1;
                 move_to_panel(out); // 多半是没有对准：刚转完身时定位差得多，过了这一会儿准了，再对一次
                 return;
             }
@@ -1107,7 +1115,7 @@ private:
             }
             else if (press_wait <= 0.0)
             {
-                go_panel(out, true);
+                go_panel(in, out, true);
             }
             press_wait -= in.dt;
         }
@@ -1314,7 +1322,7 @@ private:
         else if (in.control == Control::ARM && door == DoorState::CLOSED && state_time > 30.0)
         {
             // 按目标楼层：门马上又开，就是已经到了；开走了，下一站再看
-            go_panel(out, true);
+            go_panel(in, out, true);
         }
     }
 
@@ -1346,7 +1354,7 @@ private:
             }
             else if (in.control == Control::ARM)
             {
-                go_panel(out, true); // 再按一次这一层，门就会开
+                go_panel(in, out, true); // 再按一次这一层，门就会开
             }
         }
         check_stranded(in, out);
@@ -1390,9 +1398,10 @@ private:
         else if (is_my_turn(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
             const bool squeeze = way_time > params.squeeze_time;
+            // 还没有朝着门，旁边站着人：没有人请电梯等着，门几秒就关，留得出一半的余量就转；有人请着的先等他让。
             // 请了两倍这么久他还挨着，多半是自己也走不动，正等着机器人出去：不再等，让导航慢慢转，快碰到时它会停
-            const bool can_turn =
-                in.facing_door || in.turn_clear || (squeeze && (in.turn_tight || way_time > 2.0 * params.squeeze_time));
+            const bool can_turn = in.facing_door || in.turn_clear || (in.turn_tight && (squeeze || !can_hold(in))) ||
+                                  way_time > 2.0 * params.squeeze_time;
             if (!in.facing_door && in.turn_clear && state_time < params.turn_timeout)
             {
                 face_door(in, out); // 朝着门才看得清外面
