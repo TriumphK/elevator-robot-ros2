@@ -93,7 +93,8 @@ public:
         person_margin = this->declare_parameter("person_margin", 0.3);
         // 在轿厢里按按钮可以停的地方，前面的先用。最后一个在门的正前方，会挡着别人，没有别人时却最快
         panels = {get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708})};
-        for (const Pose2D& pose : get_poses_parameter(*this, "spare_panel_poses", {{0.3, -0.3, -1.5708}}))
+        for (const Pose2D& pose : get_poses_parameter(*this, "spare_panel_poses",
+                                                       {{0.3, -0.3, -1.5708}, {0.38, -0.12, -1.5708}}))
         {
             panels.push_back(pose);
         }

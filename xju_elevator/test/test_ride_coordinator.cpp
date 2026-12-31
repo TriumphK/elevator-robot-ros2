@@ -530,7 +530,7 @@ TEST_F(CoordinatorTest, ArmMissesInCabin)
     EXPECT_EQ(presses.size(), 3U);
 }
 
-// 有人在用面板：退到旁边等，他走了再过去。先让他用，一直不走才请他让一下
+// 有人在用面板：退到旁边等，他走了再过去。先让他用，一直不走才请他让一下，再不行就请他帮着按
 TEST_F(CoordinatorTest, PanelBusy)
 {
     in.control = Control::ARM;
@@ -540,9 +540,12 @@ TEST_F(CoordinatorTest, PanelBusy)
     EXPECT_TRUE(said(Prompt::GO_FIRST));
     run(4.0);
     EXPECT_FALSE(said(Prompt::ASK_PANEL));
-    run(20.0);
-    EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+    run(5.0);
     EXPECT_TRUE(said(Prompt::ASK_PANEL));
+    EXPECT_FALSE(said(Prompt::CALL));
+    run(15.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+    EXPECT_TRUE(said(Prompt::CALL));
     EXPECT_TRUE(presses.empty());
     in.panel_taken = false;
     run_until(State::PRESS);
@@ -559,6 +562,9 @@ TEST_F(CoordinatorTest, CabinPanelBusy)
     EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
     EXPECT_TRUE(said(Prompt::GO_FIRST));
     EXPECT_TRUE(said(Prompt::ASK_PANEL));
+    EXPECT_FALSE(said(Prompt::SELECT_FLOOR));
+    run(8.0);
+    EXPECT_TRUE(said(Prompt::SELECT_FLOOR));
     EXPECT_TRUE(presses.empty());
     in.panel_taken = false;
     run_until(State::PRESS);

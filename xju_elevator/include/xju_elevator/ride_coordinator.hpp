@@ -1054,11 +1054,13 @@ private:
         }
     }
 
-    // 有人在用面板，等他走开。一直不走，就请他让一下
+    // 有人在用面板，等他走开。一直不走，就请他让一下，再不行就请他帮着按，他就站在按钮旁边。两句轮着说
     void wait_panel(const Input& in, Output& out)
     {
         panel_wait += in.dt;
-        say(out, panel_wait > params.ask_panel_time ? Prompt::ASK_PANEL : Prompt::GO_FIRST);
+        const int turn = static_cast<int>((panel_wait - params.ask_panel_time) / params.prompt_period);
+        const Prompt help = in.in_cabin ? Prompt::SELECT_FLOOR : Prompt::CALL;
+        say(out, panel_wait < params.ask_panel_time ? Prompt::GO_FIRST : turn % 2 == 0 ? Prompt::ASK_PANEL : help);
     }
 
     void update_press(const Input& in, Output& out)
