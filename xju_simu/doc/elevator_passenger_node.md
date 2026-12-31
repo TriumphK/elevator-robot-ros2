@@ -44,7 +44,7 @@ ros2 topic pub --once /elevator_sim/scene std_msgs/msg/String "{data: full F1 F3
 
 最多 4 个人，由 `elevator_building.yaml` 的 `passengers` 决定。
 
-- 走路时会绕开机器人，实在绕不过去就停下，等它让开。他们互相之间不避让
+- 走路时会绕开机器人，实在绕不过去就停下，等它让开。要去的地方正好停着机器人，走到它旁边就算到了。他们互相之间不避让
 - 他们只是会移动的圆柱体，激光和相机都看得见
 
 ### 参数

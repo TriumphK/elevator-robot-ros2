@@ -109,7 +109,7 @@ Nav2 的速度先发到 `/cmd_vel_smoothed`，由 `sensor_guard` 检查以后再
    | `park_spots` | 轿厢里可以停的位置，从前往后找第一个空着的。轿厢大小不一样时要改，离墙至少 0.45 m，不然掉不了头 |
    | `waiting_offsets`、`beside_offsets`、`look_offset`、`exit_offset` | 候梯点、门边（用机械臂时在这里等）、门前面、出梯点，一般不用改。候梯点、门边那里有东西，就给那一层单独写 `waiting_poses`、`beside_poses` |
    | `lift_floor` | 电梯那边怎么叫这一层，和楼层名一样就不用写 |
-   | `panel_offset`、`cabin_panel_pose`、`alone_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙。后两个都在轿厢里，最后一个是倒着进、没有别人时用的，[怎么选](elevator_coordinator_node.md#用机械臂时停在哪里) |
+   | `panel_offset`、`cabin_panel_pose`、`spare_panel_poses`、`alone_panel_pose` | 用机械臂按按钮时停在哪里，正对着面板那面墙。后三个都在轿厢里：平时用的，旁边站着人时换的，倒着进、没有别人时用的，[怎么选](elevator_coordinator_node.md#用机械臂时停在哪里) |
    | `pa_per_meter` | 0 表示按测到的气压算，一般不用改 |
 
 3. **贴标签**：每一层正对电梯门、从轿厢里看得到的地方贴一张 AprilTag 36h11，编号每层不同，改 `config/elevator_tag.yaml` 里的编号和边长。0 到 5 号的图片在 `xju_simu/media/textures/`，可以直接打印，其他编号从 [apriltag-imgs](https://github.com/AprilRobotics/apriltag-imgs) 下载。不贴也能用，把 `tag` 设成 `false`，只靠高度和激光判断

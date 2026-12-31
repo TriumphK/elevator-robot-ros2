@@ -35,5 +35,6 @@ ros2 launch xju_elevator elevator_nodes_launch.py
 - 代价地图里三维激光的话题改成 `/obstacle_points`
 - 到点精度 0.2 m、0.15 rad 左右。轿厢只有 1.6 m，停得太偏会挡住别人，或者掉不了头
 - 转得快一些，0.8 rad/s 左右。进出电梯前后都要转身，太慢会一直占着电梯
+- 控制器有两个：平时用的和在轿厢里用的，名字写在 `hall_controller`、`cabin_controller`，行为树按话题 `/controller_selector` 换。只有一个的话，两个参数写成一样
 
 `config/elevator_nav.yaml` 就是照这些要求改的，可以参考。
