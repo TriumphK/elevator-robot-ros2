@@ -543,7 +543,7 @@ private:
             return seeing ? doorway.get_free_panel() : -1;
         }
         const int now = coordinator.get_panel_spot();
-        return seeing ? doorway.choose_panel(now) : std::max(now, 0);
+        return seeing ? doorway.choose_panel(now, coordinator.is_panel_tight()) : std::max(now, 0);
     }
 
     // 正好在门前面，别人不好进出

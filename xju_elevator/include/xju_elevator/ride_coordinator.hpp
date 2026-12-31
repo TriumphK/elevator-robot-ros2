@@ -293,6 +293,12 @@ public:
         return entering || pressing ? panel_option : -1;
     }
 
+    // 请站在面板前面的人让了，还没有让开：只留一半的余量就去按
+    bool is_panel_tight() const
+    {
+        return tight_panel;
+    }
+
     // 失败的原因
     const std::string& get_reason() const
     {
@@ -1055,9 +1061,11 @@ private:
     }
 
     // 有人在用面板，等他走开。一直不走，就请他让一下，再不行就请他帮着按，他就站在按钮旁边。两句轮着说
+    // 请了 10 s 还没有让开，站得下就慢慢挪过去按，只留一半的余量
     void wait_panel(const Input& in, Output& out)
     {
         panel_wait += in.dt;
+        tight_panel = in.in_cabin && panel_wait > params.ask_panel_time + 2.0 * params.squeeze_time;
         const int turn = static_cast<int>((panel_wait - params.ask_panel_time) / params.prompt_period);
         const Prompt help = in.in_cabin ? Prompt::SELECT_FLOOR : Prompt::CALL;
         say(out, panel_wait < params.ask_panel_time ? Prompt::GO_FIRST : turn % 2 == 0 ? Prompt::ASK_PANEL : help);
@@ -1902,6 +1910,7 @@ private:
         gone_time = block_time = come_time = 0.0;
         lining_up = let_past = false;
         pressing = at_panel = told_exiting = false;
+        tight_panel = tight_panel && (state == State::GO_PANEL || state == State::PRESS);
         ride_turn_time = params.ride_turn_delay;
         if (state == State::RIDING)
         {
@@ -2057,6 +2066,7 @@ private:
     bool lined_up = false; // 没有按到以后，重新对准过了
     bool panel_inside = false;
     int panel_option = 0;     // 在轿厢里按按钮，停在第几个地方
+    bool tight_panel = false; // 请人让了还没有让开，停下按按钮时只留一半的余量
     bool at_panel = false;    // 刚按完呼梯键，还在面板前面
     bool stepped_out = false; // 这次停靠时，已经出去让过一次了
     bool shut_in = false;     // 想出去让人，但是出不去

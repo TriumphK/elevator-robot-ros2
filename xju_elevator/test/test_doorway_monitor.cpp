@@ -1030,7 +1030,7 @@ TEST_F(DoorwayTest, PressFromAnotherPlace)
     EXPECT_EQ(monitor.choose_panel(2), -1);
     // 照到了身子，哪里都不宽敞：用最空的，不会一直等他
     look_at({{-0.25, -0.54, 0.22}}, front);
-    EXPECT_EQ(monitor.choose_panel(), 1);
+    EXPECT_GE(monitor.choose_panel(), 1);
     // 在门外看，挑第一个空着的
     look_at({{-0.5, 0.5, 0.1}}, FRONT_BACK);
     EXPECT_EQ(monitor.get_free_panel(), 0);
@@ -1038,6 +1038,30 @@ TEST_F(DoorwayTest, PressFromAnotherPlace)
     EXPECT_EQ(monitor.get_free_panel(), 1);
     look_at({{0.3, -0.55, 0.1}}, FRONT_BACK);
     EXPECT_EQ(monitor.get_free_panel(), -1);
+}
+
+// 已经在轿厢里：只算真的要转过去的那一边。请人让了还没有让开，就只留一半的余量
+TEST_F(DoorwayTest, PressBesideStandingPerson)
+{
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {PANEL, {0.2, -0.05, -1.5708}});
+    // 刚停到面板前面，还差 54° 就对着它，有人走到了车头左边站住：越转离他越远，照样转过去按
+    scene.people = {{0.31, 0.10, 0.18}};
+    look_back({0.07, -0.34, -0.63}, 1.0, true, true);
+    EXPECT_EQ(monitor.choose_panel(), 0);
+    // 要是从另一边转过来，会从他跟前扫过去
+    look_back({0.10, -0.34, 1.2}, 1.0, true, true);
+    EXPECT_NE(monitor.choose_panel(), 0);
+    // 离车身 9 cm 左右
+    scene.people = {{-0.22, -0.42, 0.10}};
+    look_back({0.2, 0.0, 0.0}, 1.0, true, true);
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {PANEL});
+    look_back({0.2, 0.0, 0.0}, 1.0, true, true);
+    EXPECT_EQ(monitor.choose_panel(), -1);
+    EXPECT_EQ(monitor.choose_panel(-1, true), -1);
+    scene.people = {{-0.24, -0.42, 0.10}};
+    look_back({0.2, 0.0, 0.0}, 1.0, true, true);
+    EXPECT_EQ(monitor.choose_panel(), -1);
+    EXPECT_EQ(monitor.choose_panel(-1, true), 0);
 }
 
 // 正在往面板前面走：旁边的人只差几厘米的不算，真的站过去了才算

@@ -563,11 +563,17 @@ TEST_F(CoordinatorTest, CabinPanelBusy)
     EXPECT_TRUE(said(Prompt::GO_FIRST));
     EXPECT_TRUE(said(Prompt::ASK_PANEL));
     EXPECT_FALSE(said(Prompt::SELECT_FLOOR));
-    run(8.0);
+    run(4.0);
     EXPECT_TRUE(said(Prompt::SELECT_FLOOR));
+    EXPECT_FALSE(coordinator.is_panel_tight());
+    run(4.0);
+    EXPECT_TRUE(coordinator.is_panel_tight()); // 请了 10 s 还没有让开，只留一半的余量也站得下的话，就去按
     EXPECT_TRUE(presses.empty());
     in.panel_taken = false;
     run_until(State::PRESS);
+    EXPECT_TRUE(coordinator.is_panel_tight());
+    run_until(State::WAIT_FLOOR);
+    EXPECT_FALSE(coordinator.is_panel_tight());
 }
 
 // 不跟着人进的时候：没有人按住门，让人的时间短一些；站在门前面时有人要出来，马上退开

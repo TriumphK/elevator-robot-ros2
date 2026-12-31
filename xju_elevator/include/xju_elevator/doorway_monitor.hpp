@@ -397,8 +397,9 @@ public:
         exit_clear = can_leave(get_half_path(), size.exit_depth);
         exit_tight = exit_clear || can_leave(tight, size.exit_depth);
         door_clear = exit_tight || can_leave(tight, size.step_depth);
-        last = {std::move(points), std::move(cabin_points), std::move(close_points), here, robot.x < door_x, at_door,
-                backward};
+        last = {
+            std::move(points), std::move(cabin_points), std::move(close_points), here, robot, robot.x < door_x, at_door,
+            backward};
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。scan 最好四周都看得到，人多半站在机器人旁边和身后
@@ -610,10 +611,11 @@ public:
 
     // 已经在轿厢里，停在第几个地方按按钮：从前往后第一个宽敞的，都不宽敞就用最空的，差得多了返回 -1
     // now 是正要去的，差得不多就不换。人站在边上时，定位差几厘米就会一会儿算宽敞、一会儿不算
-    int choose_panel(int now = -1) const
+    // tight 是请人让了，还没有让开：只留一半的余量
+    int choose_panel(int now = -1, bool tight = false) const
     {
-        const double least = 0.8 * params.press_gap;
-        if (now >= 0 && now < static_cast<int>(panels.size()) && get_press_room(panels[now]) > least)
+        const double least = (tight ? 0.5 : 0.8) * params.press_gap;
+        if (now >= 0 && now < static_cast<int>(panels.size()) && get_press_room(panels[now], tight) > least)
         {
             return now;
         }
@@ -621,7 +623,7 @@ public:
         double most = least;
         for (size_t i = 0; i < panels.size(); ++i)
         {
-            const double room = std::min(get_press_room(panels[i]), params.press_gap);
+            const double room = std::min(get_press_room(panels[i], tight), params.press_gap);
             if (room > most)
             {
                 most = room;
@@ -750,17 +752,18 @@ private:
         return {place.x + (straight ? size.body_center : 0.0), place.y};
     }
 
-    // 停在 place 按按钮，旁边的人离车身多远 m。要转身过来的，转的时候离他 turn_gap 就算和停着时离他 press_gap 一样宽敞
-    // 站在车头和按钮之间，挡着机械臂的，算 0
-    double get_press_room(const std::vector<Point2D>& points, const Pose2D& place) const
+    // 停在 place 按按钮，旁边的人离车身多远 m。站在车头和按钮之间，挡着机械臂的，算 0
+    // 到了还要转过来，get_turn_gap 是转的时候离一个点多远，加上 spare 再和停着时的比：转的时候可以离得近一些
+    template <typename Function>
+    double get_press_room(const std::vector<Point2D>& points, const Pose2D& place, double spare,
+                          Function&& get_turn_gap) const
     {
-        const double turn = is_facing_out(place) ? -1.0 : size.robot_radius + params.turn_gap - params.press_gap;
         std::vector<double> rooms;
         for (const Point2D& point : points)
         {
             const Pose2D local = relative_to(place, {point.x, point.y, 0.0});
             const bool blocking = local.x > 0.0 && std::fabs(local.y) < size.robot_width / 2.0;
-            const double gap = std::min(size.get_gap(place, point), std::hypot(local.x, local.y) - turn);
+            const double gap = std::min(size.get_gap(place, point), get_turn_gap(point) + spare);
             rooms.push_back(blocking ? 0.0 : std::max(gap, 0.0));
         }
         if (static_cast<int>(rooms.size()) < params.min_points)
@@ -771,9 +774,58 @@ private:
         return rooms[params.min_points - 1];
     }
 
-    double get_press_room(const Pose2D& place) const
+    // 还在门外，不知道会从哪边转过来，按转一整圈算
+    double get_press_room(const std::vector<Point2D>& points, const Pose2D& place) const
     {
-        return std::min(get_press_room(last.cabin_points, place), get_press_room(last.close_points, place));
+        return get_press_room(points, place, params.press_gap - params.turn_gap,
+                              [&](const Point2D& point)
+                              {
+                                  const double distance = std::hypot(point.x - place.x, point.y - place.y);
+                                  return is_facing_out(place) ? distance : distance - size.robot_radius;
+                              });
+    }
+
+    // 已经在轿厢里，只算真的要转过去的那一边。就在脚下的原地转，现在就挨得更近的不算，越转离他越远
+    double get_press_room(const Pose2D& place, bool tight) const
+    {
+        const Pose2D& robot = last.pose;
+        const bool here = std::hypot(place.x - robot.x, place.y - robot.y) < 0.1;
+        const Pose2D stop = here ? Pose2D{robot.x, robot.y, place.yaw} : place;
+        const double turn = get_last_turn(robot, place);
+        const int steps = std::max(1, static_cast<int>(std::ceil(std::fabs(turn) / 0.1)));
+        const double far = std::hypot(size.robot_radius, size.robot_width / 2.0) + params.press_gap;
+        const auto get_turn_gap = [&](const Point2D& point)
+        {
+            double nearest = params.press_gap;
+            if (std::hypot(point.x - stop.x, point.y - stop.y) > far)
+            {
+                return nearest;
+            }
+            const double now = here ? size.get_gap(robot, point) - 0.005 : params.press_gap;
+            for (int i = 0; i <= steps; ++i)
+            {
+                const double gap = size.get_gap({stop.x, stop.y, stop.yaw - turn * i / steps}, point);
+                nearest = gap < now ? std::min(nearest, gap) : nearest;
+            }
+            return nearest;
+        };
+        const double spare = (params.press_gap - params.turn_gap) * (tight ? 0.5 : 1.0);
+        return std::min(get_press_room(last.cabin_points, stop, spare, get_turn_gap),
+                        get_press_room(last.close_points, stop, spare, get_turn_gap));
+    }
+
+    // 从 from 挪到 to，到了以后还要转多少，往左是正的。两头都能走，挑一共转得少的那一头；就在脚下的直接转
+    // 和 xju_pnc 的 EitherEndController 走近路时一样
+    static double get_last_turn(const Pose2D& from, const Pose2D& to)
+    {
+        if (std::hypot(to.x - from.x, to.y - from.y) < 0.1)
+        {
+            return normalize_angle(to.yaw - from.yaw);
+        }
+        const double way = std::atan2(to.y - from.y, to.x - from.x);
+        const auto get_turn = [&](double yaw)
+        { return std::fabs(normalize_angle(yaw - from.yaw)) + std::fabs(normalize_angle(to.yaw - yaw)); };
+        return normalize_angle(to.yaw - (get_turn(way) <= get_turn(way + M_PI) ? way : way + M_PI));
     }
 
     // 余量只留一半，还是停不下或者过不去
@@ -1193,6 +1245,7 @@ private:
         std::vector<Point2D> cabin_points; // 其中轿厢里的
         std::vector<Point2D> close_points; // 轿厢里离自己近的，四周都看
         Point2D robot;
+        Pose2D pose;          // 自己的位姿
         bool inside = false;  // 自己在轿厢里
         bool at_door = false; // 车身有一截在门框里，或者已经进去了
         bool backward = false;
