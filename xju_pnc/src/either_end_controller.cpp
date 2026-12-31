@@ -15,6 +15,17 @@ namespace xju_pnc
 class EitherEndController: public nav2_rotation_shim_controller::RotationShimController
 {
 public:
+    // 换了目标，哪一头朝前要重新挑。不然刚往里转就要退出去时，还照着往里的那条路转，会在门口掉一个头，再倒着出去
+    void setPlan(const nav_msgs::msg::Path& path) override
+    {
+        if (!path.poses.empty() && !current_path_.poses.empty() &&
+            path.poses.back().pose != current_path_.poses.back().pose)
+        {
+            in_rotation_ = false;
+        }
+        RotationShimController::setPlan(path);
+    }
+
     geometry_msgs::msg::TwistStamped computeVelocityCommands(const geometry_msgs::msg::PoseStamped& pose,
                                                              const geometry_msgs::msg::Twist& velocity,
                                                              nav2_core::GoalChecker* goal_checker) override
