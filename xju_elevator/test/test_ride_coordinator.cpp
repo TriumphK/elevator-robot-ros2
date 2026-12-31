@@ -1191,6 +1191,32 @@ TEST_F(CoordinatorTest, TurnAfterAsking)
     run_until(State::DONE);
 }
 
+// 到站了，还没有转过来，门被旁边的人挡住了看不到：请他们让，转过去看，不能一直在原地按这一层
+TEST_F(CoordinatorTest, LookForHiddenDoor)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.facing_panel = true;
+    in.facing_door = in.turn_clear = in.turn_tight = false;
+    const int turns = count(Move::TO_CABIN);
+    ride_to(2);
+    in.door = DoorState::UNKNOWN;
+    run_until(State::WAIT_DOOR);
+    run(5.0);
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    EXPECT_EQ(count(Move::TO_CABIN), turns);
+    run(20.0);
+    EXPECT_EQ(count(Move::TO_CABIN), turns + 1);
+    EXPECT_EQ(options.back(), -1);
+    EXPECT_TRUE(in.facing_door);
+    in.door = DoorState::OPEN;
+    run_until(State::EXITING, 3.0);
+    run_until(State::DONE);
+}
+
 // 旁边站着人，一直没有转过来，到站时没有出去：还对着面板，不用再挪，马上再按一次。按不到才重新对准
 TEST_F(CoordinatorTest, PressWithoutMoving)
 {

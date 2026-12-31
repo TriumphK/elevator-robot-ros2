@@ -1399,6 +1399,7 @@ private:
     void update_wait_door(const Input& in, Output& out)
     {
         face_door(in, out);
+        look_for_door(in, out);
         if (in.riding)
         {
             enter(State::RIDING); // 没来得及出去，电梯又走了
@@ -1416,7 +1417,7 @@ private:
             hold_time = 0.0;
             enter(State::YIELD_EXIT);
         }
-        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time))
+        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time) && !turning)
         {
             if (in.control == Control::PERSON)
             {
@@ -1468,15 +1469,11 @@ private:
         else if (is_my_turn(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
             const bool squeeze = way_time > params.squeeze_time;
-            // 还没有朝着门，旁边站着人：没有人请电梯等着，门几秒就关，留得出一半的余量就转；有人请着的先等他让。
-            // 请了两倍这么久他还挨着，多半是自己也走不动，正等着机器人出去：不再等，让导航慢慢转，快碰到时它会停
-            const bool can_turn = in.facing_door || in.turn_clear || (in.turn_tight && (squeeze || !can_hold(in))) ||
-                                  way_time > 2.0 * params.squeeze_time;
             if (!in.facing_door && in.turn_clear && state_time < params.turn_timeout)
             {
                 face_door(in, out); // 朝着门才看得清外面
             }
-            else if (can_turn &&
+            else if (can_turn(in) &&
                      (in.exit_clear || (in.exit_tight && squeeze) ||
                       (in.door_clear && params.follow_people && !can_hold(in)))) // 先走到门中间，门就关不上了
             {
@@ -1851,6 +1848,33 @@ private:
             turn_time = idle_time + 20.0;
             turn_to_door(out);
         }
+    }
+
+    // 到站了，旁边站着人，还没有转过来，门也被他们挡住了看不到：请他们让，转过去看。不然门开着也不知道，一直在原地按这一层
+    void look_for_door(const Input& in, Output& out)
+    {
+        if (seen_door != DoorState::UNKNOWN || door_time < params.back_lost_time || !in.in_cabin || in.riding ||
+            in.facing_door || in.turn_clear || turning)
+        {
+            return;
+        }
+        asked_way = true;
+        way_time += in.dt;
+        say(out, Prompt::MAKE_WAY);
+        if (can_turn(in) && idle_time > turn_time)
+        {
+            turn_time = idle_time + 20.0;
+            turn_to_door(out);
+        }
+    }
+
+    // 到站以后能不能转过去。旁边站着人：没有人请电梯等着，门几秒就关，留得出一半的余量就转；有人请着的先等他让。
+    // 请了两倍这么久他还挨着，多半是自己也走不动，正等着机器人出去：不再等，让导航慢慢转，快碰到时它会停
+    bool can_turn(const Input& in) const
+    {
+        return in.facing_door || in.turn_clear ||
+               (in.turn_tight && (way_time > params.squeeze_time || !can_hold(in))) ||
+               way_time > 2.0 * params.squeeze_time;
     }
 
     // 就在原地掉头
