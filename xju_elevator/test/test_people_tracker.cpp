@@ -183,6 +183,25 @@ TEST_F(PeopleTrackerTest, MovesDuringRide)
     EXPECT_LT(tracker.get_stuck_time(), 0.9);
 }
 
+// 机器人自己在转身时，定位会差几度，站着的人看起来往门口挪了一截：转完以后不能当作他想出去
+// 转身以前就看出来想出去的，还记着
+TEST_F(PeopleTrackerTest, OwnTurnIsNotLeaving)
+{
+    look(1.0, {{-0.6, -0.4}});
+    tracker.confirm();
+    look(0.4, [](double t) -> std::vector<Point2D> { return {{-0.6 + t, -0.4}}; });
+    tracker.restart(true);
+    look(3.0, {{-0.3, -0.4}});
+    EXPECT_LT(tracker.get_stuck_time(), 0.9);
+
+    look(1.0, [](double t) -> std::vector<Point2D> { return {walk({-0.3, -0.4}, {0.1, -0.52}, t / 0.8)}; });
+    tracker.confirm();
+    look(0.5, {{0.1, -0.52}});
+    tracker.restart(true);
+    look(1.5, {{0.1, -0.52}});
+    EXPECT_GT(tracker.get_stuck_time(), 0.9);
+}
+
 // 三维激光装在半人高。他离得远时照到的是身子，走到机器人旁边，中间照到腿，两边照到身子，一段变成三段，
 // 原来那一段接着就不见了。这是 Gazebo 里记下来的位置
 TEST_F(PeopleTrackerTest, BodyAndLegs)

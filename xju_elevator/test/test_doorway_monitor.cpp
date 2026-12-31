@@ -1010,31 +1010,33 @@ TEST_F(DoorwayTest, PressFromAnotherPlace)
 {
     const std::vector<Pose2D> places{PANEL, {0.3, -0.3, -1.5708}, {0.2, -0.05, -1.5708}};
     monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, places);
-    // 三维激光切出来的一圈照到的是腿，比身子细
-    const auto look_at = [&](double x, double y, const Pose2D& robot)
+    const auto look_at = [&](const std::vector<Person>& people, const Pose2D& robot)
     {
-        scene.people = {{x, y, 0.1}};
+        scene.people = people;
         look_back(robot, 1.0, true, true);
     };
-    const auto can_press = [&]
-    { return std::vector<bool>{monitor.can_press_at(0), monitor.can_press_at(1), monitor.can_press_at(2)}; };
-    // 停在门的正前方，头朝着门
+    // 停在门的正前方，头朝着门。三维激光切出来的一圈照到的多半是腿，比身子细
     const Pose2D front{0.2, 0.0, 0.0};
-    look_at(-0.5, 0.5, front);
-    EXPECT_EQ(can_press(), (std::vector<bool>{true, true, true}));
-    look_at(-0.25, -0.54, front);
-    EXPECT_EQ(can_press(), (std::vector<bool>{false, true, true}));
-    look_at(0.3, -0.55, front);
-    EXPECT_EQ(can_press(), (std::vector<bool>{false, false, false}));
+    look_at({{-0.5, 0.5, 0.1}}, front);
+    EXPECT_EQ(monitor.choose_panel(), 0);
+    EXPECT_EQ(monitor.choose_panel(2), 2); // 正要去的还行，不换
+    look_at({{-0.25, -0.54, 0.1}}, front);
+    EXPECT_EQ(monitor.choose_panel(), 1);
     // 自己离面板前面不到 0.3 m，也看得出来那里站不下
-    look_at(-0.25, -0.54, {0.16, -0.04, 0.3});
-    EXPECT_FALSE(monitor.can_press_at(0));
-    // 在门外看也一样，挑第一个空着的
-    look_at(-0.5, 0.5, FRONT_BACK);
+    look_at({{-0.25, -0.54, 0.1}}, {0.16, -0.04, 0.3});
+    EXPECT_EQ(monitor.choose_panel(0), 1);
+    look_at({{0.3, -0.55, 0.1}}, front);
+    EXPECT_EQ(monitor.choose_panel(), -1);
+    EXPECT_EQ(monitor.choose_panel(2), -1);
+    // 照到了身子，哪里都不宽敞：用最空的，不会一直等他
+    look_at({{-0.25, -0.54, 0.22}}, front);
+    EXPECT_EQ(monitor.choose_panel(), 1);
+    // 在门外看，挑第一个空着的
+    look_at({{-0.5, 0.5, 0.1}}, FRONT_BACK);
     EXPECT_EQ(monitor.get_free_panel(), 0);
-    look_at(-0.25, -0.54, FRONT_BACK);
+    look_at({{-0.25, -0.54, 0.1}}, FRONT_BACK);
     EXPECT_EQ(monitor.get_free_panel(), 1);
-    look_at(0.3, -0.55, FRONT_BACK);
+    look_at({{0.3, -0.55, 0.1}}, FRONT_BACK);
     EXPECT_EQ(monitor.get_free_panel(), -1);
 }
 

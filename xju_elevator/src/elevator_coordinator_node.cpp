@@ -542,18 +542,7 @@ private:
             return seeing ? doorway.get_free_panel() : -1;
         }
         const int now = coordinator.get_panel_spot();
-        if (!seeing || (now >= 0 && doorway.can_press_at(now)))
-        {
-            return std::max(now, 0);
-        }
-        for (size_t i = 0; i < panels.size(); ++i)
-        {
-            if (doorway.can_press_at(static_cast<int>(i)))
-            {
-                return static_cast<int>(i);
-            }
-        }
-        return -1;
+        return seeing ? doorway.choose_panel(now) : std::max(now, 0);
     }
 
     // 正好在门前面，别人不好进出

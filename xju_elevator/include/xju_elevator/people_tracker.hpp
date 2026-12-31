@@ -52,17 +52,26 @@ public:
     }
 
     // 从现在的位置重新算走了多远。门关着、机器人自己在动时要一直调用
-    // keep_leaving 是自己动的时候用的：刚才已经看出来想出去的人还记着，只是停住多久从现在算起
+    // keep_leaving 是自己动的时候用的：刚才站着时已经看出来想出去的人还记着，只是停住多久从现在算起
     void restart(bool keep_leaving = false)
     {
         for (Track& track : tracks)
         {
-            if (keep_leaving && is_leaving(track))
+            if (keep_leaving && track.confirmed && is_leaving(track))
             {
                 track.nearest_time = track.time;
                 continue;
             }
             start(track);
+        }
+    }
+
+    // 自己站着的时候调用，这时候看出来想出去的才算数。自己在转身时定位会差好几度，墙和站着的人看起来也在往门口挪
+    void confirm()
+    {
+        for (Track& track : tracks)
+        {
+            track.confirmed = is_leaving(track);
         }
     }
 
@@ -229,6 +238,7 @@ private:
         double rest_time = 0.0;    // 什么时候站到那里的
         bool inside = false;       // 一开始就在里面
         bool went_out = false;     // 已经走到门外面了
+        bool confirmed = false;    // 机器人站着时看出来他想出去
         double first = 0.0;        // 一开始离门口多远
         double nearest = 0.0;      // 最近的时候离门口多远
         double nearest_time = 0.0; // 那是什么时候
@@ -237,7 +247,7 @@ private:
     void start(Track& track) const
     {
         track.inside = is_inside(track.position);
-        track.went_out = false;
+        track.went_out = track.confirmed = false;
         track.first = track.nearest = get_left(track.position);
         track.nearest_time = track.time;
     }

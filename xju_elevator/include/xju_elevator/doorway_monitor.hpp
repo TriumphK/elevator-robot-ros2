@@ -379,7 +379,7 @@ public:
                        [&](const Pose2D& place)
                        {
                            const SpotState state = judge(place, backward && is_facing_out(place));
-                           return is_crowded(spot_points, place) ? SpotState::TAKEN : state;
+                           return get_press_room(spot_points, place) < params.press_gap ? SpotState::TAKEN : state;
                        });
         // 没有朝着门时，前面的激光看不到门口，也看不到紧挨在门那一边的人
         std::vector<Point2D> way_points = points;
@@ -439,10 +439,7 @@ public:
             std::remove_if(points.begin(), points.end(), [this](const Point2D& p) { return !is_people_area(p); }),
             points.end());
         tracker.update(points, time);
-        if (restart)
-        {
-            tracker.restart(!riding);
-        }
+        restart ? tracker.restart(!riding) : tracker.confirm();
     }
 
     // 看门口的人是在往外走，还是在往里走。自己在厅外、在轿厢里都可以用，scan 最好四周都看得到
@@ -611,10 +608,27 @@ public:
                is_lost(panels[index], last.backward && is_facing_out(panels[index]));
     }
 
-    // 已经在轿厢里，第几个地方站得下、按得到按钮。四周都看，不管走不走得过去
-    bool can_press_at(int index) const
+    // 已经在轿厢里，停在第几个地方按按钮：从前往后第一个宽敞的，都不宽敞就用最空的，差得多了返回 -1
+    // now 是正要去的，差得不多就不换。人站在边上时，定位差几厘米就会一会儿算宽敞、一会儿不算
+    int choose_panel(int now = -1) const
     {
-        return !is_crowded(last.cabin_points, panels[index]) && !is_crowded(last.close_points, panels[index]);
+        const double least = 0.8 * params.press_gap;
+        if (now >= 0 && now < static_cast<int>(panels.size()) && get_press_room(panels[now]) > least)
+        {
+            return now;
+        }
+        int best = -1;
+        double most = least;
+        for (size_t i = 0; i < panels.size(); ++i)
+        {
+            const double room = std::min(get_press_room(panels[i]), params.press_gap);
+            if (room > most)
+            {
+                most = room;
+                best = static_cast<int>(i);
+            }
+        }
+        return best;
     }
 
     // 第一个空着的或者看不到的，没有返回 -1。和 get_free_spot 不一样，就是有更好的位置还没有看到
@@ -736,17 +750,30 @@ private:
         return {place.x + (straight ? size.body_center : 0.0), place.y};
     }
 
-    // 停在 place 按按钮太挤：旁边的人离车身太近，转身会碰到，或者站在车头和按钮之间，挡着机械臂
-    bool is_crowded(const std::vector<Point2D>& points, const Pose2D& place) const
+    // 停在 place 按按钮，旁边的人离车身多远 m。要转身过来的，转的时候离他 turn_gap 就算和停着时离他 press_gap 一样宽敞
+    // 站在车头和按钮之间，挡着机械臂的，算 0
+    double get_press_room(const std::vector<Point2D>& points, const Pose2D& place) const
     {
-        const double circle = is_facing_out(place) ? 0.0 : size.robot_radius + params.turn_gap;
-        const auto is_close = [&](const Point2D& point)
+        const double turn = is_facing_out(place) ? -1.0 : size.robot_radius + params.turn_gap - params.press_gap;
+        std::vector<double> rooms;
+        for (const Point2D& point : points)
         {
             const Pose2D local = relative_to(place, {point.x, point.y, 0.0});
-            return size.get_gap(place, point) < params.press_gap || std::hypot(local.x, local.y) < circle ||
-                   (local.x > 0.0 && std::fabs(local.y) < size.robot_width / 2.0);
-        };
-        return std::count_if(points.begin(), points.end(), is_close) >= params.min_points;
+            const bool blocking = local.x > 0.0 && std::fabs(local.y) < size.robot_width / 2.0;
+            const double gap = std::min(size.get_gap(place, point), std::hypot(local.x, local.y) - turn);
+            rooms.push_back(blocking ? 0.0 : std::max(gap, 0.0));
+        }
+        if (static_cast<int>(rooms.size()) < params.min_points)
+        {
+            return params.press_gap * 2.0; // 没有人
+        }
+        std::nth_element(rooms.begin(), rooms.begin() + params.min_points - 1, rooms.end());
+        return rooms[params.min_points - 1];
+    }
+
+    double get_press_room(const Pose2D& place) const
+    {
+        return std::min(get_press_room(last.cabin_points, place), get_press_room(last.close_points, place));
     }
 
     // 余量只留一半，还是停不下或者过不去
