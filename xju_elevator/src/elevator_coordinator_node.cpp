@@ -91,8 +91,13 @@ public:
         goal_retries = this->declare_parameter("goal_retries", 3);
         controls = this->declare_parameter("controls", std::vector<std::string>{"link", "arm"});
         person_margin = this->declare_parameter("person_margin", 0.3);
-        cabin_panel = get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708});
-        alone_panel = get_pose_parameter(*this, "alone_panel_pose", {0.2, -0.05, -1.5708});
+        // 在轿厢里按按钮可以停的地方，前面的先用。最后一个在门的正前方，会挡着别人，没有别人时却最快
+        panels = {get_pose_parameter(*this, "cabin_panel_pose", {0.15, -0.32, -1.5708})};
+        for (const Pose2D& pose : get_poses_parameter(*this, "spare_panel_poses", {{0.3, -0.3, -1.5708}}))
+        {
+            panels.push_back(pose);
+        }
+        panels.push_back(get_pose_parameter(*this, "alone_panel_pose", {0.2, -0.05, -1.5708}));
         const auto values = this->declare_parameter(
             "park_spots",
             std::vector<double>{-0.25, -0.32, -0.25, 0.32, 0.1,  -0.32, 0.1,  0.32, 0.15, 0.0, -0.25, 0.0,
@@ -123,11 +128,12 @@ public:
         params.enter_backward = enter_backward;
         params.enter_to_panel = this->declare_parameter("enter_to_panel", params.enter_to_panel);
         params.follow_people = this->declare_parameter("follow_people", params.follow_people);
+        params.alone_panel = static_cast<int>(panels.size()) - 1;
         hall_controller = this->declare_parameter("hall_controller", "FollowPath");
         cabin_controller = this->declare_parameter("cabin_controller", "CabinPath");
         help_timeout = params.help_timeout;
         coordinator = RideCoordinator(params);
-        doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots, cabin_panel);
+        doorway = DoorwayMonitor(size, DoorwayMonitor::Params(), spots, panels);
 
         tf_buffer_ = std::make_unique<tf2_ros::Buffer>(this->get_clock());
         tf_listener_ = std::make_unique<tf2_ros::TransformListener>(*tf_buffer_);
@@ -479,8 +485,7 @@ private:
         {
             beside_taken[i] = is_taken(relative_to(here.elevator, here.beside[i]), size.robot_radius + 0.15);
         }
-        const Pose2D panel = floor.in_cabin ? cabin_panel : relative_to(here.elevator, here.panel);
-        panel_taken = is_taken(panel, size.robot_radius + 0.1);
+        panel_taken = !floor.in_cabin && is_taken(relative_to(here.elevator, here.panel), size.robot_radius + 0.1);
         goal_taken = is_taken(relative_to(here.elevator, move_goal), size.robot_radius + 0.1);
     }
 
@@ -525,6 +530,29 @@ private:
     static bool is_near_door(const Pose2D& pose)
     {
         return pose.x > -0.1;
+    }
+
+    // 轿厢里按得到按钮的地方，现在用第几个。没有返回 -1
+    // 在厅外找第一个空着、走得过去的；在轿厢里，正要去的还站得下就不换，看不到时当作都站得下
+    int find_panel(bool seeing) const
+    {
+        if (!floor.in_cabin)
+        {
+            return seeing ? doorway.get_free_panel() : -1;
+        }
+        const int now = coordinator.get_panel_spot();
+        if (!seeing || (now >= 0 && doorway.can_press_at(now)))
+        {
+            return std::max(now, 0);
+        }
+        for (size_t i = 0; i < panels.size(); ++i)
+        {
+            if (doorway.can_press_at(static_cast<int>(i)))
+            {
+                return static_cast<int>(i);
+            }
+        }
+        return -1;
     }
 
     // 正好在门前面，别人不好进出
@@ -596,7 +624,7 @@ private:
         in.spot = seeing ? doorway.get_free_spot() : -1;
         in.spot_in_the_way = in.spot >= 0 && is_in_the_way(spots[in.spot]);
         in.possible_spot = seeing ? doorway.get_possible_spot() : 0;
-        in.spot_taken = seeing && (coordinator.is_to_panel() ? doorway.is_panel_lost()
+        in.spot_taken = seeing && (coordinator.is_to_panel() ? doorway.is_panel_lost(coordinator.get_panel_spot())
                                                              : doorway.is_spot_lost(coordinator.get_spot()));
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
@@ -607,9 +635,13 @@ private:
         in.beside_taken = beside_taken;
         in.beside_taken.resize(floors[floor.index].beside.size());
         in.goal_taken = goal_taken;
-        in.panel_taken = panel_taken;
-        in.panel_free = seeing && !floor.in_cabin && doorway.get_panel() == SpotState::FREE;
-        in.facing_panel = floor.in_cabin && (is_lined_up(cabin_panel) || is_lined_up(alone_panel));
+        const int panel = find_panel(seeing);
+        in.panel_taken = floor.in_cabin ? panel < 0 : panel_taken;
+        in.panel_free = !floor.in_cabin && panel >= 0;
+        in.panel_spot = std::max(panel, 0);
+        in.panel_in_the_way = is_in_the_way(panels[in.panel_spot]);
+        in.facing_panel = floor.in_cabin && std::any_of(panels.begin(), panels.end(),
+                                                        [this](const Pose2D& place) { return is_lined_up(place); });
         in.move_result = get_move_result(time);
         in.press_result = get_press_result();
         if (in.control != last_control)
@@ -657,8 +689,8 @@ private:
                 send_goal(line_up(floors[floor.index].panel, out.option == 1), move_timeout);
                 break;
             case RideCoordinator::Move::TO_CABIN_PANEL:
-                send_goal(line_up(compose(floors[floor.index].elevator, out.option == 1 ? alone_panel : cabin_panel)),
-                          move_timeout, out.backward || in.in_cabin);
+                send_goal(line_up(compose(floors[floor.index].elevator, panels[out.option])), move_timeout,
+                          out.backward || in.in_cabin);
                 break;
             case RideCoordinator::Move::CANCEL:
                 stop_moving();
@@ -1197,8 +1229,7 @@ private:
     std::vector<Floor> floors;
     PromptTexts texts;
     std::vector<Pose2D> spots;         // 轿厢里可以停车的地方，电梯坐标系，车头朝门，按喜好排
-    Pose2D cabin_panel;                // 在轿厢里用机械臂按按钮时停在哪里
-    Pose2D alone_panel;                // 倒着进、没有别人时停在哪里
+    std::vector<Pose2D> panels;        // 在轿厢里用机械臂按按钮时可以停在哪里，前面的先用
     double person_margin;              // 候梯时离别人至少多远
     std::vector<std::string> controls; // 操作电梯的办法，按喜好排
     std::string global_frame;

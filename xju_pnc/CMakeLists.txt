@@ -75,6 +75,8 @@ ament_target_dependencies(
   "nav2_costmap_2d"
   "nav2_rotation_shim_controller"
   "pluginlib"
+  "tf2"
+  "tf2_geometry_msgs"
 )
 
 # 任务状态机
@@ -164,6 +166,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(test_densify_path test/test_densify_path.cpp)
   ament_target_dependencies(test_densify_path "geometry_msgs" "nav_msgs" "tf2" "tf2_geometry_msgs")
+
+  ament_add_gtest(test_either_end test/test_either_end.cpp)
 
   ament_add_gtest(test_goal_tracker test/test_goal_tracker.cpp)
   ament_target_dependencies(test_goal_tracker "rclcpp" "nav2_msgs" "rclcpp_action")

@@ -114,7 +114,7 @@ const Pose2D HALL_PANEL{1.75, 0.4, 3.0};
 class DoorwayTest: public ::testing::Test
 {
 protected:
-    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, PANEL)
+    DoorwayTest(): monitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {PANEL})
     {
     }
 
@@ -1000,9 +1000,42 @@ TEST_F(DoorwayTest, PanelFree)
     scene.people = {{-0.38, -0.32}};
     look_back(FRONT_BACK, 1.0, true, true);
     EXPECT_EQ(monitor.get_panel(), SpotState::TAKEN);
-    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {0.15, -0.32, 0.4});
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, {{0.15, -0.32, 0.4}});
     look_back(FRONT_BACK, 1.0, true, true);
     EXPECT_EQ(monitor.get_panel(), SpotState::FREE);
+}
+
+// 按得到按钮的地方不止一个：面板旁边站着人，就换到离他远一些的地方按。站在车和按钮之间的，会挡着机械臂
+TEST_F(DoorwayTest, PressFromAnotherPlace)
+{
+    const std::vector<Pose2D> places{PANEL, {0.3, -0.3, -1.5708}, {0.2, -0.05, -1.5708}};
+    monitor = DoorwayMonitor(ElevatorSize(), DoorwayMonitor::Params(), SPOTS, places);
+    // 三维激光切出来的一圈照到的是腿，比身子细
+    const auto look_at = [&](double x, double y, const Pose2D& robot)
+    {
+        scene.people = {{x, y, 0.1}};
+        look_back(robot, 1.0, true, true);
+    };
+    const auto can_press = [&]
+    { return std::vector<bool>{monitor.can_press_at(0), monitor.can_press_at(1), monitor.can_press_at(2)}; };
+    // 停在门的正前方，头朝着门
+    const Pose2D front{0.2, 0.0, 0.0};
+    look_at(-0.5, 0.5, front);
+    EXPECT_EQ(can_press(), (std::vector<bool>{true, true, true}));
+    look_at(-0.25, -0.54, front);
+    EXPECT_EQ(can_press(), (std::vector<bool>{false, true, true}));
+    look_at(0.3, -0.55, front);
+    EXPECT_EQ(can_press(), (std::vector<bool>{false, false, false}));
+    // 自己离面板前面不到 0.3 m，也看得出来那里站不下
+    look_at(-0.25, -0.54, {0.16, -0.04, 0.3});
+    EXPECT_FALSE(monitor.can_press_at(0));
+    // 在门外看也一样，挑第一个空着的
+    look_at(-0.5, 0.5, FRONT_BACK);
+    EXPECT_EQ(monitor.get_free_panel(), 0);
+    look_at(-0.25, -0.54, FRONT_BACK);
+    EXPECT_EQ(monitor.get_free_panel(), 1);
+    look_at(0.3, -0.55, FRONT_BACK);
+    EXPECT_EQ(monitor.get_free_panel(), -1);
 }
 
 // 正在往面板前面走：旁边的人只差几厘米的不算，真的站过去了才算

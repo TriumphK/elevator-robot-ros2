@@ -1221,6 +1221,69 @@ TEST_F(CoordinatorTest, EnterToPanel)
                                         Move::TO_EXIT}));
 }
 
+// 面板前面旁边站着人，换一个按得到的地方。要是在门的正前方，外面还有人在等，就先停到旁边，不挡着他们
+TEST_F(CoordinatorTest, EnterToAnotherPanelSpot)
+{
+    for (const bool waiting : {false, true})
+    {
+        for (const bool only_front : {false, true})
+        {
+            in = RideCoordinator::Input();
+            in.exit_clear = in.out_of_door = in.panel_free = in.people_present = in.panel_in_the_way = true;
+            in.door = DoorState::CLOSED;
+            in.control = Control::ARM;
+            in.panel_spot = 2;
+            in.spot_in_the_way = only_front;
+            in.waiting_taken = {false, waiting};
+            coordinator.start(2, false);
+            run_until(State::WAIT_CALL);
+            in.door = DoorState::OPEN;
+            run_until(State::ENTERING);
+            const bool direct = !waiting || only_front;
+            EXPECT_EQ(coordinator.is_to_panel(), direct);
+            EXPECT_EQ(moves.back(), direct ? Move::TO_CABIN_PANEL : Move::TO_CABIN);
+            EXPECT_EQ(coordinator.get_panel_spot(), direct ? 2 : -1);
+        }
+    }
+}
+
+// 去按楼层的路上，要去的地方有人站过来了：换一个还按得到的，不停下来等他。都没有了才请他让
+TEST_F(CoordinatorTest, ChangePanelSpot)
+{
+    in.control = Control::ARM;
+    in.in_cabin = true;
+    navigation_ok = false;
+    coordinator.start(2, true);
+    run_until(State::GO_PANEL);
+    EXPECT_EQ(options.back(), 0);
+    in.panel_spot = 1;
+    run(0.5);
+    EXPECT_EQ(options.back(), 0); // 走过去的不算
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::GO_PANEL);
+    EXPECT_EQ(moves.back(), Move::TO_CABIN_PANEL);
+    EXPECT_EQ(options.back(), 1);
+    EXPECT_FALSE(said(Prompt::GO_FIRST));
+    in.panel_taken = true;
+    run_until(State::WAIT_FLOOR);
+    EXPECT_TRUE(said(Prompt::GO_FIRST));
+}
+
+// 要停到门的正前方才按得到，门开着又有人在进出：等他们走完
+TEST_F(CoordinatorTest, WaitBeforePressingInTheWay)
+{
+    in.control = Control::ARM;
+    in.in_cabin = in.panel_in_the_way = in.people_moving = true;
+    in.panel_spot = 2;
+    in.door = DoorState::OPEN;
+    coordinator.start(2, true);
+    run(6.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    in.people_moving = false;
+    run_until(State::GO_PANEL);
+    EXPECT_EQ(options.back(), 2);
+}
+
 // 能通信的不用去面板前面；进去的路上通信好了，进去以后也不用按了
 TEST_F(CoordinatorTest, NoNeedToPress)
 {
