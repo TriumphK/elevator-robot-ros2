@@ -938,7 +938,7 @@ TEST_F(FollowTest, DoorClosesFirst)
     EXPECT_TRUE(backward.back());
 }
 
-// 中途停靠时自己正停在门的正前方，后面上来的人进不来：旁边有空的地方就先挪过去，只挪一次。没有合适的地方就不挪
+// 中途停靠时自己正停在门的正前方，后面上来的人进不来：旁边有空的地方就先挪过去，只挪一次。别的地方也在门的正前方就不挪
 TEST_F(FollowTest, MakeRoom)
 {
     enter_cabin();
@@ -946,7 +946,7 @@ TEST_F(FollowTest, MakeRoom)
     run_until(State::WAIT_FLOOR);
     moves.clear();
     in.in_the_way = in.near_door = true;
-    in.aside_spot = 1;
+    in.spot = 1;
     in.traffic.going_in = true; // 自己刚进来，后面还有人要进来
     run(0.3);
     EXPECT_EQ(moves, std::vector<Move>{Move::TO_CABIN});
@@ -957,7 +957,7 @@ TEST_F(FollowTest, MakeRoom)
     // 中途停靠，门一开就挪，不等看到人
     for (const bool side : {true, false})
     {
-        in.aside_spot = side ? 1 : -1;
+        in.spot_in_the_way = !side;
         ride_to(1);
         in.in_the_way = true;
         moves.clear();
@@ -975,7 +975,7 @@ TEST_F(FollowTest, StepOutBeforeMakingRoom)
     enter_cabin();
     ride_to(1);
     in.near_door = in.in_the_way = in.others_inside = true;
-    in.aside_spot = 1;
+    in.spot = 1;
     in.traffic.leaving = in.traffic.wants_out = true;
     moves.clear();
     run(1.0);
@@ -998,18 +998,18 @@ TEST_F(FollowTest, StopMakingRoom)
     ride_to(1);
     navigation_ok = false;
     in.in_the_way = in.near_door = true;
-    in.aside_spot = 3;
+    in.spot = 3;
     run(1.0);
     EXPECT_EQ(moves.back(), Move::TO_CABIN);
     EXPECT_EQ(coordinator.get_spot(), 3);
     in.spot_taken = true;
-    in.aside_spot = -1;
+    in.spot = -1;
     run(0.2);
     EXPECT_EQ(moves.back(), Move::TO_CABIN); // 看到一下的不算
     run(0.4);
     EXPECT_EQ(moves.back(), Move::CANCEL);
     in.spot_taken = false;
-    in.aside_spot = 0;
+    in.spot = 0;
     run(0.3);
     EXPECT_EQ(moves.back(), Move::TO_CABIN);
     EXPECT_EQ(options.back(), 0);
@@ -1018,7 +1018,6 @@ TEST_F(FollowTest, StopMakingRoom)
 // 电梯走着的时候，自己停在门的正前方，轿厢里还有别人：趁大家都站着，挪到旁边去。没有别人就不挪，到站好出去
 TEST_F(FollowTest, MakeRoomDuringRide)
 {
-    in.aside_spot = 0;
     for (const bool others : {true, false})
     {
         in.door = DoorState::UNKNOWN;
