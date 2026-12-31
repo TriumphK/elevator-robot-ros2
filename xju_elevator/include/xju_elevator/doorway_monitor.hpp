@@ -330,8 +330,8 @@ public:
         doorway_busy = std::count_if(points.begin(), points.end(), [&](const Point2D& p)
                                      { return p.x > door_x && p.x < door_x + size.door_outer + size.wall_margin; }) >=
                        params.min_points;
-        const std::vector<Point2D> gaps = find_gaps(points, get_half_path(), size.exit_depth);
         const Point2D here{robot.x, robot.y};
+        const std::vector<Point2D> gaps = find_ways_in(points, here, get_half_path());
         std::vector<View> spot_views = views;
         std::vector<Point2D> spot_points = points; // 看哪里空着时用的
         if (around)
@@ -720,7 +720,7 @@ private:
         const double path = get_tight_path();
         return !is_empty(last.cabin_points, get_center(place, straight), radius) ||
                !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
-                             : can_pass(last.points, find_gaps(last.points, path, size.exit_depth), spot, path, 6));
+                             : can_pass(last.points, find_ways_in(last.points, last.robot, path), spot, path, 6));
     }
 
     // 门洞从右到左分成几份，y 在第几份
@@ -1018,6 +1018,25 @@ private:
                 gaps.push_back({door_x, y});
             }
         }
+        return gaps;
+    }
+
+    // 从厅外进去，门洞里哪几条走得通。已经走到门前面了，就从自己这里看起，旁边、身后的人不算：
+    // 他们也想进，路却是自己挡着的，为他们停在门口，谁都进不去
+    std::vector<Point2D> find_ways_in(const std::vector<Point2D>& points, const Point2D& robot, double half_path) const
+    {
+        const double door_x = size.get_door_x();
+        if (robot.x > door_x + size.exit_depth)
+        {
+            return find_gaps(points, half_path, size.exit_depth);
+        }
+        std::vector<Point2D> ahead;
+        std::copy_if(points.begin(), points.end(), std::back_inserter(ahead),
+                     [&](const Point2D& p) { return p.x < robot.x; });
+        std::vector<Point2D> gaps = find_gaps({}, half_path, size.exit_depth);
+        gaps.erase(std::remove_if(gaps.begin(), gaps.end(),
+                                  [&](const Point2D& gap) { return !is_clear(ahead, robot, gap, half_path); }),
+                   gaps.end());
         return gaps;
     }
 

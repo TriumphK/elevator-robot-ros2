@@ -937,19 +937,20 @@ private:
     }
 
     // 去按按钮的位置。已经在那里了，只是朝向没有对准，就在原地转正，不用为几厘米来回挪
-    // missed 是刚才没有按到。导航离目标 0.2 m 就算走到了，左右偏得多，机械臂够不着，停在原地再按多少次也没有用：
-    // 沿着墙挪回去。目标要指到另一边去，走到它旁边停下来，正好就在 pose 前后；离得不到 0.2 m 导航也不会动
+    // missed 是刚才没有按到。导航离目标 0.2 m 就算走到了，停得离按钮远，机械臂够不着，在原地再按多少次也没有用：
+    // 沿着墙往按钮那边挪一点。目标离得不到 0.2 m 导航不会动，所以指得远一些
     Pose2D line_up(const Pose2D& pose, bool missed = false) const
     {
         const Pose2D here = compose(floors[floor.index].elevator, robot);
-        const Pose2D local = relative_to(pose, here); // x 朝着墙，y 沿着墙
-        const double distance = std::hypot(local.x, local.y);
-        if (missed && distance < 0.4 && std::fabs(local.y) > 0.03)
+        const Pose2D stop = relative_to(floors[floor.index].elevator, pose);
+        const double side = stop.y < 0.0 ? -1.0 : 1.0;     // 按钮在门的旁边，从门往这边是朝着按钮
+        const double short_by = (stop.y - robot.y) * side; // 离按钮远了多少
+        if (missed && short_by > 0.03 && std::hypot(stop.x - robot.x, stop.y - robot.y) < 0.4)
         {
-            const double over = std::max(0.15, 0.25 - std::fabs(local.y));
-            return compose(pose, {local.x, local.y > 0.0 ? -over : over, 0.0});
+            const double over = std::max(0.15, 0.25 - short_by);
+            return compose(floors[floor.index].elevator, {robot.x, stop.y + side * over, stop.yaw});
         }
-        return distance < 0.2 ? Pose2D{here.x, here.y, pose.yaw} : pose;
+        return std::hypot(stop.x - robot.x, stop.y - robot.y) < 0.2 ? Pose2D{here.x, here.y, pose.yaw} : pose;
     }
 
     // 已经停在轿厢里的这个位置，朝向也差不多，机械臂按得到。电梯坐标

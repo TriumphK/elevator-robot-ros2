@@ -725,9 +725,12 @@ private:
         }
         get_beside(in, out);
         const DoorwayMonitor::Traffic& people = in.traffic;
-        const bool coming = people.is_coming_out() || people.held_up || (in.doorway_busy && !people.passing_in);
+        // 自己已经在门口了，别人也过不去，再让谁都走不了
+        const bool blocking = in.in_doorway;
+        const bool coming =
+            people.is_coming_out() || people.held_up || (in.doorway_busy && !people.passing_in && !blocking);
         // 连着让过几趟了，就不等外面的人都进去，跟着一起进
-        const bool going = people.going_in && (params.max_yields <= 0 || let_go_count < params.max_yields);
+        const bool going = people.going_in && !blocking && (params.max_yields <= 0 || let_go_count < params.max_yields);
         gone_time = coming ? 0.0 : gone_time + in.dt;
         if (gone_time < params.follow_time || going || (in.cabin_occupied && door_time < params.react_time))
         {
@@ -740,9 +743,16 @@ private:
         {
             start_entering(in, in.spot >= 0 ? in.spot : in.possible_spot, out);
         }
-        else if ((full_time += in.dt) > params.full_time)
+        else if ((full_time += in.dt) > (blocking ? params.cut_in_time : params.full_time))
         {
-            let_go(in, out, Prompt::WAIT_NEXT); // 里面没有位置了
+            if (blocking)
+            {
+                back_out(in, out); // 里面没有位置，不停在门口
+            }
+            else
+            {
+                let_go(in, out, Prompt::WAIT_NEXT);
+            }
         }
     }
 

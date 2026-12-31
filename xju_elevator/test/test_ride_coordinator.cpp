@@ -705,6 +705,31 @@ TEST_F(FollowTest, SpotLost)
     EXPECT_EQ(count(Move::TO_HALL_PANEL), 0);
 }
 
+// 停下来的时候已经在门口了：别人想进也进不去，不再让他们，有位置就接着进，没有就出去，不停在门口
+TEST_F(FollowTest, AlreadyInDoorway)
+{
+    in.traffic.going_in = in.doorway_busy = true;
+    open_door();
+    run(3.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.out_of_door = false;
+    in.in_doorway = true;
+    in.traffic.leaving = true;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.traffic.leaving = false;
+    in.spot = in.possible_spot = -1;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.spot = 0;
+    run(0.2);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+    in.spot_taken = true;
+    in.spot = in.possible_spot = -1;
+    run_until(State::STEP_OUT);
+    EXPECT_EQ(moves.back(), Move::TO_WAITING);
+}
+
 // 出来的人被自己挡住了：退到候梯点，再去叫
 TEST_F(FollowTest, HeldUp)
 {

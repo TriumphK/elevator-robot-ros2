@@ -775,6 +775,28 @@ TEST_F(DoorwayTest, KeepTheSpot)
     EXPECT_FALSE(back_in().is_spot_lost(middle));
 }
 
+// 已经走到门口了，门两边的人也想进：他们进不去，路却是自己挡着的，不为他们停下。站在前面的还是要让
+TEST_F(DoorwayTest, OthersBesideTheDoor)
+{
+    const auto back_in = [&](const Pose2D& robot)
+    {
+        DoorwayMonitor all(ElevatorSize(), DoorwayMonitor::Params(), ALL_SPOTS);
+        for (int i = 0; i < 20; ++i)
+        {
+            const Pose2D top = compose(robot, {0.1, 0.0, 0.0});
+            const auto around = scene.scan(top, true);
+            all.update({{&around, top}}, robot, 0.1 * i, true);
+        }
+        return all;
+    };
+    scene.people = {{1.35, 0.45}, {1.35, -0.4}};
+    EXPECT_EQ(back_in({1.9, 0.0, 0.0}).get_spot(0), SpotState::TAKEN); // 还没有走到，他们先进
+    EXPECT_EQ(back_in({1.15, 0.05, 0.1}).get_spot(0), SpotState::FREE);
+    EXPECT_FALSE(back_in({1.4, 0.0, 0.0}).is_spot_lost(0));
+    scene.people = {{0.95, -0.1}};
+    EXPECT_EQ(back_in({1.4, 0.0, 0.0}).get_spot(0), SpotState::TAKEN);
+}
+
 // 自己贴着门停着，两边只看得到门框的侧面：中间那一段也够看出门开没开
 TEST_F(DoorwayTest, DoorRightInFront)
 {
