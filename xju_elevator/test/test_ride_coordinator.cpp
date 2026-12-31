@@ -1110,6 +1110,22 @@ TEST_F(CoordinatorTest, AskBeforeTurning)
     run_until(State::DONE);
 }
 
+// 到站了，紧挨着的人自己也想出去，机器人不走他就走不了：不能互相等下去，请了 10 s 还这样，就让导航慢慢转出去
+TEST_F(CoordinatorTest, TurnAfterAsking)
+{
+    enter_cabin();
+    in.facing_door = in.turn_clear = in.turn_tight = false;
+    ride_to(2);
+    run_until(State::YIELD_EXIT);
+    in.others_inside = in.near_door = true;
+    in.stuck_time = 5.0;
+    run(8.0);
+    EXPECT_EQ(count(Move::TO_EXIT), 0);
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    run_until(State::EXITING, 6.0);
+    run_until(State::DONE);
+}
+
 // 轿厢里的面板前面空着：进去直接停到那里，马上按，不先停好再过去
 TEST_F(CoordinatorTest, EnterToPanel)
 {

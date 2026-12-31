@@ -1390,7 +1390,9 @@ private:
         else if (is_my_turn(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
             const bool squeeze = way_time > params.squeeze_time;
-            const bool can_turn = in.facing_door || in.turn_clear || (in.turn_tight && squeeze);
+            // 请了两倍这么久他还挨着，多半是自己也走不动，正等着机器人出去：不再等，让导航慢慢转，快碰到时它会停
+            const bool can_turn =
+                in.facing_door || in.turn_clear || (squeeze && (in.turn_tight || way_time > 2.0 * params.squeeze_time));
             if (!in.facing_door && in.turn_clear && state_time < params.turn_timeout)
             {
                 face_door(in, out); // 朝着门才看得清外面
