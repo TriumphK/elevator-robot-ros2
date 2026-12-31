@@ -363,9 +363,9 @@ private:
             }
             passenger.position = next;
         }
-        // 机器人挡在中间的点上时，走到旁边就算到了
-        const bool nearby =
-            passenger.point + 1 < step.path.size() && distance < 0.35 && get_gap(target) < keep_distance;
+        // 机器人挡在要去的点上时，走到旁边就算到了。最后一个点要站得近一些
+        const double close = passenger.point + 1 < step.path.size() ? 0.35 : 0.15;
+        const bool nearby = distance < close && get_gap(target) < keep_distance;
         if (distance - length < 1e-3 || nearby)
         {
             ++passenger.point;
