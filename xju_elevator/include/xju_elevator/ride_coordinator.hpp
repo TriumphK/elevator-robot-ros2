@@ -56,6 +56,7 @@ public:
         double back_lost_time = 2.0;  // 背对着门，看不到身后多久，就转过来正着进 s
         bool enter_backward = false;  // 倒着进轿厢
         bool enter_to_panel = true;   // 用机械臂时，进去直接停到按钮面板前面，马上按
+        int alone_panel = 1;          // 倒着进、没有别人时，停在第几个地方按
         double panel_time = 4.0;      // 按完先在面板前面等多久 s，电梯可能就在这一层
         bool follow_people = true;    // 没有人请电梯等着时，在门边等，紧跟着前面的人进出
         double react_time = 1.2;      // 轿厢里有人，门开了多久还没有往外走，才当作他不下 s
@@ -150,7 +151,7 @@ public:
         TO_DOOR_SIDE, // 去第 option 个停车位，但是朝着门的方向停，准备出去
         BACK_IN,      // 想出去让人，没有出去成，倒回刚才停的地方
         TO_EXIT,
-        TO_HALL_PANEL,
+        TO_HALL_PANEL,  // option 是 1 就走得准一些，刚才没有按到时用
         TO_CABIN_PANEL, // option 是 1 就停得离门的中线近一些，倒着进、没有别人时用
         CANCEL
     };
@@ -202,6 +203,8 @@ public:
         bool out_of_door = false;   // 已经完全出了电梯门
         bool in_doorway = false;    // 车身有一截在门的位置，门关不上
         bool facing_door = true;    // 在轿厢里时车头朝着门
+        bool turn_clear = true;     // 在轿厢里，原地转到朝着门，离旁边的人够远
+        bool turn_tight = true;     // 只有一半那么远，转得过来
         bool in_the_way = false;    // 在轿厢里，停在门的正前方，别人不好进出
         bool near_door = false;     // 在轿厢里，停的位置靠近门，里面的人要从旁边过
         bool in_front = false;      // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
@@ -234,6 +237,10 @@ public:
         bool goal_taken = false;                       // 正在去的位置上站着人
         bool panel_taken = false; // 按钮面板前面站着人，在厅外看厅外的，在轿厢里看轿厢里的
         bool panel_free = false;  // 在厅外看，轿厢里的面板前面空着，去得了
+        int panel_spot = 0;       // 轿厢里按得到按钮的地方有几个，现在用第几个
+        bool panel_in_the_way = false; // 那个地方在门的正前方，别人不好进出
+        bool facing_panel = false;     // 在轿厢里，就停在面板前面，朝着它，不用挪就按得到
+
         DoorwayMonitor::Traffic traffic; // 门口的人往哪边走
         // 导航和机械臂的结果，各只报一次
         MoveResult move_result = MoveResult::NONE;
@@ -276,6 +283,20 @@ public:
     bool is_to_panel() const
     {
         return to_panel;
+    }
+
+    // 在轿厢里按按钮，停在第几个地方，或者正要去第几个地方。没有要按就返回 -1
+    int get_panel_spot() const
+    {
+        const bool entering = state == State::ENTERING && to_panel;
+        const bool pressing = panel_inside && (state == State::GO_PANEL || state == State::PRESS);
+        return entering || pressing ? panel_option : -1;
+    }
+
+    // 请站在面板前面的人让了，还没有让开：只留一半的余量就去按
+    bool is_panel_tight() const
+    {
+        return tight_panel;
     }
 
     // 失败的原因
@@ -391,9 +412,11 @@ public:
                 break;
 
             case State::WAIT_FLOOR:
+                check_aside(in, out);
                 update_wait_floor(in, out);
                 break;
             case State::RIDING:
+                check_aside(in, out);
                 update_riding(in, out);
                 break;
             case State::IDENTIFY:
@@ -446,7 +469,7 @@ private:
     {
         if (in.control == Control::ARM)
         {
-            go_panel(out, false);
+            go_panel(in, out, false);
         }
         else
         {
@@ -631,7 +654,7 @@ private:
             }
             else if ((free_time += in.dt) > params.taken_time / 2.0)
             {
-                go_panel(out, false);
+                go_panel(in, out, false);
             }
         }
         else if (at_panel && state_time > params.panel_time)
@@ -721,9 +744,12 @@ private:
         }
         get_beside(in, out);
         const DoorwayMonitor::Traffic& people = in.traffic;
-        const bool coming = people.is_coming_out() || people.held_up || (in.doorway_busy && !people.passing_in);
+        // 自己已经在门口了，别人也过不去，再让谁都走不了
+        const bool blocking = in.in_doorway;
+        const bool coming =
+            people.is_coming_out() || people.held_up || (in.doorway_busy && !people.passing_in && !blocking);
         // 连着让过几趟了，就不等外面的人都进去，跟着一起进
-        const bool going = people.going_in && (params.max_yields <= 0 || let_go_count < params.max_yields);
+        const bool going = people.going_in && !blocking && (params.max_yields <= 0 || let_go_count < params.max_yields);
         gone_time = coming ? 0.0 : gone_time + in.dt;
         if (gone_time < params.follow_time || going || (in.cabin_occupied && door_time < params.react_time))
         {
@@ -736,9 +762,16 @@ private:
         {
             start_entering(in, in.spot >= 0 ? in.spot : in.possible_spot, out);
         }
-        else if ((full_time += in.dt) > params.full_time)
+        else if ((full_time += in.dt) > (blocking ? params.cut_in_time : params.full_time))
         {
-            let_go(in, out, Prompt::WAIT_NEXT); // 里面没有位置了
+            if (blocking)
+            {
+                back_out(in, out); // 里面没有位置，不停在门口
+            }
+            else
+            {
+                let_go(in, out, Prompt::WAIT_NEXT);
+            }
         }
     }
 
@@ -796,12 +829,15 @@ private:
         }
         enter(State::ENTERING);
         go_spot(where, out);
-        if (params.enter_to_panel && in.control == Control::ARM && in.panel_free)
+        // 只剩门的正前方按得到时，旁边还有停车位的话先停过去，不挡着后面的人
+        if (params.enter_to_panel && in.control == Control::ARM && in.panel_free &&
+            (!in.panel_in_the_way || in.spot_in_the_way))
         {
             // 要自己按楼层，直接停到面板前面。倒着进、又没有别人时，停得离门的中线近一些：不用给谁留路，少绕、少转一点。
             // 正着进是斜着走过来的，本来就顺路，不用改
             to_panel = true;
-            panel_option = backward && !in.people_present && !is_anyone_waiting(in) ? 1 : 0;
+            panel_option =
+                backward && !in.people_present && !is_anyone_waiting(in) ? params.alone_panel : in.panel_spot;
             out.move = Move::TO_CABIN_PANEL;
             out.option = panel_option;
         }
@@ -855,10 +891,14 @@ private:
                 back_out(in, out);
             }
         }
-        else if (is_taken(in, in.in_cabin ? to_panel && in.panel_taken : in.spot_taken, params.cut_in_time))
+        else if (is_taken(in, in.in_cabin ? to_panel && is_panel_lost(in) : in.spot_taken, params.cut_in_time))
         {
             // 位置被别人占了，换一个；都没有了就退出来，已经全进来的就停在这里
             taken_time = 0.0;
+            if (to_panel && change_panel(in, out))
+            {
+                return;
+            }
             if (in.spot >= 0)
             {
                 go_spot(in.spot, out);
@@ -930,11 +970,35 @@ private:
     }
 
     // ---------- 机械臂 ----------
-    void go_panel(Output& out, bool inside)
+    void go_panel(const Input& in, Output& out, bool inside)
     {
         prepare_press(inside);
-        panel_option = 0;
+        if (inside && in.facing_panel)
+        {
+            enter(State::PRESS); // 按完一直没有转过来，还在面板前面，不用再挪。按不到会重新对准
+            return;
+        }
+        panel_option = inside ? in.panel_spot : 0;
         move_to_panel(out);
+    }
+
+    // 正要去的那个地方站不下了
+    bool is_panel_lost(const Input& in) const
+    {
+        return in.panel_taken || in.panel_spot != panel_option;
+    }
+
+    // 轿厢里按得到按钮的地方不止一个，换一个站得下的
+    bool change_panel(const Input& in, Output& out)
+    {
+        if ((in.in_cabin ? in.panel_taken : !in.panel_free) || in.panel_spot == panel_option)
+        {
+            return false;
+        }
+        panel_option = in.panel_spot;
+        out.move = Move::TO_CABIN_PANEL;
+        out.option = panel_option;
+        return true;
     }
 
     void move_to_panel(Output& out)
@@ -975,8 +1039,13 @@ private:
         {
             give_up_panel(in, out, "cannot reach the button panel");
         }
-        else if (is_taken(in, in.panel_taken))
+        else if (is_taken(in, panel_inside ? is_panel_lost(in) : in.panel_taken))
         {
+            taken_time = 0.0;
+            if (panel_inside && change_panel(in, out))
+            {
+                return;
+            }
             // 有人在用面板，退到旁边等他走开
             say(out, Prompt::GO_FIRST);
             if (panel_inside)
@@ -991,11 +1060,15 @@ private:
         }
     }
 
-    // 有人在用面板，等他走开。一直不走，就请他让一下
+    // 有人在用面板，等他走开。一直不走，就请他让一下，再不行就请他帮着按，他就站在按钮旁边。两句轮着说
+    // 请了 10 s 还没有让开，站得下就慢慢挪过去按，只留一半的余量
     void wait_panel(const Input& in, Output& out)
     {
         panel_wait += in.dt;
-        say(out, panel_wait > params.ask_panel_time ? Prompt::ASK_PANEL : Prompt::GO_FIRST);
+        tight_panel = in.in_cabin && panel_wait > params.ask_panel_time + 2.0 * params.squeeze_time;
+        const int turn = static_cast<int>((panel_wait - params.ask_panel_time) / params.prompt_period);
+        const Prompt help = in.in_cabin ? Prompt::SELECT_FLOOR : Prompt::CALL;
+        say(out, panel_wait < params.ask_panel_time ? Prompt::GO_FIRST : turn % 2 == 0 ? Prompt::ASK_PANEL : help);
     }
 
     void update_press(const Input& in, Output& out)
@@ -1035,6 +1108,7 @@ private:
             if (press_retries > 0 && !lined_up)
             {
                 lined_up = true;
+                panel_option = panel_inside ? panel_option : 1;
                 move_to_panel(out); // 多半是没有对准：刚转完身时定位差得多，过了这一会儿准了，再对一次
                 return;
             }
@@ -1099,13 +1173,15 @@ private:
         }
         else if (in.control == Control::ARM && state_time > 0.5 && (!pressed || state_time > params.recall_time))
         {
+            // 要停到门的正前方才按得到的话，门开着、有人在进出时先等一等
+            const bool in_the_way = in.panel_in_the_way && !in.in_the_way && door != DoorState::CLOSED;
             if (in.panel_taken)
             {
                 wait_panel(in, out);
             }
-            else if (press_wait <= 0.0)
+            else if (press_wait <= 0.0 && !(in_the_way && in.people_moving))
             {
-                go_panel(out, true);
+                go_panel(in, out, true);
             }
             press_wait -= in.dt;
         }
@@ -1120,10 +1196,10 @@ private:
         check_stranded(in, out);
     }
 
-    // 自己停在门的正前方，别人不好上下，旁边还有空的地方可以挪
+    // 自己停在门的正前方，别人不好上下，旁边还有空的地方可以挪。有人紧挨着、转不开身，就不挪
     bool is_in_others_way(const Input& in) const
     {
-        return in.in_the_way && in.spot >= 0 && !in.spot_in_the_way && !turning;
+        return in.in_the_way && in.spot >= 0 && !in.spot_in_the_way && !turning && (in.facing_door || in.turn_clear);
     }
 
     // 会有人上来：中途停靠，或者外面的人正在进。里面有人正往外走的时候先不挪，会和他撞到一起；想出去让他却出不去的，才往里挪
@@ -1136,10 +1212,24 @@ private:
 
     void make_room(const Input& in, Output& out)
     {
-        turning = true;
+        turning = aside = true;
+        to_panel = false;
+        spot = in.spot;
         out.move = Move::TO_CABIN;
-        out.option = in.spot;
+        out.option = spot;
         out.backward = true;
+    }
+
+    // 正往旁边挪，要去的地方被刚上来的人站了：马上停下，不往他那里挤
+    void check_aside(const Input& in, Output& out)
+    {
+        aside = aside && turning;
+        aside_time = aside && in.spot_taken ? aside_time + in.dt : 0.0;
+        if (aside_time > 0.3)
+        {
+            aside = false;
+            stop_turning(out);
+        }
     }
 
     // 中途停靠，有人上下，或者要靠别人按电梯：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
@@ -1259,9 +1349,9 @@ private:
             out.option = in.front_spot;
             turning = true;
         }
-        else if (!in.facing_door)
+        else if (!in.facing_door && in.turn_clear)
         {
-            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人
+            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人。旁边站着人就先不转，等他挪开
         }
         else
         {
@@ -1312,13 +1402,14 @@ private:
         else if (in.control == Control::ARM && door == DoorState::CLOSED && state_time > 30.0)
         {
             // 按目标楼层：门马上又开，就是已经到了；开走了，下一站再看
-            go_panel(out, true);
+            go_panel(in, out, true);
         }
     }
 
     void update_wait_door(const Input& in, Output& out)
     {
         face_door(in, out);
+        look_for_door(in, out);
         if (in.riding)
         {
             enter(State::RIDING); // 没来得及出去，电梯又走了
@@ -1336,7 +1427,7 @@ private:
             hold_time = 0.0;
             enter(State::YIELD_EXIT);
         }
-        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time))
+        else if (state_time > (door_missed ? params.door_missed_time : params.ask_open_time) && !turning)
         {
             if (in.control == Control::PERSON)
             {
@@ -1344,7 +1435,7 @@ private:
             }
             else if (in.control == Control::ARM)
             {
-                go_panel(out, true); // 再按一次这一层，门就会开
+                go_panel(in, out, true); // 再按一次这一层，门就会开
             }
         }
         check_stranded(in, out);
@@ -1387,12 +1478,14 @@ private:
         }
         else if (is_my_turn(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
-            if (!in.facing_door && state_time < params.turn_timeout)
+            const bool squeeze = way_time > params.squeeze_time;
+            if (!in.facing_door && in.turn_clear && state_time < params.turn_timeout)
             {
                 face_door(in, out); // 朝着门才看得清外面
             }
-            else if (in.exit_clear || (in.exit_tight && way_time > params.squeeze_time) ||
-                     (in.door_clear && params.follow_people && !can_hold(in))) // 先走到门中间，门就关不上了
+            else if (can_turn(in) &&
+                     (in.exit_clear || (in.exit_tight && squeeze) ||
+                      (in.door_clear && params.follow_people && !can_hold(in)))) // 先走到门中间，门就关不上了
             {
                 tell_exiting(out);
                 enter(State::EXITING);
@@ -1759,12 +1852,39 @@ private:
     // 没有朝着门就看不到门（在轿厢里才接到任务，刚按完按钮，或者出去时被打断），掉个头。失败了过一会儿再试
     void face_door(const Input& in, Output& out, double delay = 0.0)
     {
-        if (in.in_cabin && !in.facing_door && !in.riding && !in.people_moving && idle_time > turn_time &&
-            state_time > delay)
+        if (in.in_cabin && !in.facing_door && in.turn_clear && !in.riding && !in.people_moving &&
+            idle_time > turn_time && state_time > delay)
         {
             turn_time = idle_time + 20.0;
             turn_to_door(out);
         }
+    }
+
+    // 到站了，旁边站着人，还没有转过来，门也被他们挡住了看不到：请他们让，转过去看。不然门开着也不知道，一直在原地按这一层
+    void look_for_door(const Input& in, Output& out)
+    {
+        if (seen_door != DoorState::UNKNOWN || door_time < params.back_lost_time || !in.in_cabin || in.riding ||
+            in.facing_door || in.turn_clear || turning)
+        {
+            return;
+        }
+        asked_way = true;
+        way_time += in.dt;
+        say(out, Prompt::MAKE_WAY);
+        if (can_turn(in) && idle_time > turn_time)
+        {
+            turn_time = idle_time + 20.0;
+            turn_to_door(out);
+        }
+    }
+
+    // 到站以后能不能转过去。旁边站着人：没有人请电梯等着，门几秒就关，留得出一半的余量就转；有人请着的先等他让。
+    // 请了两倍这么久他还挨着，多半是自己也走不动，正等着机器人出去：不再等，让导航慢慢转，快碰到时它会停
+    bool can_turn(const Input& in) const
+    {
+        return in.facing_door || in.turn_clear ||
+               (in.turn_tight && (way_time > params.squeeze_time || !can_hold(in))) ||
+               way_time > 2.0 * params.squeeze_time;
     }
 
     // 就在原地掉头
@@ -1790,6 +1910,7 @@ private:
         gone_time = block_time = come_time = 0.0;
         lining_up = let_past = false;
         pressing = at_panel = told_exiting = false;
+        tight_panel = tight_panel && (state == State::GO_PANEL || state == State::PRESS);
         ride_turn_time = params.ride_turn_delay;
         if (state == State::RIDING)
         {
@@ -1944,7 +2065,8 @@ private:
     bool pressing = false;
     bool lined_up = false; // 没有按到以后，重新对准过了
     bool panel_inside = false;
-    int panel_option = 0;     // 去轿厢里的面板前面时，停在哪一个位置
+    int panel_option = 0;     // 在轿厢里按按钮，停在第几个地方
+    bool tight_panel = false; // 请人让了还没有让开，停下按按钮时只留一半的余量
     bool at_panel = false;    // 刚按完呼梯键，还在面板前面
     bool stepped_out = false; // 这次停靠时，已经出去让过一次了
     bool shut_in = false;     // 想出去让人，但是出不去
@@ -1955,6 +2077,8 @@ private:
     bool lining_up = false;     // 一边让人，一边去门边站好
     bool let_past = false;      // 正要出去让人，有人从旁边走出去了
     bool turning = false;       // 正在轿厢里掉头，或者往门口挪，或者电梯走了还没有停好
+    bool aside = false;         // 正往旁边挪，让开门口
+    double aside_time = 0.0;    // 往旁边挪时，要去的地方被别人站了多久
     bool blind = false;         // 没有办法知道电梯动没动，靠门判断
     bool stranded = false;      // 关在轿厢里走不了，叫过人
     bool told_stop = false;     // 这次停靠时说过自己还没到
