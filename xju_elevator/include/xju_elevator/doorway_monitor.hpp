@@ -57,6 +57,17 @@ struct ElevatorSize
         return pose.x + std::min(front, rear) - robot_width / 2.0 * std::fabs(std::sin(pose.yaw));
     }
 
+    // 停在 pose 时，车身离 point 多远。在车身里面是 0
+    double get_gap(const Pose2D& pose, const Point2D& point) const
+    {
+        const double dx = point.x - pose.x;
+        const double dy = point.y - pose.y;
+        const double ahead = dx * std::cos(pose.yaw) + dy * std::sin(pose.yaw) - body_center;
+        const double aside = dy * std::cos(pose.yaw) - dx * std::sin(pose.yaw);
+        return std::hypot(std::max(std::fabs(ahead) - (robot_radius - body_center), 0.0),
+                          std::max(std::fabs(aside) - robot_width / 2.0, 0.0));
+    }
+
     // 整个车身都在门外面了，门套也过了
     bool is_out_of_door(const Pose2D& pose) const
     {
@@ -160,6 +171,8 @@ public:
         double watch_depth = 2.0;    // 看往哪边走时，门外多远以内的人 m
         double watch_width = 1.5;    // 左右各多宽以内的人 m
         double rest_time = 1.5;      // 从里面出来的人，在门口停了这么久，就是走不过去 s
+        double turn_gap = 0.10;      // 在轿厢里原地转身时，车头的角离旁边的人至少多远 m
+        double facing_angle = 0.6;   // 和正对着门差不到这么多，就算朝着门 rad
     };
 
     DoorwayMonitor() = default;
@@ -209,7 +222,8 @@ public:
     }
 
     // 几个传感器一起看。backward 是准备倒着进，在里面不用掉头，停车位旁边要空出的地方小一些
-    // around 是在轿厢里朝着门的时候，只用来看身后哪里空着的。身后的人动一动不碍事，不用它看有没有人在动
+    // around 是在轿厢里时，四周都看得到的那一圈：看身后哪里空着、转身会不会碰到人；没有朝着门时，再看门开没开、路通不通
+    // 身后的人动一动不碍事，不用它看有没有人在动
     void update(const std::vector<View>& views, const Pose2D& robot, double time, bool backward = false,
                 const View* around = nullptr)
     {
@@ -230,11 +244,18 @@ public:
             rebase(); // 多了、少了一个传感器，点数会变，不是有人在动
         }
 
-        for (const View& view : views)
+        std::vector<View> door_views = views;
+        std::vector<Point2D> side_points; // 没有朝着门时，around 看到的
+        if (around && robot.x < door_x && !is_facing_door(robot))
+        {
+            door_views.push_back(*around);
+        }
+        for (const View& view : door_views)
         {
             const sensor_msgs::msg::LaserScan& scan = *view.scan;
             const Pose2D& laser = view.laser;
             const bool inside = laser.x < door_x;
+            std::vector<Point2D>& seen = around && view.scan == around->scan ? side_points : points;
             for (size_t i = 0; i < scan.ranges.size(); ++i)
             {
                 const double range = scan.ranges[i];
@@ -274,7 +295,7 @@ public:
                 if (valid && is_people_area(point) &&
                     std::hypot(point.x - robot.x, point.y - robot.y) > size.robot_radius)
                 {
-                    points.push_back(point);
+                    seen.push_back(point);
                 }
             }
         }
@@ -288,18 +309,18 @@ public:
             door_time = time;
         }
         // 关着的门不是人。开到一半的门扇也不是：在门的平面上，而且比能看穿的范围更靠边
-        points.erase(std::remove_if(points.begin(), points.end(),
-                                    [&](const Point2D& p)
-                                    {
-                                        if (door == DoorState::CLOSED)
-                                        {
-                                            return p.x > door_x - size.door_inner && p.x < door_x + size.door_outer;
-                                        }
-                                        return p.x > door_x + size.cabin_door - params.door_flatness &&
-                                               p.x < door_x + size.hall_door + params.door_flatness &&
-                                               (p.y < open_min + 0.03 || p.y > open_max - 0.03);
-                                    }),
-                     points.end());
+        const auto is_leaf = [&](const Point2D& p)
+        {
+            if (door == DoorState::CLOSED)
+            {
+                return p.x > door_x - size.door_inner && p.x < door_x + size.door_outer;
+            }
+            return p.x > door_x + size.cabin_door - params.door_flatness &&
+                   p.x < door_x + size.hall_door + params.door_flatness &&
+                   (p.y < open_min + 0.03 || p.y > open_max - 0.03);
+        };
+        points.erase(std::remove_if(points.begin(), points.end(), is_leaf), points.end());
+        side_points.erase(std::remove_if(side_points.begin(), side_points.end(), is_leaf), side_points.end());
 
         std::vector<Point2D> cabin_points;
         std::copy_if(points.begin(), points.end(), std::back_inserter(cabin_points),
@@ -324,6 +345,11 @@ public:
                 }
             }
         }
+        std::vector<Point2D> close_points;
+        for (const View& view : spot_views)
+        {
+            add_close_points(view, robot, close_points);
+        }
         // straight 是倒着进去就停在那里，不用再转身
         const auto judge = [&](const Pose2D& place, bool straight)
         {
@@ -346,12 +372,23 @@ public:
         std::transform(spots.begin(), spots.end(), spot_states.begin(),
                        [&](const Pose2D& spot) { return judge(spot, backward); });
         panel_state = judge(panel, backward && is_facing_out(panel));
+        // 没有朝着门时，前面的激光看不到门口，也看不到紧挨在门那一边的人
+        std::vector<Point2D> way_points = points;
+        if (door_views.size() > views.size())
+        {
+            const auto is_ahead = [&](const Point2D& p)
+            { return (p.x - robot.x) * (door_x - robot.x) - (p.y - robot.y) * robot.y > 0.0; };
+            std::copy_if(side_points.begin(), side_points.end(), std::back_inserter(way_points), is_ahead);
+            std::copy_if(close_points.begin(), close_points.end(), std::back_inserter(way_points), is_ahead);
+        }
         // 出去的路只有一条，拐弯的地方试得细一些
-        exit_clear = can_pass(points, gaps, here, get_half_path(), 6);
+        const auto can_leave = [&](double half_path, double depth)
+        { return can_pass(way_points, find_gaps(way_points, half_path, depth), here, half_path, 6); };
         const double tight = get_tight_path();
-        exit_tight = exit_clear || can_pass(points, find_gaps(points, tight, size.exit_depth), here, tight, 6);
-        door_clear = exit_tight || can_pass(points, find_gaps(points, tight, size.step_depth), here, tight, 6);
-        last = {std::move(points), std::move(cabin_points), here, robot.x < door_x, backward};
+        exit_clear = can_leave(get_half_path(), size.exit_depth);
+        exit_tight = exit_clear || can_leave(tight, size.exit_depth);
+        door_clear = exit_tight || can_leave(tight, size.step_depth);
+        last = {std::move(points), std::move(cabin_points), std::move(close_points), here, robot.x < door_x, backward};
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。scan 最好四周都看得到，人多半站在机器人旁边和身后
@@ -568,6 +605,47 @@ public:
         return door_clear;
     }
 
+    // 在轿厢里，从 pose 看，门的中间在哪个方向
+    double aim_at_door(const Pose2D& pose) const
+    {
+        return std::atan2(-pose.y, std::max(size.get_door_x() - pose.x, 0.3));
+    }
+
+    // 在轿厢里差不多朝着门，看得到门和门口的人
+    bool is_facing_door(const Pose2D& pose) const
+    {
+        return std::fabs(normalize_angle(pose.yaw)) < params.facing_angle ||
+               std::fabs(normalize_angle(pose.yaw - aim_at_door(pose))) < params.facing_angle;
+    }
+
+    // 在轿厢里，停在 pose 原地转到朝着门，旁边有没有地方转。四个角会从站在旁边的人跟前扫过去，离他要有 turn_gap 那么远
+    // tight 时只要一半。现在就挨得更近的，要越转离他越远
+    bool can_turn_to_door(const Pose2D& pose, bool tight = false) const
+    {
+        const auto get_nearest = [&](double yaw)
+        {
+            double nearest = tight ? params.turn_gap / 2.0 : params.turn_gap;
+            for (const Point2D& point : last.close_points)
+            {
+                nearest = std::min(nearest, size.get_gap({pose.x, pose.y, yaw}, point));
+            }
+            return nearest;
+        };
+        const double turn = normalize_angle(aim_at_door(pose) - pose.yaw);
+        const int steps = std::max(1, static_cast<int>(std::ceil(std::fabs(turn) / 0.05)));
+        double nearest = get_nearest(pose.yaw);
+        for (int i = 1; i <= steps; ++i)
+        {
+            const double next = get_nearest(pose.yaw + turn * i / steps);
+            if (next < nearest - 0.005)
+            {
+                return false;
+            }
+            nearest = std::max(nearest, next);
+        }
+        return true;
+    }
+
 private:
     // 激光打到的点，电梯坐标系。自己身上的不算
     std::vector<Point2D> get_points(const sensor_msgs::msg::LaserScan& scan, const Pose2D& laser,
@@ -589,6 +667,24 @@ private:
             }
         }
         return points;
+    }
+
+    // 轿厢里挨着车身的人和东西，四周都看。落在车身里面的是自己
+    void add_close_points(const View& view, const Pose2D& robot, std::vector<Point2D>& points) const
+    {
+        const sensor_msgs::msg::LaserScan& scan = *view.scan;
+        for (size_t i = 0; i < scan.ranges.size(); ++i)
+        {
+            const double range = scan.ranges[i];
+            const double angle = view.laser.yaw + scan.angle_min + static_cast<double>(i) * scan.angle_increment;
+            const Point2D point{view.laser.x + range * std::cos(angle), view.laser.y + range * std::sin(angle)};
+            if (std::isfinite(range) && range >= scan.range_min && range <= scan.range_max &&
+                point.x < size.get_door_x() - size.door_inner && is_people_area(point) &&
+                std::hypot(point.x - robot.x, point.y - robot.y) < 1.0 && size.get_gap(robot, point) > 0.02)
+            {
+                points.push_back(point);
+            }
+        }
     }
 
     // 停在这里时差不多朝着门，倒着进去就不用转身
@@ -1001,6 +1097,7 @@ private:
     {
         std::vector<Point2D> points;       // 轿厢里、门口、门外的人和东西
         std::vector<Point2D> cabin_points; // 其中轿厢里的
+        std::vector<Point2D> close_points; // 轿厢里离自己近的，四周都看
         Point2D robot;
         bool inside = false; // 自己在轿厢里
         bool backward = false;

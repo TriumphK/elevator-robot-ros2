@@ -202,6 +202,8 @@ public:
         bool out_of_door = false;   // 已经完全出了电梯门
         bool in_doorway = false;    // 车身有一截在门的位置，门关不上
         bool facing_door = true;    // 在轿厢里时车头朝着门
+        bool turn_clear = true;     // 在轿厢里，原地转到朝着门，离旁边的人够远
+        bool turn_tight = true;     // 只有一半那么远，转得过来
         bool in_the_way = false;    // 在轿厢里，停在门的正前方，别人不好进出
         bool near_door = false;     // 在轿厢里，停的位置靠近门，里面的人要从旁边过
         bool in_front = false;      // 在厅外，站在门的正前方：看得清里面，但是会挡着出来的人
@@ -1259,9 +1261,9 @@ private:
             out.option = in.front_spot;
             turning = true;
         }
-        else if (!in.facing_door)
+        else if (!in.facing_door && in.turn_clear)
         {
-            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人
+            turn_to_door(out); // 按完按钮还没有转过来。转过来才看得到门和人。旁边站着人就先不转，等他挪开
         }
         else
         {
@@ -1387,12 +1389,15 @@ private:
         }
         else if (is_my_turn(in, out) || is_anyone_stuck(in)) // 后面的人等着自己出去，先出去就是让他
         {
-            if (!in.facing_door && state_time < params.turn_timeout)
+            const bool squeeze = way_time > params.squeeze_time;
+            const bool can_turn = in.facing_door || in.turn_clear || (in.turn_tight && squeeze);
+            if (!in.facing_door && in.turn_clear && state_time < params.turn_timeout)
             {
                 face_door(in, out); // 朝着门才看得清外面
             }
-            else if (in.exit_clear || (in.exit_tight && way_time > params.squeeze_time) ||
-                     (in.door_clear && params.follow_people && !can_hold(in))) // 先走到门中间，门就关不上了
+            else if (can_turn &&
+                     (in.exit_clear || (in.exit_tight && squeeze) ||
+                      (in.door_clear && params.follow_people && !can_hold(in)))) // 先走到门中间，门就关不上了
             {
                 tell_exiting(out);
                 enter(State::EXITING);
@@ -1759,8 +1764,8 @@ private:
     // 没有朝着门就看不到门（在轿厢里才接到任务，刚按完按钮，或者出去时被打断），掉个头。失败了过一会儿再试
     void face_door(const Input& in, Output& out, double delay = 0.0)
     {
-        if (in.in_cabin && !in.facing_door && !in.riding && !in.people_moving && idle_time > turn_time &&
-            state_time > delay)
+        if (in.in_cabin && !in.facing_door && in.turn_clear && !in.riding && !in.people_moving &&
+            idle_time > turn_time && state_time > delay)
         {
             turn_time = idle_time + 20.0;
             turn_to_door(out);

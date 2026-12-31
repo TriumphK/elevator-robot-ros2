@@ -558,8 +558,9 @@ private:
         in.clear_of_door = floor.in_cabin && size.is_clear_of_door(robot);
         in.out_of_door = is_out_of_door();
         in.in_doorway = size.is_in_doorway(robot);
-        in.facing_door =
-            std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;
+        in.facing_door = doorway.is_facing_door(robot);
+        in.turn_clear = !floor.in_cabin || doorway.can_turn_to_door(robot);
+        in.turn_tight = in.turn_clear || doorway.can_turn_to_door(robot, true);
         in.near_door = is_near_door(robot);
         in.in_the_way = is_in_the_way(robot);
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
@@ -760,7 +761,7 @@ private:
     // 在轿厢里的某个位置，车头朝着门的中间，电梯坐标系
     Pose2D face_door(const Pose2D& pose) const
     {
-        return {pose.x, pose.y, std::atan2(-pose.y, std::max(size.get_door_x() - pose.x, 0.3))};
+        return {pose.x, pose.y, doorway.aim_at_door(pose)};
     }
 
     // 从这里看，门中间在哪个方向，电梯坐标系

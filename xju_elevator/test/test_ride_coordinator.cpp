@@ -1064,6 +1064,48 @@ TEST_F(CoordinatorTest, TurnDuringRide)
     run_until(State::DONE);
 }
 
+// 按完楼层，旁边站着人，转过来会碰到他：先不转，他一挪开就转
+TEST_F(CoordinatorTest, TurnWhenHeMoves)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.riding = true;
+    in.turn_clear = in.turn_tight = false;
+    const int turns = count(Move::TO_CABIN);
+    run(20.0);
+    EXPECT_EQ(count(Move::TO_CABIN), turns);
+    in.turn_clear = in.turn_tight = true;
+    run(0.5);
+    EXPECT_EQ(count(Move::TO_CABIN), turns + 1);
+    EXPECT_EQ(options.back(), -1);
+    run(5.0);
+    EXPECT_TRUE(in.facing_door);
+}
+
+// 到站了还没有转过来，他还站在旁边：请他让。只挪开一点的，过一会儿慢慢转出去
+TEST_F(CoordinatorTest, AskBeforeTurning)
+{
+    in.control = Control::ARM;
+    enter_cabin();
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    in.turn_clear = in.turn_tight = false;
+    ride_to(2);
+    run_until(State::YIELD_EXIT);
+    run(4.0);
+    EXPECT_STREQ(RideCoordinator::get_state_name(coordinator.get_state()), "YIELD_EXIT"); // 路是空的，但是转不过去
+    EXPECT_TRUE(said(Prompt::MAKE_WAY));
+    in.turn_tight = true;
+    run(1.0);
+    EXPECT_EQ(count(Move::TO_EXIT), 0);
+    run_until(State::EXITING, 3.0);
+    run_until(State::DONE);
+}
+
 // 轿厢里的面板前面空着：进去直接停到那里，马上按，不先停好再过去
 TEST_F(CoordinatorTest, EnterToPanel)
 {
