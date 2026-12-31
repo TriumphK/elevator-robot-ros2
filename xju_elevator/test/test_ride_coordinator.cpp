@@ -978,7 +978,11 @@ TEST_F(FollowTest, MakeRoomDuringRide)
         in.in_the_way = in.near_door = true;
         in.others_inside = others;
         in.riding = true;
+        in.facing_door = in.turn_clear = false; // 他紧挨着，转不开身，先不挪
         moves.clear();
+        run(6.0);
+        EXPECT_EQ(count(Move::TO_CABIN), 0);
+        in.facing_door = in.turn_clear = true;
         run(6.0);
         EXPECT_EQ(count(Move::TO_CABIN), others ? 1 : 0);
         in.riding = false;

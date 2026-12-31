@@ -1122,10 +1122,10 @@ private:
         check_stranded(in, out);
     }
 
-    // 自己停在门的正前方，别人不好上下，旁边还有空的地方可以挪
+    // 自己停在门的正前方，别人不好上下，旁边还有空的地方可以挪。有人紧挨着、转不开身，就不挪
     bool is_in_others_way(const Input& in) const
     {
-        return in.in_the_way && in.spot >= 0 && !in.spot_in_the_way && !turning;
+        return in.in_the_way && in.spot >= 0 && !in.spot_in_the_way && !turning && (in.facing_door || in.turn_clear);
     }
 
     // 会有人上来：中途停靠，或者外面的人正在进。里面有人正往外走的时候先不挪，会和他撞到一起；想出去让他却出不去的，才往里挪
