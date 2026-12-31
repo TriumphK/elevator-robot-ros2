@@ -476,12 +476,30 @@ TEST_F(CoordinatorTest, ArmMisses)
     run_until(State::GO_WAITING);
     EXPECT_EQ(presses.size(), 2U);
     EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_HALL_PANEL, Move::TO_BESIDE}));
-    EXPECT_EQ(std::vector<int>(options.begin(), options.begin() + 2), (std::vector<int>{0, 1})); // 第二次要走得准一些
     arm_ok = true;
     run_until(State::PRESS);
     run_until(State::WAIT_CALL);
     EXPECT_EQ(count(Move::TO_HALL_PANEL), 3);
-    EXPECT_EQ(options[3], 0);
+}
+
+// 旁边站着人，退不开，停的地方又偏了一点、够不着：不能一直在原地按，来了两回都按不到，第三回就走准一些
+TEST_F(CoordinatorTest, ArmOutOfReach)
+{
+    in.control = Control::ARM;
+    in.traffic.near = true;
+    arm_ok = false;
+    coordinator.start(2, false);
+    std::vector<int> panel;
+    for (int round = 0; round < 6; ++round)
+    {
+        run_until(State::PRESS);
+        panel.push_back(options.back());
+        run_until(State::GO_WAITING);
+    }
+    EXPECT_EQ(panel, (std::vector<int>{0, 0, 1, 0, 1, 0}));
+    arm_ok = true;
+    run_until(State::PRESS);
+    run_until(State::WAIT_CALL);
 }
 
 // 走到了，但是车还在滑：停住了再伸手
