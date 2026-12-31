@@ -1,6 +1,8 @@
 #pragma once
 
 #include <algorithm>
+#include <cstdio>
+#include <string>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -170,6 +172,19 @@ public:
             }
         }
         tracks.insert(tracks.end(), added.begin(), added.end());
+    }
+
+    std::string dump(const std::function<bool(const Point2D&)>& can_leave) const
+    {
+        std::string out;
+        char b[160];
+        for (const Track& t : tracks)
+        {
+            std::snprintf(b, sizeof(b), " [%.2f,%.2f f%.2f n%.2f%s%s%s %.1f]", t.position.x, t.position.y, t.first, t.nearest,
+                          t.inside ? " in" : "", is_leaving(t) ? " LEAVE" : "", can_leave(t.position) ? " can" : "", last_time - t.nearest_time);
+            out += b;
+        }
+        return out;
     }
 
     // 轿厢里除了自己还有没有人

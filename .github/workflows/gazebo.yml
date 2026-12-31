@@ -1,0 +1,63 @@
+# 在 GitHub 的机器上用软件渲染跑 Gazebo。只在 ci-gazebo-ride 分支上，不合并到 main
+name: gazebo
+
+on:
+  push:
+    branches: [ci-gazebo-ride]
+
+jobs:
+  sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: ros:jazzy
+      options: --shm-size=4g --cap-add=SYS_PTRACE
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: a_new1, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='leaving rider via_in via_out boarding first_out'"}
+          - {name: a_new2, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='doorside full spot_taken queue rush walker'"}
+          - {name: a_new3, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='blocker crowd crowd queue up down'"}
+          - {name: a_new4, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='everyday everyday everyday everyday everyday'"}
+          - {name: a_new5, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='leaving rider boarding via_in doorside everyday'"}
+          - {name: a_new6, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='crowd rush queue walker blocker everyday'"}
+          - {name: a_no3d, run: "back", env: "MODE=back NO3D=1 SIMARGS=arm:=true SET='controls=[arm, link]' CASES='leaving rider via_in boarding crowd queue'"}
+          - {name: a_out2, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='squeeze step_out squeeze step_out squeeze step_out'"}
+          - {name: a_out3, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='step_out squeeze step_out squeeze step_out squeeze'"}
+          - {name: a_out4, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='step_out step_out step_out squeeze step_out step_out'"}
+          - {name: a_out5, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='step_out step_out squeeze step_out step_out squeeze'"}
+          - {name: a_rush1, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='boarding crowd rush boarding crowd rush'"}
+          - {name: a_rush2, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='boarding rush crowd boarding rush crowd'"}
+          - {name: a_rush4, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='rush rush rush rush rush rush'"}
+          - {name: a_rush5, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='rush rush rush rush rush rush'"}
+          - {name: a_block1, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='blocker blocker blocker blocker blocker'"}
+          - {name: a_block2, run: "back", env: "MODE=front SIMARGS=arm:=true SET='controls=[arm, link]' CASES='blocker blocker blocker blocker blocker'"}
+          - {name: p_arm2, run: "back", env: "MODE=back SIMARGS=arm:=true CASES='arm_via_in arm_panel arm_takeover arm_away arm_takeover arm'"}
+          - {name: f_arm, run: "back", env: "MODE=front SIMARGS=arm:=true CASES='arm_away arm arm_rider arm_takeover arm_via_in arm_panel'"}
+          - {name: unit, run: "unit", env: "A=1"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
+        run: |
+          apt-get update
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
+          tail -3 /tmp/rosdep.log
+          apt-get install -y xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+      - name: run
+        run: env ${{ matrix.env }} bash src/elevator-robot-ros2/ci/elev.sh ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.name }}
+          path: out

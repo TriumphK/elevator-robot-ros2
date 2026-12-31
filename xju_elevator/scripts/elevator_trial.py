@@ -281,6 +281,7 @@ class ElevatorTrial(Node):
             self.open_time = now  # 关上又马上打开的, 还算上一次
         if self.door > 0.02 >= msg.data[2]:
             self.closed_time = now
+            self.log(f"门关上了, 开了 {now - self.open_time:.1f} s, 机器人在{'里面' if self.inside else '外面'}")
         self.door = msg.data[2]
         if moving and not self.lift_moving and self.inside and self.boardings and self.boardings[-1]["go"] is None:
             self.boardings[-1]["go"] = now
@@ -458,6 +459,8 @@ class ElevatorTrial(Node):
 
     def run(self, name, timeout):
         description, floor, scene, faults = CASES[name]
+        if __import__("os").environ.get("NO3D"):
+            faults = [("start", 0, "lidar3d", "drop", 0)] + faults
         self.start_time = self.get_time()
         self.stages.clear()
         floor = self.get_target(floor)

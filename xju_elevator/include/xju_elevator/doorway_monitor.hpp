@@ -546,6 +546,11 @@ public:
     }
 
     // 轿厢里有人想出去，被自己挡住多久了 s，没有就是 0。推着车的要宽一些，但是看不出来有没有推车，所以多等一会儿才算
+    std::string dump() const
+    {
+        return tracker.dump([this](const Point2D& person) { return can_leave(person, params.person_half); });
+    }
+
     double get_stuck_time() const
     {
         const auto get_time = [this](double half_width)

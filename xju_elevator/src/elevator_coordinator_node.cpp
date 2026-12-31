@@ -436,6 +436,11 @@ private:
         const bool corrected =
             track_time - align_time < 1.0 || (track_time - correction_time < 1.0 && track_time - move_time < 4.0);
         doorway.track(scan, laser, robot, odom, moving, track_time, corrected);
+        if (!moving && coordinator.get_state() == RideCoordinator::State::WAIT_FLOOR && doorway.get_door() == DoorState::OPEN)
+        {
+            RCLCPP_INFO(this->get_logger(), "TRK now=%.2f stamp=%.2f %s stuck=%.1f r=%.2f,%.2f,%.2f%s", track_time, rclcpp::Time(scan.header.stamp).seconds(),
+                        scan.header.frame_id.c_str(), doorway.get_stuck_time(), robot.x, robot.y, robot.yaw, doorway.dump().c_str());
+        }
     }
 
     // 看门口的人往哪边走。换地图的时候位姿对不上，先不看

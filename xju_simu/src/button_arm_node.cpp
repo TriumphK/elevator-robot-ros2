@@ -45,10 +45,10 @@ public:
         cabin_size = this->declare_parameter("cabin_size", 1.6);
         // 面板的位置，电梯坐标系：原点是轿厢中心，x 朝门外，y 朝左。厅外的在门那面墙上，轿厢里的在侧壁上，或者在门旁边
         hall_panel = this->declare_parameter("hall_panel", std::vector<double>{1.10, 0.75});
-        cabin_panel = this->declare_parameter("cabin_panel", std::vector<double>{0.35, -0.80});
+        cabin_panel = this->declare_parameter("cabin_panel", std::getenv("DOOR_PANEL") ? std::vector<double>{0.78, -0.62} : std::vector<double>{0.35, -0.80});
         reach = this->declare_parameter("reach", std::vector<double>{0.25, 0.90});
-        max_offset = this->declare_parameter("max_offset", 0.5);
-        max_angle = this->declare_parameter("max_angle", 0.4);
+        max_offset = this->declare_parameter("max_offset", std::getenv("MAX_OFFSET") ? std::atof(std::getenv("MAX_OFFSET")) : 0.5);
+        max_angle = this->declare_parameter("max_angle", std::getenv("MAX_ANGLE") ? std::atof(std::getenv("MAX_ANGLE")) : 0.4);
         person_distance = this->declare_parameter("person_distance", 0.35);
         extend_time = this->declare_parameter("extend_time", 1.5);
         press_time = this->declare_parameter("press_time", 0.5);

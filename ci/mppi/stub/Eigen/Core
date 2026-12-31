@@ -1,0 +1,19 @@
+#pragma once
+// 只够 laser_geometry 和 tf2_sensor_msgs 用的一点点
+#include <array>
+#include <cmath>
+#include <vector>
+namespace Eigen {
+struct ArrayXXd { int r = 0, c = 0; std::vector<double> d; ArrayXXd() {} ArrayXXd(int a, int b): r(a), c(b), d(a * b) {} int rows() const { return r; } int cols() const { return c; } double& operator()(int i, int j) { return d[i * c + j]; } double operator()(int i, int j) const { return d[i * c + j]; }
+  friend ArrayXXd operator*(const ArrayXXd& a, const ArrayXXd& b) { ArrayXXd o(a.r, a.c); for (size_t i = 0; i < a.d.size(); ++i) o.d[i] = a.d[i] * b.d[i]; return o; } };
+using Array2Xd = ArrayXXd;
+struct Vector3f { float v[3]; Vector3f() {} Vector3f(float a, float b, float c): v{a, b, c} {} float x() const { return v[0]; } float y() const { return v[1]; } float z() const { return v[2]; } };
+enum { Affine = 1 };
+struct Translation3f { Vector3f t; Translation3f(float a, float b, float c): t(a, b, c) {} };
+template<class T> struct Quaternion { T w, x, y, z; Quaternion(T a, T b, T c, T d): w(a), x(b), y(c), z(d) {} };
+struct TQ { Translation3f t; Quaternion<float> q; };
+inline TQ operator*(const Translation3f& t, const Quaternion<float>& q) { return {t, q}; }
+template<class T, int N, int M> struct Transform { TQ a; Transform(const TQ& b): a(b) {} Vector3f operator*(const Vector3f& p) const { const auto& q = a.q; float tx = 2 * (q.y * p.v[2] - q.z * p.v[1]), ty = 2 * (q.z * p.v[0] - q.x * p.v[2]), tz = 2 * (q.x * p.v[1] - q.y * p.v[0]);
+  return {p.v[0] + q.w * tx + (q.y * tz - q.z * ty) + a.t.t.v[0], p.v[1] + q.w * ty + (q.z * tx - q.x * tz) + a.t.t.v[1], p.v[2] + q.w * tz + (q.x * ty - q.y * tx) + a.t.t.v[2]}; } };
+
+}
