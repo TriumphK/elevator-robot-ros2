@@ -369,7 +369,8 @@ class ElevatorTrial(Node):
 
     def is_ready(self):
         return (self.robot is not None and self.floor_state is not None and self.health is not None and
-                self.action_client.server_is_ready() and self.fault_client.service_is_ready())
+                self.action_client.server_is_ready() and self.fault_client.service_is_ready() and
+                self.buffer.can_transform("map", "base_link", rclpy.time.Time()))  # 定位还没有好就出发, 导航一动就失败
 
     def all_sensors_ok(self):
         return self.health is not None and all(state == SensorHealth.OK for state in self.health.states)
