@@ -150,7 +150,7 @@ public:
         TO_DOOR_SIDE, // 去第 option 个停车位，但是朝着门的方向停，准备出去
         BACK_IN,      // 想出去让人，没有出去成，倒回刚才停的地方
         TO_EXIT,
-        TO_HALL_PANEL,  // option 是 1 就走得准一些，来了两回都没有按到时用
+        TO_HALL_PANEL,  // option 是 1 就走得准一些，刚才没有按到时用
         TO_CABIN_PANEL, // option 是 1 就停得离门的中线近一些，倒着进、没有别人时用
         CANCEL
     };
@@ -943,11 +943,6 @@ private:
             return;
         }
         panel_option = 0;
-        if (!inside && missed_rounds >= 2)
-        {
-            panel_option = 1; // 来了两回都没有按到，多半是停偏了、够不着，这回走准一些
-            missed_rounds = 0;
-        }
         move_to_panel(out);
     }
 
@@ -1020,7 +1015,7 @@ private:
         }
         else if (in.press_result == MoveResult::SUCCEEDED)
         {
-            press_retries = panel_retries = missed_rounds = 0;
+            press_retries = panel_retries = 0;
             pressed = true;
             if (panel_inside)
             {
@@ -1049,6 +1044,7 @@ private:
             if (press_retries > 0 && !lined_up)
             {
                 lined_up = true;
+                panel_option = panel_inside ? panel_option : 1;
                 move_to_panel(out); // 多半是没有对准：刚转完身时定位差得多，过了这一会儿准了，再对一次
                 return;
             }
@@ -1065,10 +1061,8 @@ private:
         if (panel_inside && in.in_cabin)
         {
             enter(State::WAIT_FLOOR);
-            return;
         }
-        ++missed_rounds;
-        if (in.traffic.near || retry(panel_retries, why))
+        else if (in.traffic.near || retry(panel_retries, why))
         {
             go_waiting(in, out); // 旁边有人，多半是被挡住了，不算故障，过一会儿再来
         }
@@ -1987,7 +1981,6 @@ private:
     int enter_retries = 0;
     int exit_retries = 0;
     int panel_retries = 0;
-    int missed_rounds = 0; // 连着几回走到厅外的面板前面，都没有按到
     int press_retries = 0;
     int exit_rounds = 0;
     int let_go_count = 0;
