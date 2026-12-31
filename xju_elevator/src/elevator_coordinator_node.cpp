@@ -545,6 +545,26 @@ private:
         return seeing ? doorway.choose_panel(now) : std::max(now, 0);
     }
 
+    // 要让开门口的话挪到哪里：空着、又不在门正前方的停车位里，离自己最近的。没有，或者就在自己这里，返回 -1
+    // 不从门前面横穿到另一边去，上来的人正往那边走。电梯走着的时候大家都站着，才可以
+    int find_aside_spot() const
+    {
+        int best = -1;
+        double shortest = 1e9;
+        for (size_t i = 0; i < spots.size(); ++i)
+        {
+            const double distance = std::hypot(spots[i].x - robot.x, spots[i].y - robot.y);
+            const bool crossing = std::fabs(robot.y) > 0.1 && spots[i].y * robot.y < 0.0 && !is_riding();
+            if (doorway.get_spot(static_cast<int>(i)) == SpotState::FREE && !is_in_the_way(spots[i]) && !crossing &&
+                distance < shortest)
+            {
+                best = static_cast<int>(i);
+                shortest = distance;
+            }
+        }
+        return shortest > 0.2 ? best : -1;
+    }
+
     // 正好在门前面，别人不好进出
     static bool is_in_the_way(const Pose2D& pose)
     {
@@ -617,6 +637,7 @@ private:
         in.spot_taken = seeing && (coordinator.is_to_panel() ? doorway.is_panel_lost(coordinator.get_panel_spot())
                                                              : doorway.is_spot_lost(coordinator.get_spot()));
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
+        in.aside_spot = seeing && floor.in_cabin ? find_aside_spot() : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
         in.exit_tight = seeing && doorway.is_exit_tight();
         in.door_clear = seeing && doorway.is_door_clear();

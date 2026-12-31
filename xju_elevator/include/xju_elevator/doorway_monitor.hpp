@@ -785,6 +785,7 @@ private:
         const std::vector<Point2D> gaps =
             last.at_door ? find_ways_in(last.points, last.robot, path) : find_gaps(last.points, path, size.exit_depth);
         return !is_empty(last.cabin_points, get_center(place, straight), radius) ||
+               (last.inside && !is_empty(last.close_points, get_center(place, straight), radius)) ||
                !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
                              : can_pass(last.points, gaps, spot, path, 6));
     }

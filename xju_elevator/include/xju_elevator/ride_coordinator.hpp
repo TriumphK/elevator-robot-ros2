@@ -229,6 +229,7 @@ public:
         int possible_spot = 0;        // 第一个空的，或者看不到的停车位，-1 是没有
         bool spot_taken = false;      // 正在去的停车位，或者按钮面板前面，被人占了
         int front_spot = -1;          // 在轿厢里时，比现在离门更近的空位置，-1 是没有
+        int aside_spot = -1;          // 在轿厢里时，要让开门口该挪到哪个空位置，-1 是没有，或者已经在边上了
         bool exit_clear = false;
         bool exit_tight = false;                       // 两边只留一半的余量，出得去
         bool door_clear = false;                       // 门外站着人，不过走得到门中间
@@ -406,9 +407,11 @@ public:
                 break;
 
             case State::WAIT_FLOOR:
+                check_aside(in, out);
                 update_wait_floor(in, out);
                 break;
             case State::RIDING:
+                check_aside(in, out);
                 update_riding(in, out);
                 break;
             case State::IDENTIFY:
@@ -1187,7 +1190,7 @@ private:
     // 自己停在门的正前方，别人不好上下，旁边还有空的地方可以挪。有人紧挨着、转不开身，就不挪
     bool is_in_others_way(const Input& in) const
     {
-        return in.in_the_way && in.spot >= 0 && !in.spot_in_the_way && !turning && (in.facing_door || in.turn_clear);
+        return in.in_the_way && in.aside_spot >= 0 && !turning && (in.facing_door || in.turn_clear);
     }
 
     // 会有人上来：中途停靠，或者外面的人正在进。里面有人正往外走的时候先不挪，会和他撞到一起；想出去让他却出不去的，才往里挪
@@ -1200,10 +1203,24 @@ private:
 
     void make_room(const Input& in, Output& out)
     {
-        turning = true;
+        turning = aside = true;
+        to_panel = false;
+        spot = in.aside_spot;
         out.move = Move::TO_CABIN;
-        out.option = in.spot;
+        out.option = spot;
         out.backward = true;
+    }
+
+    // 正往旁边挪，要去的地方被刚上来的人站了：马上停下，不往他那里挤
+    void check_aside(const Input& in, Output& out)
+    {
+        aside = aside && turning;
+        aside_time = aside && in.spot_taken ? aside_time + in.dt : 0.0;
+        if (aside_time > 0.3)
+        {
+            aside = false;
+            stop_turning(out);
+        }
     }
 
     // 中途停靠，有人上下，或者要靠别人按电梯：告诉他们自己去几楼，还不下。正好停在门口的话多看一会儿，可能要说的是“我挡住您了”
@@ -2025,6 +2042,8 @@ private:
     bool lining_up = false;     // 一边让人，一边去门边站好
     bool let_past = false;      // 正要出去让人，有人从旁边走出去了
     bool turning = false;       // 正在轿厢里掉头，或者往门口挪，或者电梯走了还没有停好
+    bool aside = false;         // 正往旁边挪，让开门口
+    double aside_time = 0.0;    // 往旁边挪时，要去的地方被别人站了多久
     bool blind = false;         // 没有办法知道电梯动没动，靠门判断
     bool stranded = false;      // 关在轿厢里走不了，叫过人
     bool told_stop = false;     // 这次停靠时说过自己还没到
