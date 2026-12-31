@@ -331,7 +331,9 @@ public:
                                      { return p.x > door_x && p.x < door_x + size.door_outer + size.wall_margin; }) >=
                        params.min_points;
         const Point2D here{robot.x, robot.y};
-        const std::vector<Point2D> gaps = find_ways_in(points, here, get_half_path());
+        const bool at_door = !size.is_out_of_door(robot);
+        const std::vector<Point2D> gaps =
+            at_door ? find_ways_in(points, here, get_half_path()) : find_gaps(points, get_half_path(), size.exit_depth);
         std::vector<View> spot_views = views;
         std::vector<Point2D> spot_points = points; // 看哪里空着时用的
         if (around)
@@ -388,7 +390,8 @@ public:
         exit_clear = can_leave(get_half_path(), size.exit_depth);
         exit_tight = exit_clear || can_leave(tight, size.exit_depth);
         door_clear = exit_tight || can_leave(tight, size.step_depth);
-        last = {std::move(points), std::move(cabin_points), std::move(close_points), here, robot.x < door_x, backward};
+        last = {std::move(points), std::move(cabin_points), std::move(close_points), here, robot.x < door_x, at_door,
+                backward};
     }
 
     // 停靠时跟着轿厢里的人，看有没有想出去的。scan 最好四周都看得到，人多半站在机器人旁边和身后
@@ -718,9 +721,11 @@ private:
         const Point2D spot{place.x, place.y};
         const double radius = (straight ? size.body_radius : size.spot_radius) - size.path_margin / 2.0;
         const double path = get_tight_path();
+        const std::vector<Point2D> gaps =
+            last.at_door ? find_ways_in(last.points, last.robot, path) : find_gaps(last.points, path, size.exit_depth);
         return !is_empty(last.cabin_points, get_center(place, straight), radius) ||
                !(last.inside ? is_reachable(last.points, last.robot, spot, path, 6)
-                             : can_pass(last.points, find_ways_in(last.points, last.robot, path), spot, path, 6));
+                             : can_pass(last.points, gaps, spot, path, 6));
     }
 
     // 门洞从右到左分成几份，y 在第几份
@@ -1021,15 +1026,10 @@ private:
         return gaps;
     }
 
-    // 从厅外进去，门洞里哪几条走得通。已经走到门前面了，就从自己这里看起，旁边、身后的人不算：
+    // 车身已经伸进门框了，从自己这里往里看，门洞里哪几条走得通。旁边、身后的人不算：
     // 他们也想进，路却是自己挡着的，为他们停在门口，谁都进不去
     std::vector<Point2D> find_ways_in(const std::vector<Point2D>& points, const Point2D& robot, double half_path) const
     {
-        const double door_x = size.get_door_x();
-        if (robot.x > door_x + size.exit_depth)
-        {
-            return find_gaps(points, half_path, size.exit_depth);
-        }
         std::vector<Point2D> ahead;
         std::copy_if(points.begin(), points.end(), std::back_inserter(ahead),
                      [&](const Point2D& p) { return p.x < robot.x; });
@@ -1131,7 +1131,8 @@ private:
         std::vector<Point2D> cabin_points; // 其中轿厢里的
         std::vector<Point2D> close_points; // 轿厢里离自己近的，四周都看
         Point2D robot;
-        bool inside = false; // 自己在轿厢里
+        bool inside = false;  // 自己在轿厢里
+        bool at_door = false; // 车身有一截在门框里，或者已经进去了
         bool backward = false;
     } last;
 };
