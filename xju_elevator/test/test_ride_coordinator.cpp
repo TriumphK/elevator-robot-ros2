@@ -77,10 +77,12 @@ protected:
     void arrive()
     {
         const bool to_cabin = move == Move::TO_CABIN || move == Move::TO_CABIN_PANEL;
-        const bool to_hall = move == Move::TO_EXIT || move == Move::TO_WAITING || move == Move::TO_LOOK;
+        const bool to_hall =
+            move == Move::TO_EXIT || move == Move::TO_WAITING || move == Move::TO_LOOK || move == Move::TO_BESIDE;
         in.in_cabin = to_cabin || (in.in_cabin && !to_hall);
         in.out_of_door = to_hall;
-        in.in_front = move == Move::TO_LOOK || move == Move::TO_HALL_PANEL;
+        in.in_front = move == Move::TO_LOOK || move == Move::TO_BESIDE || move == Move::TO_HALL_PANEL;
+        in.beside_door = move == Move::TO_BESIDE || move == Move::TO_HALL_PANEL;
         in.facing_door = move != Move::TO_CABIN_PANEL;
         in.back_to_door = to_hall && backward.back();
     }
@@ -437,8 +439,8 @@ TEST_F(CoordinatorTest, WholeTripByArm)
     EXPECT_EQ(presses, (std::vector<Press>{Press::CALL, Press::TARGET}));
     ride_to(2);
     run_until(State::DONE);
-    // 在面板前面按完，到门的正前方等，进去以后再去按楼层；到站以后先转过来朝着门再出去
-    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_LOOK, Move::TO_CABIN, Move::TO_CABIN_PANEL,
+    // 在面板前面按完，到门边等，进去以后再去按楼层；到站以后先转过来朝着门再出去
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_BESIDE, Move::TO_CABIN, Move::TO_CABIN_PANEL,
                                         Move::TO_CABIN, Move::TO_EXIT}));
     EXPECT_EQ(options[4], -1);
 }
@@ -473,7 +475,7 @@ TEST_F(CoordinatorTest, ArmMisses)
     run_until(State::PRESS);
     run_until(State::GO_WAITING);
     EXPECT_EQ(presses.size(), 2U);
-    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_HALL_PANEL, Move::TO_WAITING}));
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_HALL_PANEL, Move::TO_BESIDE}));
     arm_ok = true;
     run_until(State::PRESS);
     run_until(State::WAIT_CALL);
@@ -561,9 +563,12 @@ TEST_F(CoordinatorTest, CabinPanelBusy)
     run_until(State::PRESS);
 }
 
-// 没有人按住门，让人的时间短一些；站在门前面时有人要出来，马上退开
+// 不跟着人进的时候：没有人按住门，让人的时间短一些；站在门前面时有人要出来，马上退开
 TEST_F(CoordinatorTest, YieldInFrontOfDoor)
 {
+    RideCoordinator::Params params;
+    params.follow_people = false;
+    coordinator = RideCoordinator(params);
     in.control = Control::ARM;
     coordinator.start(2, false);
     run_until(State::WAIT_CALL);
@@ -577,6 +582,423 @@ TEST_F(CoordinatorTest, YieldInFrontOfDoor)
     run_until(State::ENTERING);
 }
 
+// ---------- 用机械臂时，跟着前面的人进出 ----------
+class FollowTest: public CoordinatorTest
+{
+protected:
+    FollowTest()
+    {
+        in.control = Control::ARM;
+    }
+
+    // 按完按钮，在门边等着，门开了
+    void open_door()
+    {
+        coordinator.start(2, false);
+        run_until(State::WAIT_CALL);
+        run_until(State::GO_WAITING);
+        run_until(State::WAIT_CALL);
+        run(3.0);
+        in.door = DoorState::OPEN;
+        run_until(State::YIELD_ENTER);
+        moves.clear();
+    }
+};
+
+// 里面的人出来、外面的人进去，都让他们先走，自己一步也不退；最后一个人还在门中间往里走，就跟上去，不等他站好
+TEST_F(FollowTest, GoInBehind)
+{
+    open_door();
+    in.traffic.leaving = in.people_moving = in.cabin_moving = true;
+    run(2.0);
+    in.traffic.leaving = false;
+    in.traffic.went_out = in.doorway_busy = true;
+    run(1.0);
+    in.traffic.went_out = in.doorway_busy = false;
+    in.traffic.going_in = true;
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    EXPECT_TRUE(moves.empty());
+    EXPECT_TRUE(said(Prompt::GO_FIRST));
+    in.traffic.going_in = false;
+    in.traffic.passing_in = in.doorway_busy = true;
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 轿厢里站着人：门刚开，等一下看他下不下。门早就开着，就不用再等
+TEST_F(FollowTest, SomeoneInside)
+{
+    in.cabin_occupied = true;
+    open_door();
+    run(0.4);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    run(0.4);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 有人站在门中间不动，不往他身上走
+TEST_F(FollowTest, StandingInDoorway)
+{
+    open_door();
+    in.doorway_busy = true;
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.doorway_busy = false;
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 连着两趟都没有坐上：第三趟里面的人出来了就跟着一起进，不等外面的人都进去
+TEST_F(FollowTest, TakeTurn)
+{
+    in.traffic.going_in = true;
+    open_door();
+    for (int i = 0; i < 2; ++i)
+    {
+        run(3.0);
+        EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+        in.door = DoorState::CLOSED;
+        run_until(State::PRESS); // 门关了，重新叫
+        in.door = DoorState::OPEN;
+        run_until(State::YIELD_ENTER);
+    }
+    in.traffic.leaving = true;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.traffic.leaving = false;
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 正往里走，还没有到门口，里面又有人要出来：停下让他，他走了接着进。已经到门口了就不停
+TEST_F(FollowTest, SomeoneComesOut)
+{
+    open_door();
+    run_until(State::ENTERING);
+    in.traffic.leaving = true;
+    run(0.2);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING); // 只看到一下，不算
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    EXPECT_EQ(moves.back(), Move::CANCEL);
+    in.traffic.leaving = false;
+    run_until(State::ENTERING);
+    EXPECT_EQ(count(Prompt::ENTERING), 1); // 刚说过，不重复
+    in.out_of_door = false;
+    in.in_doorway = true;
+    in.traffic.leaving = true;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 要去的位置没有了，门还开着，自己也没有到门口：就在门边等着看，不回去按按钮
+TEST_F(FollowTest, SpotLost)
+{
+    open_door();
+    run_until(State::ENTERING);
+    in.spot_taken = true;
+    in.spot = in.possible_spot = -1;
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    EXPECT_EQ(count(Move::TO_HALL_PANEL), 0);
+}
+
+// 出来的人被自己挡住了：退到候梯点，再去叫
+TEST_F(FollowTest, HeldUp)
+{
+    open_door();
+    in.traffic.held_up = true;
+    run(1.5);
+    EXPECT_EQ(coordinator.get_state(), State::GO_WAITING);
+    EXPECT_EQ(moves.back(), Move::TO_WAITING);
+    in.traffic.held_up = false;
+    in.door = DoorState::CLOSED;
+    run_until(State::PRESS);
+}
+
+// 被人挡着看不清门，过几秒就当作关了，重新叫
+TEST_F(FollowTest, LoseDoor)
+{
+    in.traffic.leaving = true;
+    open_door();
+    in.door = DoorState::UNKNOWN;
+    run(2.5);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_CALL);
+    run_until(State::PRESS);
+}
+
+// 门开的时候还没有在门边站好：一边让人一边去站好，车尾离得近就用车尾对着门
+TEST_F(FollowTest, LineUpWhileYielding)
+{
+    RideCoordinator::Params params;
+    params.enter_backward = true;
+    coordinator = RideCoordinator(params);
+    in.can_see_back = true;
+    for (const bool back : {false, true})
+    {
+        in.traffic.leaving = false;
+        open_door();
+        in.traffic.leaving = true;
+        in.beside_door = false;
+        in.back_to_door = back;
+        backward.clear();
+        run(2.0);
+        EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+        EXPECT_EQ(moves, std::vector<Move>{Move::TO_BESIDE}); // 只说一次
+        EXPECT_EQ(backward.back(), back);
+        in.door = DoorState::CLOSED;
+        in.in_front = in.out_of_door = true;
+    }
+}
+
+// 两个位置都站着人，就去候梯点；第一个有人就去第二个
+TEST_F(FollowTest, BesideTaken)
+{
+    in.beside_taken = {true, false};
+    coordinator.start(2, false);
+    run(10.0);
+    EXPECT_EQ(moves.back(), Move::TO_BESIDE);
+    EXPECT_EQ(options.back(), 1);
+    in.beside_taken = {true, true};
+    in.panel_taken = true;
+    coordinator.start(2, false);
+    run(5.0);
+    EXPECT_EQ(moves.back(), Move::TO_WAITING);
+}
+
+// 停在门的正前面等电梯，会挡着人：先让开
+TEST_F(FollowTest, LeaveDoorFree)
+{
+    in.panel_taken = true;
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.at_door = true;
+    moves.clear();
+    run(2.5);
+    EXPECT_EQ(moves, std::vector<Move>{Move::TO_BESIDE});
+}
+
+// 里面没有位置：就在门边等下一趟，不用退开；电梯走了再叫，不越等越久
+TEST_F(FollowTest, Full)
+{
+    in.spot = in.possible_spot = -1;
+    open_door();
+    for (int i = 0; i < 3; ++i)
+    {
+        run_until(State::LET_GO);
+        EXPECT_EQ(count(Move::TO_WAITING), 0);
+        in.door = DoorState::CLOSED;
+        run(8.0);
+        EXPECT_NE(coordinator.get_state(), State::LET_GO);
+        run_until(State::PRESS);
+        run_until(State::WAIT_CALL);
+        in.door = DoorState::OPEN;
+    }
+}
+
+// 被人挡住，走不到、按不到都不算故障；没有人还走不到才算
+TEST_F(FollowTest, BlockedIsNotFailure)
+{
+    navigation_ok = false;
+    in.traffic.near = true;
+    coordinator.start(2, false);
+    run(100.0);
+    EXPECT_TRUE(coordinator.is_active());
+    in.traffic.near = false;
+    run(100.0);
+    EXPECT_EQ(coordinator.get_state(), State::FAILED);
+}
+
+// 到站了：正往外走的先走，抢着进来的等他过去，然后马上出去，不等大家都站好
+TEST_F(FollowTest, GoOutBehind)
+{
+    enter_cabin();
+    in.people_present = in.people_moving = true;
+    in.traffic.leaving = true;
+    ride_to(2);
+    run(2.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
+    in.traffic.leaving = false;
+    in.traffic.passing_in = true;
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
+    in.traffic.passing_in = false;
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::EXITING);
+}
+
+// 到站了，门外站着人，一下子出不去：先走到门中间，门就关不上了。用通信时电梯会等着，还是等他让开再走
+TEST_F(FollowTest, StepIntoDoorway)
+{
+    for (const Control control : {Control::ARM, Control::LINK})
+    {
+        in = RideCoordinator::Input();
+        in.control = control;
+        coordinator = RideCoordinator();
+        enter_cabin();
+        in.exit_clear = in.exit_tight = false;
+        in.door_clear = in.people_present = true;
+        ride_to(2);
+        run(3.0);
+        EXPECT_EQ(coordinator.get_state(), control == Control::ARM ? State::EXITING : State::YIELD_EXIT);
+    }
+}
+
+// 中途出去让人：只退到门边，他一出来就倒回去
+TEST_F(FollowTest, StepOut)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = in.others_inside = true;
+    ride_to(1);
+    in.stuck_time = 3.0;
+    moves.clear();
+    run_until(State::STEP_OUT);
+    EXPECT_EQ(moves.back(), Move::TO_BESIDE);
+    in.in_cabin = false;
+    in.stuck_time = 0.0;
+    in.traffic.leaving = true;
+    run_until(State::YIELD_ENTER);
+    run(1.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    in.traffic.leaving = false;
+    run(0.3);
+    EXPECT_EQ(coordinator.get_state(), State::ENTERING);
+}
+
+// 刚要出去，他已经从旁边走出去了：不用出去了，退回里面停好
+TEST_F(FollowTest, LetPast)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = in.others_inside = true;
+    ride_to(1);
+    in.stuck_time = 3.0;
+    run_until(State::STEP_OUT);
+    in.stuck_time = 0.0;
+    in.traffic.leaving = in.traffic.went_out = true;
+    run(0.5);
+    EXPECT_EQ(coordinator.get_state(), State::STEP_OUT); // 后面还有人要出去
+    in.traffic.leaving = false;
+    in.traffic.wants_out = true;
+    run(0.5);
+    EXPECT_EQ(coordinator.get_state(), State::STEP_OUT); // 他走到一半过不来
+    in.traffic.wants_out = false;
+    run(0.5);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    EXPECT_EQ(moves.back(), Move::BACK_IN);
+}
+
+// 用机械臂时请不了电梯等着：门正在关，就不出去了；走到一半门关了，倒回刚才停的地方，不停在门口
+TEST_F(FollowTest, DoorClosesFirst)
+{
+    enter_cabin();
+    in.near_door = in.in_the_way = in.spot_in_the_way = in.others_inside = true;
+    ride_to(1);
+    run_until(State::WAIT_FLOOR);
+    run(1.0);
+    in.door = DoorState::CLOSED;
+    in.stuck_time = 3.0;
+    run(0.6);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    in.door = DoorState::OPEN;
+    run_until(State::STEP_OUT, 1.0);
+    in.stuck_time = 0.0;
+    in.door = DoorState::CLOSED;
+    run(1.2);
+    EXPECT_EQ(coordinator.get_state(), State::WAIT_FLOOR);
+    EXPECT_EQ(moves.back(), Move::BACK_IN);
+    EXPECT_TRUE(backward.back());
+}
+
+// 中途停靠时自己正停在门的正前方，后面上来的人进不来：旁边有空的地方就先挪过去，只挪一次。别的地方也在门的正前方就不挪
+TEST_F(FollowTest, MakeRoom)
+{
+    enter_cabin();
+    run_until(State::PRESS);
+    run_until(State::WAIT_FLOOR);
+    moves.clear();
+    in.in_the_way = in.near_door = true;
+    in.spot = 1;
+    in.traffic.going_in = true; // 自己刚进来，后面还有人要进来
+    run(0.3);
+    EXPECT_EQ(moves, std::vector<Move>{Move::TO_CABIN});
+    EXPECT_EQ(options.back(), 1);
+    EXPECT_TRUE(backward.back());
+    run(5.0);
+    in.in_the_way = in.traffic.going_in = false;
+    // 中途停靠，门一开就挪，不等看到人
+    for (const bool side : {true, false})
+    {
+        in.spot_in_the_way = !side;
+        ride_to(1);
+        in.in_the_way = true;
+        moves.clear();
+        run(1.0);
+        EXPECT_EQ(count(Move::TO_CABIN), side ? 1 : 0);
+        in.in_the_way = false;
+        run(4.0);
+        in.door = DoorState::CLOSED;
+    }
+}
+
+// 里面有人正往外走，自己不往旁边挪，会和他撞到一起；他过不来就出去让。门口堵着出不去，才往里挪
+TEST_F(FollowTest, StepOutBeforeMakingRoom)
+{
+    enter_cabin();
+    ride_to(1);
+    in.near_door = in.in_the_way = in.others_inside = true;
+    in.spot = 1;
+    in.traffic.leaving = in.traffic.wants_out = true;
+    moves.clear();
+    run(1.0);
+    EXPECT_TRUE(moves.empty());
+    in.traffic.leaving = false;
+    in.stuck_time = 1.0;
+    run_until(State::STEP_OUT, 0.5);
+    navigation_ok = false;
+    in.exit_clear = false;
+    run_until(State::WAIT_FLOOR);
+    moves.clear();
+    run(1.0);
+    EXPECT_EQ(moves, std::vector<Move>{Move::TO_CABIN});
+}
+
+// 电梯走着的时候，自己停在门的正前方，轿厢里还有别人：趁大家都站着，挪到旁边去。没有别人就不挪，到站好出去
+TEST_F(FollowTest, MakeRoomDuringRide)
+{
+    for (const bool others : {true, false})
+    {
+        in.door = DoorState::UNKNOWN;
+        in.in_the_way = in.near_door = in.others_inside = false;
+        enter_cabin();
+        in.door = DoorState::CLOSED;
+        run(2.0);
+        in.in_the_way = in.near_door = true;
+        in.others_inside = others;
+        in.riding = true;
+        moves.clear();
+        run(6.0);
+        EXPECT_EQ(count(Move::TO_CABIN), others ? 1 : 0);
+        in.riding = false;
+    }
+}
+
+// 用通信时请电梯等着，还是等大家都站好了再进，和原来一样
+TEST_F(CoordinatorTest, LinkDoesNotFollow)
+{
+    coordinator.start(2, false);
+    run_until(State::WAIT_CALL);
+    in.people_present = true;
+    in.door = DoorState::OPEN;
+    run(3.0);
+    EXPECT_EQ(coordinator.get_state(), State::YIELD_ENTER);
+    run_until(State::ENTERING);
+    EXPECT_EQ(count(Move::TO_BESIDE), 0);
+}
+
+// ---------- 换来换去 ----------
 // 通信断了，换成机械臂；进了轿厢通信又好了，换回来
 TEST_F(CoordinatorTest, ArmTakesOver)
 {
@@ -662,7 +1084,7 @@ TEST_F(CoordinatorTest, EnterToPanel)
     EXPECT_EQ(options.back(), 0);
     ride_to(2);
     run_until(State::DONE);
-    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_LOOK, Move::TO_CABIN_PANEL, Move::TO_CABIN,
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_BESIDE, Move::TO_CABIN_PANEL, Move::TO_CABIN,
                                         Move::TO_EXIT}));
 }
 
@@ -847,10 +1269,10 @@ TEST_F(CoordinatorTest, ArmMissesDoor)
     in.control = Control::ARM;
     enter_cabin();
     ride_to(2);
-    in.people_present = in.people_moving = true;
+    in.traffic.leaving = true;
     run(5.0);
     EXPECT_EQ(coordinator.get_state(), State::YIELD_EXIT);
-    in.people_present = in.people_moving = false;
+    in.traffic.leaving = false;
     in.door = DoorState::CLOSED;
     run(2.5);
     EXPECT_EQ(coordinator.get_state(), State::GO_PANEL);
@@ -1142,7 +1564,8 @@ TEST_F(CoordinatorTest, StepOut)
 {
     enter_cabin();
     in.near_door = in.in_the_way = true;
-    in.exit_clear = false; // 他就站在旁边，路不算空，但是自己往外走就行
+    in.spot_in_the_way = true; // 两边都站着人，没有别的地方可以挪
+    in.exit_clear = false;     // 他就站在旁边，路不算空，但是自己往外走就行
     ride_to(1);
     run_until(State::WAIT_FLOOR);
     in.people_present = in.people_moving = in.doorway_busy = true;
@@ -1166,7 +1589,7 @@ TEST_F(CoordinatorTest, StepOut)
 TEST_F(CoordinatorTest, StepOutBlocked)
 {
     enter_cabin();
-    in.near_door = in.in_the_way = true;
+    in.near_door = in.in_the_way = in.spot_in_the_way = true;
     in.exit_clear = false;
     ride_to(1);
     run_until(State::WAIT_FLOOR);
@@ -1214,7 +1637,7 @@ TEST_F(CoordinatorTest, StepOutBlocked)
 TEST_F(CoordinatorTest, StepOutParkNearby)
 {
     enter_cabin();
-    in.near_door = in.in_the_way = true;
+    in.near_door = in.in_the_way = in.spot_in_the_way = true;
     ride_to(1);
     run_until(State::WAIT_FLOOR);
     in.people_present = true;
@@ -1807,7 +2230,7 @@ TEST_F(BackwardTest, LoseSightWhileEntering)
     enter_cabin();
 }
 
-// 用机械臂：按完转过身在门前面等；门马上就开的话，正对着面板，直接正着进去，不在门外转
+// 用机械臂：按完转过身在门边等；门马上就开的话，正对着面板，直接正着进去，不在门外转
 TEST_F(BackwardTest, ByArm)
 {
     in.control = Control::ARM;
@@ -1817,7 +2240,7 @@ TEST_F(BackwardTest, ByArm)
     run(3.0);
     in.door = DoorState::OPEN;
     run_until(State::WAIT_FLOOR);
-    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_LOOK, Move::TO_CABIN}));
+    EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_BESIDE, Move::TO_CABIN}));
     EXPECT_EQ(backward, (std::vector<bool>{false, true, true}));
 }
 
@@ -1841,7 +2264,7 @@ TEST_F(BackwardTest, EnterToPanel)
         run(3.0);
         in.door = DoorState::OPEN;
         run_until(State::PRESS);
-        EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_LOOK, Move::TO_CABIN_PANEL}));
+        EXPECT_EQ(moves, (std::vector<Move>{Move::TO_HALL_PANEL, Move::TO_BESIDE, Move::TO_CABIN_PANEL}));
         EXPECT_EQ(backward, (std::vector<bool>{false, true, true}));
         EXPECT_EQ(options.back(), people || waiting ? 0 : 1);
     }
@@ -1880,12 +2303,12 @@ TEST_F(BackwardTest, ByArmFromPanel)
 TEST_F(BackwardTest, StepOut)
 {
     enter_cabin();
-    in.near_door = in.in_the_way = in.others_inside = in.people_present = true;
+    in.near_door = in.in_the_way = in.spot_in_the_way = in.others_inside = in.people_present = true;
     ride_to(1);
     in.stuck_time = 3.0;
     run_until(State::STEP_OUT);
     EXPECT_TRUE(backward.back());
-    in.near_door = in.in_the_way = in.others_inside = in.people_present = false;
+    in.near_door = in.in_the_way = in.spot_in_the_way = in.others_inside = in.people_present = false;
     in.stuck_time = 0.0;
     run_until(State::WAIT_FLOOR);
     EXPECT_EQ(moves, (std::vector<Move>{Move::TO_WAITING, Move::TO_CABIN, Move::TO_WAITING, Move::TO_CABIN}));

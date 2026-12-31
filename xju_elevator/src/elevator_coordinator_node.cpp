@@ -51,6 +51,7 @@ using SensorHealth = xju_interfaces::msg::SensorHealth;
     ---叫电梯、选楼层、按住门都由机器人自己做：和电梯通信，或者用机械臂按按钮
     ---用激光看门开没开、有没有人、哪里有位置、路通不通，走路交给 Nav2
     ---停靠时用三维激光看身后有没有人想出去，被自己挡住了就让
+    ---门口的人是在往外走、还是在往里走，也用它看。用机械臂时门开几秒就关，要紧跟着前面的人进出
     ---enter_backward 打开时，等电梯就转过身背对着门，用后相机和三维激光看门、看人，倒着进轿厢
     ---进出电梯、中途停靠、快到的时候都说一声，发到 elevator/prompt，由 voice_node 念出来
 */
@@ -121,6 +122,7 @@ public:
         enter_backward = this->declare_parameter("enter_backward", params.enter_backward);
         params.enter_backward = enter_backward;
         params.enter_to_panel = this->declare_parameter("enter_to_panel", params.enter_to_panel);
+        params.follow_people = this->declare_parameter("follow_people", params.follow_people);
         hall_controller = this->declare_parameter("hall_controller", "FollowPath");
         cabin_controller = this->declare_parameter("cabin_controller", "CabinPath");
         help_timeout = params.help_timeout;
@@ -143,13 +145,21 @@ public:
             {
                 around_time = this->now().seconds();
                 track_people(*msg);
+                watch_people(*msg);
                 look(msg, around);
             });
         if (enter_backward)
         {
             back_sub_ = this->create_subscription<sensor_msgs::msg::LaserScan>(
                 "scan_back", rclcpp::SensorDataQoS(),
-                [this](const sensor_msgs::msg::LaserScan::ConstSharedPtr msg) { look(msg, back); });
+                [this](const sensor_msgs::msg::LaserScan::ConstSharedPtr msg)
+                {
+                    if (this->now().seconds() - around_time > 0.5 && is_facing_away())
+                    {
+                        watch_people(*msg);
+                    }
+                    look(msg, back);
+                });
             look_back_pub_ = this->create_publisher<std_msgs::msg::Bool>("look_back", latched);
             controller_pub_ = this->create_publisher<std_msgs::msg::String>("controller_selector", latched);
         }
@@ -268,6 +278,10 @@ private:
         if (this->now().seconds() - around_time > 0.5)
         {
             track_people(*msg); // 三维激光坏了，只看得到前面和两边
+            if (!is_facing_away())
+            {
+                watch_people(*msg);
+            }
         }
         if (floor.name.empty() || !get_pose(global_frame, msg->header.frame_id, laser) ||
             !get_pose(global_frame, base_frame, base))
@@ -300,16 +314,18 @@ private:
         }
         last_here = here;
         std::vector<DoorwayMonitor::View> views{{msg.get(), relative_to(elevator, laser)}};
-        if (has_odom && is_facing_away())
+        std::vector<DoorwayMonitor::View> behind; // 看得到身后的
+        for (const Sight* sight : {&back, &around})
         {
-            for (const Sight* sight : {&back, &around})
+            // 二维激光坏了时，scan 就是三维激光切出来的那一圈，不用再看一遍
+            if (has_odom && time - sight->time < 0.5 && sight->scan->header.frame_id != msg->header.frame_id)
             {
-                // 二维激光坏了时，scan 就是三维激光切出来的那一圈，不用再看一遍
-                if (time - sight->time < 0.5 && sight->scan->header.frame_id != msg->header.frame_id)
-                {
-                    views.push_back({sight->scan.get(), relative_to(elevator, compose(odom, sight->laser))});
-                }
+                behind.push_back({sight->scan.get(), relative_to(elevator, compose(odom, sight->laser))});
             }
+        }
+        if (is_facing_away())
+        {
+            views.insert(views.end(), behind.begin(), behind.end());
         }
         check_places(views);
         if (std::fabs(robot.x) > 4.0 || std::fabs(robot.y) > 3.0)
@@ -321,7 +337,9 @@ private:
         {
             doorway.rebase();
         }
-        doorway.update(views, robot, time, is_facing_away());
+        // 在轿厢里朝着门时，身后哪里空着也要看，给后上来的人让位置时用
+        const bool looking = floor.in_cabin && !behind.empty();
+        doorway.update(views, robot, time, is_facing_away(), looking ? &behind.back() : nullptr);
         scan_time = time;
     }
 
@@ -356,7 +374,7 @@ private:
 
     bool is_out_of_door() const
     {
-        return robot.x > size.get_door_x() + size.door_outer + size.robot_radius;
+        return size.is_out_of_door(robot);
     }
 
     // 看得清门和人。背对着电梯的话，要有往后看的传感器
@@ -408,6 +426,39 @@ private:
         doorway.track(scan, laser, robot, odom, moving, track_time);
     }
 
+    // 看门口的人往哪边走。换地图的时候位姿对不上，先不看
+    void watch_people(const sensor_msgs::msg::LaserScan& scan)
+    {
+        Pose2D laser;
+        Pose2D base;
+        if (stage != Stage::RIDE || floor.name.empty() || floor.status == FloorState::SWITCHING ||
+            !get_pose(global_frame, scan.header.frame_id, laser) || !get_pose(global_frame, base_frame, base))
+        {
+            return;
+        }
+        const Pose2D& elevator = floors[floor.index].elevator;
+        const Pose2D here = relative_to(elevator, base);
+        if (std::fabs(here.x) < 4.0 && std::fabs(here.y) < 3.0)
+        {
+            watch_time = this->now().seconds();
+            doorway.watch(scan, relative_to(elevator, laser), here, watch_time);
+        }
+    }
+
+    // 门口的人往哪边走。没有传感器看得到时，按激光点有没有动来猜：里面在动就当作有人要出来
+    DoorwayMonitor::Traffic get_traffic(double time, bool seeing) const
+    {
+        if (time - watch_time < 1.0)
+        {
+            return doorway.get_traffic();
+        }
+        DoorwayMonitor::Traffic traffic;
+        traffic.near = seeing && doorway.is_people_present();
+        traffic.leaving = !seeing || doorway.is_cabin_moving();
+        traffic.going_in = !seeing || doorway.is_people_moving();
+        return traffic;
+    }
+
     // 要去的地方有没有站着人
     void check_places(const std::vector<DoorwayMonitor::View>& views)
     {
@@ -418,6 +469,11 @@ private:
         for (size_t i = 0; i < here.waiting.size(); ++i)
         {
             waiting_taken[i] = is_taken(relative_to(here.elevator, here.waiting[i]), size.robot_radius + person_margin);
+        }
+        beside_taken.resize(here.beside.size());
+        for (size_t i = 0; i < here.beside.size(); ++i)
+        {
+            beside_taken[i] = is_taken(relative_to(here.elevator, here.beside[i]), size.robot_radius + 0.15);
         }
         const Pose2D panel = floor.in_cabin ? cabin_panel : relative_to(here.elevator, here.panel);
         panel_taken = is_taken(panel, size.robot_radius + 0.1);
@@ -473,6 +529,13 @@ private:
         return is_near_door(pose) && std::fabs(pose.y) < 0.25;
     }
 
+    // 车身的轴线和门中间差多少，车头、车尾哪一头对着门都算
+    double get_door_angle(const Pose2D& pose) const
+    {
+        const double angle = std::fabs(normalize_angle(aim_at_door(pose) - pose.yaw));
+        return std::min(angle, M_PI - angle);
+    }
+
     void update_ride(double time, double dt)
     {
         // 靠近门时才看得清门，看不到就用电梯报告的
@@ -494,12 +557,17 @@ private:
         in.in_cabin = floor.in_cabin;
         in.clear_of_door = floor.in_cabin && size.is_clear_of_door(robot);
         in.out_of_door = is_out_of_door();
+        in.in_doorway = size.is_in_doorway(robot);
         in.facing_door =
             std::fabs(robot.yaw) < 0.6 || std::fabs(normalize_angle(robot.yaw - face_door(robot).yaw)) < 0.6;
         in.near_door = is_near_door(robot);
         in.in_the_way = is_in_the_way(robot);
         in.in_front = !floor.in_cabin && robot.x < size.get_door_x() + size.lobby_depth &&
                       std::fabs(robot.y) < size.door_width / 2.0 + size.robot_width / 2.0;
+        in.at_door =
+            !floor.in_cabin && robot.x < size.get_door_x() + 0.7 && std::fabs(robot.y) < size.door_width / 2.0 + 0.1;
+        in.beside_door = !floor.in_cabin && !in.at_door && get_door_angle(robot) < 0.45 &&
+                         std::hypot(robot.x - size.get_door_x(), robot.y) < 1.3;
         in.back_to_door = !floor.in_cabin && std::fabs(robot.yaw) < M_PI / 2.0;
         in.near_goal = navigating && is_near(move_goal, 0.35);
         in.rolling = time - roll_time < 0.2;
@@ -516,6 +584,8 @@ private:
         in.people_moving = !seeing || doorway.is_people_moving();
         in.cabin_moving = !seeing || doorway.is_cabin_moving();
         in.doorway_busy = !seeing || doorway.is_doorway_busy();
+        in.cabin_occupied = !seeing || doorway.is_cabin_occupied();
+        in.traffic = get_traffic(time, seeing);
         in.others_inside = time - around_time > 1.0 || doorway.is_anyone_inside();
         in.stuck_time = time - track_time < 1.0 ? doorway.get_stuck_time() : 0.0;
         in.spot = seeing ? doorway.get_free_spot() : -1;
@@ -526,8 +596,11 @@ private:
         in.front_spot = seeing && floor.in_cabin ? doorway.get_front_spot(robot) : -1;
         in.exit_clear = seeing && doorway.is_exit_clear();
         in.exit_tight = seeing && doorway.is_exit_tight();
+        in.door_clear = seeing && doorway.is_door_clear();
         in.waiting_taken = waiting_taken;
         in.waiting_taken.resize(floors[floor.index].waiting.size());
+        in.beside_taken = beside_taken;
+        in.beside_taken.resize(floors[floor.index].beside.size());
         in.goal_taken = goal_taken;
         in.panel_taken = panel_taken;
         in.panel_free = seeing && !floor.in_cabin && doorway.get_panel() == SpotState::FREE;
@@ -539,17 +612,27 @@ private:
             RCLCPP_INFO(this->get_logger(), "Operate the elevator by %s.", names[static_cast<int>(in.control)]);
             last_control = in.control;
         }
+        const bool was_stepping_out = coordinator.get_state() == RideCoordinator::State::STEP_OUT;
         const auto out = coordinator.update(in);
+        const bool stepping_out = coordinator.get_state() == RideCoordinator::State::STEP_OUT;
+        if (stepping_out && !was_stepping_out)
+        {
+            parked = robot; // 没有出去成的话，还倒回这里
+        }
 
         switch (out.move)
         {
             case RideCoordinator::Move::TO_WAITING:
                 send_goal(turn(floors[floor.index].waiting[out.option], out.backward), move_timeout,
-                          in.facing_door && coordinator.get_state() == RideCoordinator::State::STEP_OUT);
+                          in.facing_door && stepping_out);
                 break;
             case RideCoordinator::Move::TO_LOOK:
                 // 已经背对着电梯的话，倒着挪过去，少转半圈
                 send_goal(turn(floors[floor.index].look, out.backward), move_timeout, out.backward && in.back_to_door);
+                break;
+            case RideCoordinator::Move::TO_BESIDE:
+                send_goal(get_beside(out.option, out.backward), move_timeout,
+                          stepping_out ? in.facing_door : out.backward && in.back_to_door);
                 break;
             case RideCoordinator::Move::TO_CABIN:
                 send_goal(compose(floors[floor.index].elevator, get_park_pose(out.option, out.backward)), move_timeout,
@@ -557,6 +640,9 @@ private:
                 break;
             case RideCoordinator::Move::TO_DOOR_SIDE:
                 send_goal(compose(floors[floor.index].elevator, face_door(spots[out.option])), move_timeout);
+                break;
+            case RideCoordinator::Move::BACK_IN:
+                send_goal(compose(floors[floor.index].elevator, parked), move_timeout, true);
                 break;
             case RideCoordinator::Move::TO_EXIT:
                 send_goal(floors[floor.index].exit, move_timeout, in.facing_door);
@@ -566,7 +652,7 @@ private:
                 break;
             case RideCoordinator::Move::TO_CABIN_PANEL:
                 send_goal(line_up(compose(floors[floor.index].elevator, out.option == 1 ? alone_panel : cabin_panel)),
-                          move_timeout, out.backward);
+                          move_timeout, out.backward || in.in_cabin);
                 break;
             case RideCoordinator::Move::CANCEL:
                 stop_moving();
@@ -675,6 +761,20 @@ private:
     Pose2D face_door(const Pose2D& pose) const
     {
         return {pose.x, pose.y, std::atan2(-pose.y, std::max(size.get_door_x() - pose.x, 0.3))};
+    }
+
+    // 从这里看，门中间在哪个方向，电梯坐标系
+    double aim_at_door(const Pose2D& pose) const
+    {
+        return std::atan2(-pose.y, size.get_door_x() + size.hall_door - pose.x);
+    }
+
+    // 门边的位置。差不多已经在那里了，就在原地转到对着门，不用为几厘米来回挪
+    Pose2D get_beside(int index, bool backward) const
+    {
+        const Pose2D& place = floors[floor.index].beside[index];
+        const Pose2D here{robot.x, robot.y, aim_at_door(robot)};
+        return turn(is_near(place, 0.25) ? compose(floors[floor.index].elevator, here) : place, backward);
     }
 
     // 掉过头来，背对着门
@@ -1111,6 +1211,7 @@ private:
     bool move_in_out = false;        // 在进出轿厢
     int resends = 0;                 // 同一个目标重发了几次
     std::vector<bool> waiting_taken; // 每个候梯点有没有站着人
+    std::vector<bool> beside_taken;  // 门边的每个位置有没有站着人
     bool goal_taken = false;         // 要去的地方有没有站着人
     bool panel_taken = false;        // 按钮面板前面有没有站着人
 
@@ -1121,7 +1222,8 @@ private:
     SensorHealth health;
     ElevatorCar car; // 电梯自己报告的状态
     int seen_floor = -1;
-    Pose2D robot; // 机器人在电梯坐标系里的位姿
+    Pose2D robot;  // 机器人在电梯坐标系里的位姿
+    Pose2D parked; // 出去让人之前停在哪里，电梯坐标系
     double scan_time = -1e9;
     double around_time = -1e9;     // 上次收到三维激光那一圈的时间
     Sight back;                    // 后相机看到的
@@ -1130,6 +1232,7 @@ private:
     double look_back_time = 0.0;   // 什么时候开的
     bool back_lost = false;        // 开了好一会儿，还是看不到身后
     double track_time = -1e9;      // 上次看轿厢里的人想不想出去的时间
+    double watch_time = -1e9;      // 上次看门口的人往哪边走的时间
     double correction_time = -1e9; // 上次修正定位的时间
     Pose2D last_odom;              // 那时候里程计坐标系在地图里的位姿
     Pose2D last_here;              // 上一帧激光时，机器人在里程计坐标系里的位姿

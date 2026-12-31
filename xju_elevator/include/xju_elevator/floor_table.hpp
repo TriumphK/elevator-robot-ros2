@@ -21,8 +21,9 @@ struct Floor
     std::string tag_frame; // 正对电梯门的楼层标签，没有就留空
     // 下面几个是停车的位姿，用这一层的地图坐标
     std::vector<Pose2D> waiting; // 候梯点，从前往后找第一个没有人的
-    Pose2D look;                 // 门的正前方，看轿厢里有没有位置。没人按住门时也在这里等
+    Pose2D look;                 // 门的正前方，看轿厢里有没有位置
     Pose2D panel;                // 用机械臂按呼梯键时停在哪里
+    std::vector<Pose2D> beside;  // 门边，用机械臂时在这里等，从前往后找第一个没有人的
     Pose2D exit;                 // 出电梯以后先停到哪里
 };
 
@@ -85,6 +86,7 @@ inline std::vector<Floor> load_floors(rclcpp::Node& node)
     }
     const auto waiting = get_poses_parameter(node, "waiting_offsets", {{2.2, 0.9, -2.57}, {2.2, -0.9, 2.57}});
     const Pose2D look = get_pose_parameter(node, "look_offset", {2.0, 0.0, 3.1416});
+    const auto beside = get_poses_parameter(node, "beside_offsets", {{1.9, 0.45, -2.70}, {1.9, -0.45, 2.70}});
     const Pose2D panel = get_pose_parameter(node, "panel_offset", {1.75, 0.35, 3.1416});
     const Pose2D exit = get_pose_parameter(node, "exit_offset", {2.4, 0.0, 0.0});
     std::vector<Floor> floors;
@@ -102,12 +104,18 @@ inline std::vector<Floor> load_floors(rclcpp::Node& node)
             const Pose2D pose = compose(floor.elevator, offset);
             return get_pose_parameter(node, name + "." + key, {pose.x, pose.y, pose.yaw});
         };
-        for (const auto& offset : waiting)
+        const auto load_all = [&](const std::string& key, const std::vector<Pose2D>& offsets)
         {
-            floor.waiting.push_back(compose(floor.elevator, offset));
-        }
-        floor.waiting = get_poses_parameter(node, name + ".waiting_poses", floor.waiting);
+            std::vector<Pose2D> poses;
+            for (const auto& offset : offsets)
+            {
+                poses.push_back(compose(floor.elevator, offset));
+            }
+            return get_poses_parameter(node, name + "." + key, poses);
+        };
+        floor.waiting = load_all("waiting_poses", waiting);
         floor.look = load("look_pose", look);
+        floor.beside = load_all("beside_poses", beside);
         floor.panel = load("panel_pose", panel);
         floor.exit = load("exit_pose", exit);
         floors.push_back(floor);

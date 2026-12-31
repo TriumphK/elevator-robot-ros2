@@ -132,6 +132,16 @@ TEST_F(PeopleTrackerTest, ComesIn)
     EXPECT_LT(tracker.get_stuck_time(), 0.9);
 }
 
+// 出去的人在门口和进来的人擦身而过，认成了同一个：他是要上来的，进来站住了，不能当成想出去、被挡住了
+TEST_F(PeopleTrackerTest, PassInDoorway)
+{
+    look(2.0, [](double t) -> std::vector<Point2D> { return {walk({-0.5, 0.4}, {1.3, 0.1}, t / 2.0)}; });
+    look(2.0, [](double t) -> std::vector<Point2D> { return {walk({1.3, 0.1}, {-0.1, 0.4}, t / 2.0)}; });
+    look(4.0, {{-0.1, 0.4}});
+    EXPECT_DOUBLE_EQ(tracker.get_stuck_time(), 0.0);
+    EXPECT_FALSE(tracker.is_anyone_leaving());
+}
+
 // 站着等的时候被别人挡住一会儿，接着等；别人从他站过的地方走过去，不会当成他
 TEST_F(PeopleTrackerTest, Hidden)
 {

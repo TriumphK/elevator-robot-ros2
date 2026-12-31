@@ -98,6 +98,7 @@ const Pose2D WAITING{2.2, 0.9, -2.57};
 const Pose2D FRONT{2.0, 0.0, 3.1416};
 const Pose2D WAITING_BACK{2.2, 0.9, 0.5716}; // 背对着门等
 const Pose2D FRONT_BACK{2.0, 0.0, 0.0};
+const Pose2D BESIDE{1.9, 0.45, 0.44}; // 用机械臂时在门边等，车尾正对着门
 // config/elevator.yaml 里 park_spots 的前五个
 const std::vector<Pose2D> SPOTS{
     {-0.25, -0.32, 0.0}, {-0.25, 0.32, 0.0}, {0.1, -0.32, 0.0}, {0.1, 0.32, 0.0}, {0.15, 0.0, 0.0}};
@@ -156,6 +157,21 @@ protected:
                 views.push_back({&scans[2], poses[2]});
             }
             monitor.update(views, robot, time, backward);
+            time += 0.1;
+        }
+    }
+
+    // 停在 robot 那里，看 duration 秒门口的人往哪边走
+    void watch(const Pose2D& robot, double duration, const std::function<void(double)>& change = nullptr)
+    {
+        for (double t = 0.0; t < duration; t += 0.1)
+        {
+            if (change)
+            {
+                change(t);
+            }
+            const Pose2D lidar = compose(robot, {0.1, 0.0, 0.0});
+            monitor.watch(scene.scan(lidar, true), lidar, robot, time);
             time += 0.1;
         }
     }
@@ -482,14 +498,23 @@ TEST_F(DoorwayTest, StuckBehind)
     track(robot, 0.5, nullptr, true);
     track(robot, 3.0);
     EXPECT_LT(monitor.get_stuck_time(), 1.0);
-    // 自己转了一下，看到的都跟着变，也重新算
+    // 自己转了一下，看到的都跟着变，停住多久要重新算。他想出去还记着，过一会儿还没有动，就是还被挡着
     monitor.reset();
     track(robot, 1.0, [&](double) { come_forward(0.0); });
     track(robot, 3.0, come_forward);
     EXPECT_GT(monitor.get_stuck_time(), 1.0);
     const Pose2D turned{0.15, 0.0, 0.3};
-    track(turned, 3.0);
+    track(turned, 0.8);
     EXPECT_LT(monitor.get_stuck_time(), 1.0);
+    track(turned, 2.0);
+    EXPECT_GT(monitor.get_stuck_time(), 1.0);
+    // 一直站在那里的人，自己转多少次都不算
+    monitor.reset();
+    for (const double yaw : {0.0, 0.3, 0.0})
+    {
+        track({0.15, 0.0, yaw}, 2.0);
+        EXPECT_DOUBLE_EQ(monitor.get_stuck_time(), 0.0);
+    }
 }
 
 // 有人先走到门口站着，等下一站下：自己停在他后面，没有挡着他。站得偏一点也一样
@@ -654,6 +679,22 @@ TEST_F(DoorwayTest, ExitTight)
     EXPECT_FALSE(monitor.is_exit_tight());
 }
 
+// 门外站着人：出不去，不过走得到门中间。站在门中间的话，哪里也去不了
+TEST_F(DoorwayTest, DoorClear)
+{
+    scene.people = {{1.75, 0.0, 0.2}};
+    look({-0.25, -0.32, 0.3}, 2.0);
+    EXPECT_FALSE(monitor.is_exit_tight());
+    EXPECT_TRUE(monitor.is_door_clear());
+    scene.people = {{1.1, 0.0, 0.2}};
+    look({-0.25, -0.32, 0.3}, 2.0);
+    EXPECT_FALSE(monitor.is_door_clear());
+    scene.people.clear();
+    look({-0.25, -0.32, 0.3}, 2.0);
+    EXPECT_TRUE(monitor.is_exit_clear());
+    EXPECT_TRUE(monitor.is_door_clear());
+}
+
 // 正在往里走，旁边的人离停车位只差几厘米：看起来算占着了，但是不用退出来。真的有人站上去了才算
 TEST_F(DoorwayTest, KeepTheSpot)
 {
@@ -677,6 +718,48 @@ TEST_F(DoorwayTest, KeepTheSpot)
     EXPECT_TRUE(back_in().is_spot_lost(middle));
     scene.people.clear();
     EXPECT_FALSE(back_in().is_spot_lost(middle));
+}
+
+// 自己贴着门停着，两边只看得到门框的侧面：中间那一段也够看出门开没开
+TEST_F(DoorwayTest, DoorRightInFront)
+{
+    const Pose2D robot{0.43, -0.08, 0.03};
+    scene.people = {{0.6, 0.55}};
+    look(robot, 1.0);
+    EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
+    scene.door = 0.0;
+    look(robot, 1.0);
+    EXPECT_EQ(monitor.get_door(), DoorState::CLOSED);
+    scene.door = 1.0;
+    look(robot, 1.0);
+    EXPECT_EQ(monitor.get_door(), DoorState::OPEN);
+}
+
+// 在轿厢里朝着门，前面的激光看不到身后哪里空着，加上三维激光那一圈就看得到。那里站着人就不算
+TEST_F(DoorwayTest, SpotBehind)
+{
+    const Pose2D robot{0.26, -0.02, 0.0};
+    const auto look_around = [&]()
+    {
+        for (int i = 0; i < 10; ++i)
+        {
+            const Pose2D laser = compose(robot, {0.29, 0.0, 0.0});
+            const Pose2D lidar = compose(robot, {0.1, 0.0, 0.0});
+            const auto front = scene.scan(laser);
+            const auto around = scene.scan(lidar, true);
+            const DoorwayMonitor::View behind{&around, lidar};
+            monitor.update({{&front, laser}}, robot, time += 0.1, false, &behind);
+        }
+    };
+    look(robot, 1.0);
+    EXPECT_EQ(monitor.get_spot(0), SpotState::UNSEEN);
+    look_around();
+    EXPECT_EQ(monitor.get_free_spot(), 0);
+    scene.people = {{-0.4, -0.4}};
+    look_around();
+    EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN);
+    EXPECT_EQ(monitor.get_free_spot(), 1);
+    EXPECT_FALSE(monitor.is_people_moving()); // 身后的人不影响看有没有人在动
 }
 
 // 出电梯时门口站着人
@@ -851,4 +934,112 @@ TEST_F(DoorwayTest, SpotTakenWhileBacking)
         look_back({x, 0.0, 0.0}, 1.5, true, false);
         EXPECT_EQ(monitor.get_spot(0), SpotState::TAKEN) << x;
     }
+}
+
+// ---------- 门口的人往哪边走 ----------
+// 在门边等着：里面的人走出来，外面的人走进去，每一步都看得出来
+TEST_F(DoorwayTest, WatchThroughTheDoor)
+{
+    scene.people = {{-0.4, -0.3, 0.18}, {1.7, -1.0, 0.18}};
+    watch(BESIDE, 1.0);
+    EXPECT_TRUE(monitor.get_traffic().near);
+    EXPECT_FALSE(monitor.get_traffic().is_coming_out());
+    EXPECT_FALSE(monitor.get_traffic().going_in);
+    // 里面的人以 0.8 m/s 走出来，往右边走开
+    watch(BESIDE, 1.0, [&](double t) { scene.people[0] = {-0.4 + 0.8 * t, -0.3, 0.18}; });
+    EXPECT_TRUE(monitor.get_traffic().leaving);
+    EXPECT_FALSE(monitor.get_traffic().went_out);
+    watch(BESIDE, 1.0, [&](double t) { scene.people[0] = {0.4 + 0.8 * t, -0.2, 0.18}; });
+    EXPECT_FALSE(monitor.get_traffic().leaving);
+    EXPECT_TRUE(monitor.get_traffic().went_out);
+    watch(BESIDE, 2.0, [&](double t) { scene.people[0] = {1.3 + 0.8 * t, -0.3 - 0.4 * t, 0.18}; });
+    EXPECT_FALSE(monitor.get_traffic().is_coming_out());
+    // 外面的人进去
+    watch(BESIDE, 0.8, [&](double t) { scene.people[1] = {1.7 - 0.4 * t, -1.0 + 0.8 * t, 0.18}; });
+    EXPECT_TRUE(monitor.get_traffic().going_in);
+    EXPECT_FALSE(monitor.get_traffic().is_coming_out());
+    watch(BESIDE, 0.8, [&](double t) { scene.people[1] = {1.4 - 0.7 * t, -0.3 + 0.2 * t, 0.18}; });
+    EXPECT_FALSE(monitor.get_traffic().going_in);
+    EXPECT_TRUE(monitor.get_traffic().passing_in);
+    watch(BESIDE, 1.0, [&](double t) { scene.people[1] = {0.8 - 0.8 * t, -0.1 + 0.3 * t, 0.18}; });
+    EXPECT_FALSE(monitor.get_traffic().passing_in);
+    EXPECT_FALSE(monitor.get_traffic().is_coming_out());
+}
+
+// 从里面出来的人停在自己和门的中间，是被自己挡住了。本来就站在外面等的不算
+TEST_F(DoorwayTest, HeldUpByRobot)
+{
+    scene.people = {{0.0, 0.0, 0.18}, {1.45, -0.6, 0.18}};
+    watch(BESIDE, 1.0);
+    EXPECT_FALSE(monitor.get_traffic().held_up);
+    watch(BESIDE, 1.6, [&](double t) { scene.people[0] = {0.8 * t, 0.0, 0.18}; });
+    EXPECT_FALSE(monitor.get_traffic().held_up);
+    watch(BESIDE, 1.0);
+    EXPECT_FALSE(monitor.get_traffic().held_up); // 刚停下
+    watch(BESIDE, 1.0);
+    EXPECT_TRUE(monitor.get_traffic().held_up);
+    scene.people.erase(scene.people.begin());
+    watch(BESIDE, 3.0);
+    EXPECT_FALSE(monitor.get_traffic().held_up);
+    EXPECT_TRUE(monitor.get_traffic().near);
+}
+
+// 定位漂几厘米，站着的人不会当成在走；没有人就什么都没有
+TEST_F(DoorwayTest, NobodyWalks)
+{
+    scene.people = {{-0.4, 0.3, 0.18}, {1.6, -0.9, 0.18}};
+    for (int i = 0; i < 40; ++i)
+    {
+        const double shift = 0.02 * std::sin(0.7 * i);
+        const Pose2D guess{BESIDE.x + shift, BESIDE.y - shift, BESIDE.yaw + shift / 2.0};
+        monitor.watch(scene.scan(compose(BESIDE, {0.1, 0.0, 0.0}), true), compose(guess, {0.1, 0.0, 0.0}), guess, time);
+        time += 0.1;
+        EXPECT_FALSE(monitor.get_traffic().is_coming_out());
+        EXPECT_FALSE(monitor.get_traffic().going_in);
+        EXPECT_FALSE(monitor.get_traffic().passing_in);
+    }
+    scene.people.clear();
+    watch(BESIDE, 3.0);
+    EXPECT_FALSE(monitor.get_traffic().near);
+}
+
+// 在轿厢里也看得出来：谁在往外走，谁抢着进来
+TEST_F(DoorwayTest, WatchFromInside)
+{
+    const Pose2D robot{0.15, -0.32, 0.3};
+    scene.people = {{-0.5, 0.4, 0.18}, {1.8, 0.0, 0.18}};
+    watch(robot, 1.0);
+    watch(robot, 0.8, [&](double t) { scene.people[0] = {-0.5 + 0.8 * t, 0.4, 0.18}; });
+    EXPECT_TRUE(monitor.get_traffic().leaving);
+    EXPECT_FALSE(monitor.get_traffic().going_in);
+    EXPECT_TRUE(monitor.get_traffic().wants_out);
+    watch(robot, 2.0);
+    EXPECT_FALSE(monitor.get_traffic().leaving);
+    EXPECT_TRUE(monitor.get_traffic().wants_out); // 他停在半路，还想出去
+    watch(robot, 0.6, [&](double t) { scene.people[1] = {1.8 - 0.8 * t, 0.0, 0.18}; });
+    EXPECT_TRUE(monitor.get_traffic().going_in);
+}
+
+// 车身有没有一截在门的位置：倒着进时先进去的是车尾
+TEST(ElevatorSizeTest, InDoorway)
+{
+    const ElevatorSize size;
+    EXPECT_FALSE(size.is_in_doorway(BESIDE));
+    EXPECT_FALSE(size.is_in_doorway({1.20, 0.0, 0.0}));
+    EXPECT_TRUE(size.is_in_doorway({1.08, 0.0, 0.0}));
+    EXPECT_FALSE(size.is_in_doorway({1.35, 0.0, 3.1416}));
+    EXPECT_TRUE(size.is_in_doorway({1.25, 0.0, 3.1416}));
+    EXPECT_TRUE(size.is_in_doorway({0.6, 0.0, 0.0}));
+    EXPECT_FALSE(size.is_in_doorway({0.2, -0.3, 0.0})); // 全进去了
+}
+
+// 整个车身出了门才算出来了：车头朝外时看车尾，车头朝里时看车头
+TEST(ElevatorSizeTest, OutOfDoor)
+{
+    const ElevatorSize size;
+    EXPECT_TRUE(size.is_out_of_door({1.30, 0.0, 0.0}));
+    EXPECT_FALSE(size.is_out_of_door({1.20, 0.0, 0.0}));
+    EXPECT_TRUE(size.is_out_of_door({1.50, 0.0, 3.1416}));
+    EXPECT_FALSE(size.is_out_of_door({1.40, 0.0, 3.1416}));
+    EXPECT_FALSE(size.is_out_of_door({0.2, -0.3, 0.0}));
 }

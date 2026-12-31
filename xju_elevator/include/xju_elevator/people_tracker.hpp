@@ -31,8 +31,18 @@ public:
         double lost_time = 0.3;       // 走着的人，这么久没看到就不跟了 s
         double hidden_time = 2.0;     // 站着的人，会被走过去的人挡住一会儿，多等一等 s
         double still_time = 0.6;      // 在原地多久算站着 s
+        double speed_time = 0.35;     // 走多快，按最近这么久的算 s
         double leave_distance = 0.20; // 离门口近了这么多，是往外走 m
         double stuck_distance = 0.05; // 又近了这么多，才算还在往前走 m
+    };
+
+    // 看到的一段在哪里，往哪边走，走多快 m/s
+    struct Walker
+    {
+        Point2D position;
+        Point2D velocity;
+        bool from_inside = false; // 从轿厢里出来的
+        double rest_time = 0.0;   // 在原地站了多久 s
     };
 
     PeopleTracker() = default;
@@ -42,10 +52,16 @@ public:
     }
 
     // 从现在的位置重新算走了多远。门关着、机器人自己在动时要一直调用
-    void restart()
+    // keep_leaving 是自己动的时候用的：刚才已经看出来想出去的人还记着，只是停住多久从现在算起
+    void restart(bool keep_leaving = false)
     {
         for (Track& track : tracks)
         {
+            if (keep_leaving && is_leaving(track))
+            {
+                track.nearest_time = track.time;
+                continue;
+            }
             start(track);
         }
     }
@@ -61,6 +77,10 @@ public:
     {
         const std::vector<Point2D> segments = split(points);
         const double reach = 0.05 + params.walk_speed * std::clamp(time - last_time, 0.0, 0.2);
+        if (time - last_time > params.hidden_time)
+        {
+            tracks.clear(); // 好一会儿没有看，刚才的人对不上了
+        }
         last_time = time;
 
         // 离得最近的先配对，站着不动的就不会被走过去的人带走
@@ -91,12 +111,18 @@ public:
             if (track.time < time && !matched[pair.segment])
             {
                 matched[pair.segment] = 1;
+                update_velocity(track, segments[pair.segment], time - track.time);
                 track.position = segments[pair.segment];
                 if (time - track.time > params.lost_time)
                 {
                     track.nearest_time = time; // 刚才没看到，重新看他走不走
                 }
                 track.time = time;
+                track.went_out = track.went_out || track.position.x > params.door_x + 0.1;
+                if (track.went_out && is_inside(track.position))
+                {
+                    start(track); // 出去了又进来，或者和正进来的人擦身而过、认成了他：是要上来的，不是要下的
+                }
                 if (std::hypot(track.position.x - track.rest.x, track.position.y - track.rest.y) > 0.1)
                 {
                     track.rest = track.position;
@@ -130,6 +156,12 @@ public:
                            [this](const Track& track) { return is_visible(track) && is_inside(track.position); });
     }
 
+    // 里面有没有人往门口走过一段，还没有出去。正在走的、停在半路的都算
+    bool is_anyone_leaving() const
+    {
+        return std::any_of(tracks.begin(), tracks.end(), [this](const Track& track) { return is_leaving(track); });
+    }
+
     // 现在看得到的每一段在哪里
     std::vector<Point2D> get_positions() const
     {
@@ -142,6 +174,20 @@ public:
             }
         }
         return positions;
+    }
+
+    // 现在看得到的每一段，往哪边走
+    std::vector<Walker> get_walkers() const
+    {
+        std::vector<Walker> walkers;
+        for (const Track& track : tracks)
+        {
+            if (is_visible(track))
+            {
+                walkers.push_back({track.position, track.velocity, track.inside, last_time - track.rest_time});
+            }
+        }
+        return walkers;
     }
 
     // 里面有人想出去，走到一半停住多久了 s。没有这样的人就是 0
@@ -163,10 +209,12 @@ private:
     struct Track
     {
         Point2D position;
+        Point2D velocity;
         double time = 0.0;         // 上次看到是什么时候
         Point2D rest;              // 站在哪里
         double rest_time = 0.0;    // 什么时候站到那里的
         bool inside = false;       // 一开始就在里面
+        bool went_out = false;     // 已经走到门外面了
         double first = 0.0;        // 一开始离门口多远
         double nearest = 0.0;      // 最近的时候离门口多远
         double nearest_time = 0.0; // 那是什么时候
@@ -175,6 +223,7 @@ private:
     void start(Track& track) const
     {
         track.inside = is_inside(track.position);
+        track.went_out = false;
         track.first = track.nearest = get_left(track.position);
         track.nearest_time = track.time;
     }
@@ -202,6 +251,17 @@ private:
         }
         update_nearest(track);
         return track;
+    }
+
+    // 位置每一帧会差一两厘米，要平均一下
+    void update_velocity(Track& track, const Point2D& position, double dt) const
+    {
+        if (dt > 1e-3)
+        {
+            const double gain = std::min(1.0, dt / params.speed_time);
+            track.velocity.x += gain * ((position.x - track.position.x) / dt - track.velocity.x);
+            track.velocity.y += gain * ((position.y - track.position.y) / dt - track.velocity.y);
+        }
     }
 
     // 又往门口走近了
