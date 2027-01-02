@@ -48,6 +48,7 @@ jobs:
       - name: build
         run: |
           source /opt/ros/jazzy/setup.bash
-          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF --packages-select xju_interfaces costmap_converter_msgs costmap_converter teb_msgs teb_local_planner xju_costmap_plugins xju_pnc lockstep
+          (cd src/elevator-robot-ros2 && rm -rf amcl3d coverage_path_planner video_recorder xju_elevator xju_explore xju_gz_plugins xju_perception xju_rl_scheduler xju_robot xju_scheduler xju_simu xju_slam)    # 用不到的不编译
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
       - name: run
         run: bash src/elevator-robot-ros2/ci/lock/run.sh ${{ matrix.name }} ${{ matrix.files }}
