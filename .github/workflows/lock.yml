@@ -18,10 +18,10 @@ jobs:
       matrix:
         include:
           - {name: F_navfn, files: "F,navfn"}
+          - {name: F_astar, files: "F,navfn_astar"}
+          - {name: F_smac2dt, files: "F,smac2dt"}
+          - {name: F_smac2d4t, files: "F,smac2d4t"}
           - {name: F_theta5, files: "F,theta5"}
-          - {name: F_theta10, files: "F,theta10"}
-          - {name: F_smac2d4, files: "F,smac2d4"}
-          - {name: F_smac2d8, files: "F,smac2d8"}
     defaults:
       run:
         shell: bash
