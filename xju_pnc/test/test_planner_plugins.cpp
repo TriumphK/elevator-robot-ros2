@@ -64,12 +64,13 @@ geometry_msgs::msg::PoseStamped get_pose(double x, double y, double yaw)
     return pose;
 }
 
-// 每一类插件从头到尾只用一个加载器。同一个动态库反复加载、卸载以后，pluginlib 会找不到里面的插件
+// 用 createUnmanagedInstance，动态库以后都不再卸载。不然规划器先卸载了，节点里还记着它的发布者，节点析构时会崩溃；
+// 同一个库卸载以后再加载，pluginlib 也会找不到里面的插件
 template <typename T>
-pluginlib::UniquePtr<T> create_plugin(const std::string& base, const std::string& plugin)
+std::shared_ptr<T> create_plugin(const std::string& base, const std::string& plugin)
 {
     static pluginlib::ClassLoader<T> loader("nav2_core", base);
-    return loader.createUniqueInstance(plugin);
+    return std::shared_ptr<T>(loader.createUnmanagedInstance(plugin));
 }
 } // namespace
 
@@ -202,8 +203,8 @@ protected:
 
     std::shared_ptr<rclcpp_lifecycle::LifecycleNode> node_;
     std::shared_ptr<Costmap> costmap_;
-    pluginlib::UniquePtr<nav2_core::GoalChecker> goal_checker_;
-    pluginlib::UniquePtr<nav2_core::Controller> controller_;
+    std::shared_ptr<nav2_core::GoalChecker> goal_checker_;
+    std::shared_ptr<nav2_core::Controller> controller_;
 };
 
 class PlannerTest: public PlannerPluginsTest

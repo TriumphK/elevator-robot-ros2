@@ -1,18 +1,18 @@
 # 局部规划：TEB，controller:=teb，默认用它
 # 从车到前面三米多的一条路线，连着每一点什么时候到，一起优化：又快，又离障碍远，又走得出来。每 0.05 s 接着上一次的结果再优化一遍
 # 没有写的用 TEB 自己的默认值，全部参数见 thirdparty/teb_local_planner/teb_local_planner/src/teb_config.cpp
-# 数值是在五层楼的地图上随机试出来的，怎么试的见 doc/switch_planner.md
+# 数值是在五层楼的地图上随机试出来的，怎么比的见 doc/switch_planner.md
 controller_server:
   ros__parameters:
     FollowPath:
-      plugin: "xju_pnc::TebController"    # 就是 teb_local_planner::TebLocalPlannerROS，算不出来时先停住再算，不马上放弃
+      plugin: "xju_pnc::TebController"    # 就是 teb_local_planner::TebLocalPlannerROS，改掉了它搬到 ROS 2 以后的几处毛病
 
-      # 车。加速度、转弯的加速度要和 velocity_smoother 里的差不多
+      # 车
       max_vel_x: 1.0
       max_vel_x_backwards: 0.15           # 往后倒最快多少。起步时要掉头，它常常先往后倒一点再拐
       max_vel_theta: 0.5
-      acc_lim_x: 0.5
-      acc_lim_theta: 0.86
+      acc_lim_x: 0.5                      # 和 velocity_smoother 里的一样
+      acc_lim_theta: 0.82
       min_turning_radius: 0.0             # 能原地转
       footprint_model:                    # 车身当成一条线，离障碍多远从这条线算。线要在车身里面
         type: "line"
@@ -20,32 +20,33 @@ controller_server:
         line_end: [0.2, 0.0]
 
       # 路线
-      dt_ref: 0.35                        # 相邻两点隔多少秒
-      max_global_plan_lookahead_dist: 3.4 # 往前看多远，m，不能超出局部代价地图
+      dt_ref: 0.31                        # 相邻两点隔多少秒
+      max_samples: 60                     # 最多多少个点。不限的话，人多、路线绕的时候，一次要算几百 ms
+      max_global_plan_lookahead_dist: 3.2 # 往前看多远，m，不能超出局部代价地图
       global_plan_prune_distance: 0.3
-      global_plan_viapoint_sep: 0.4       # 全局路线上每隔多远取一个点，引着它走
-      feasibility_check_no_poses: 2       # 检查前面几个点上车身碰不碰得到东西
+      global_plan_viapoint_sep: 0.49      # 全局路线上每隔多远取一个点，引着它走
+      feasibility_check_no_poses: 3       # 检查前面几个点上车身碰不碰得到东西
 
       # 障碍
-      min_obstacle_dist: 0.34             # 那条线离障碍至少多远，m，车身半宽 0.2 m。门宽 0.9 m，不能超过 0.45
-      inflation_dist: 0.56                # 这么远以内就开始躲
+      min_obstacle_dist: 0.345            # 那条线离障碍至少多远，m，车身半宽 0.2 m。门宽 0.9 m，不能超过 0.45
+      inflation_dist: 0.7                 # 这么远以内就开始躲
       obstacle_poses_affected: 15
       obstacle_cost_exponent: 4.0
       costmap_converter_plugin: ""        # 不把障碍拟合成线段，直接用代价地图里的格子，算得更快
 
       # 优化。权重越大越看重
-      no_inner_iterations: 4
-      no_outer_iterations: 2
-      penalty_epsilon: 0.063
-      weight_max_vel_x: 0.53
-      weight_max_vel_theta: 0.92
-      weight_acc_lim_x: 0.33
-      weight_acc_lim_theta: 0.41
-      weight_kinematics_forward_drive: 15.0    # 往前走。改成 1000 就几乎不倒车
-      weight_optimaltime: 0.94                 # 快
-      weight_obstacle: 27.5                    # 离障碍远
-      weight_inflation: 0.38
-      weight_viapoint: 0.81                    # 跟着全局路线
+      no_inner_iterations: 6
+      no_outer_iterations: 4              # 算不过来就改小
+      penalty_epsilon: 0.09
+      weight_max_vel_x: 1.0
+      weight_max_vel_theta: 1.0
+      weight_acc_lim_x: 1.0
+      weight_acc_lim_theta: 1.05
+      weight_kinematics_forward_drive: 29.0    # 往前走。改成 1000 就几乎不倒车
+      weight_optimaltime: 3.0                  # 快
+      weight_obstacle: 35.7                    # 离障碍远
+      weight_inflation: 0.82
+      weight_viapoint: 2.66                    # 跟着全局路线
 
       # 同时试几条从不同方向绕过去的路线，再挑一条。障碍一多就算不过来，每次要几十到几百 ms，所以不用
       enable_homotopy_class_planning: false

@@ -1,5 +1,6 @@
 #include <atomic>
 #include <cmath>
+#include <memory>
 #include <string>
 
 #include "nav2_core/controller.hpp"
@@ -28,7 +29,8 @@ public:
                    std::shared_ptr<tf2_ros::Buffer> tf,
                    std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override
     {
-        teb_ = loader_.createUniqueInstance("teb_local_planner::TebLocalPlannerROS");
+        // 用 createUnmanagedInstance，动态库以后不再卸载。要是先卸载了 TEB，节点里还记着它的发布者，关机时会崩溃
+        teb_.reset(loader_.createUnmanagedInstance("teb_local_planner::TebLocalPlannerROS"));
         teb_->configure(parent, name, tf, costmap_ros);
         node_ = parent;
         name_ = name;
@@ -99,7 +101,7 @@ public:
 
 private:
     pluginlib::ClassLoader<nav2_core::Controller> loader_{"nav2_core", "nav2_core::Controller"};
-    pluginlib::UniquePtr<nav2_core::Controller> teb_; // 写在 loader_ 后面，先于它析构
+    std::unique_ptr<nav2_core::Controller> teb_; // 写在 loader_ 后面，先于它析构
     rclcpp_lifecycle::LifecycleNode::WeakPtr node_;
     std::string name_;
     std::atomic<double> speed_limit_{0.0};
