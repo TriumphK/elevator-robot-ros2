@@ -8,7 +8,7 @@ MAP=$(ros2 pkg prefix --share xju_slam)/map; PTH=$(ros2 pkg prefix --share xju_s
 PIDS=/tmp/pids; : > $PIDS
 up(){ local n=$1; shift; setsid "$@" > $OUT/$n.log 2>&1 & echo $! >> $PIDS; }
 tree(){ local c; for c in $(ps -o pid= --ppid $1); do tree $c; done; echo $1; }
-down(){ local A="" p; for p in $(cat $PIDS); do A="$A $(tree $p)"; done; for p in $(cat $PIDS); do kill -INT -- -$p 2>/dev/null; done; sleep 10; for p in $A; do [ -d /proc/$p ] && kill -9 $p 2>/dev/null; done; : > $PIDS; sleep 3; }
+down(){ local A="" p; for p in $(cat $PIDS); do A="$A $(tree $p)"; done; for p in $(cat $PIDS); do kill -INT -- -$p 2>/dev/null; done; sleep 10; for p in $A; do [ -d /proc/$p ] && kill -9 $p 2>/dev/null; done; : > $PIDS; sleep 3; grep -hE "process has died" $OUT/*.log 2>/dev/null | grep -v "exit code -2[,)]\|exit code 130\|exit code -15\|exit code -9" | sed "s/\[[0-9.]*\]//" | cut -c1-200 | sort | uniq -c | sed "s/^/   退出时 /"; }
 shot(){ timeout 30 import -window root $OUT/$1.png || true; }
 errs(){ for f in "$@"; do grep -E "ERROR|\[Err\]|\[FATAL\]|process has died|Traceback" $OUT/$f.log | cut -c1-260 | sed 's/\[[0-9.]*\]//' | sort | uniq -c | sort -rn | head -${N:-8} | sed "s/^/   $f: /"; done; }
 sec(){ echo; echo "=================== $* ($(date +%T))"; }
