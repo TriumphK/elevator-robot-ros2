@@ -143,6 +143,31 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /transformed_global_plan
       Value: true
+    - Class: rviz_default_plugins/Path
+      Alpha: 1
+      Color: 0; 170; 0
+      Enabled: true
+      Name: LocalPlan
+      Line Style: Billboards
+      Line Width: 0.029999999329447746
+      Offset:
+        X: 0
+        Y: 0
+        Z: 0
+      Buffer Length: 1
+      Pose Color: 255; 85; 255
+      Pose Style: None
+      Length: 0.30000001192092896
+      Radius: 0.029999999329447746
+      Head Length: 0.20000000298023224
+      Shaft Length: 0.10000000149011612
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /local_plan
+      Value: true
     - Class: rviz_default_plugins/Map
       Alpha: 0.4000000059604645
       Enabled: true

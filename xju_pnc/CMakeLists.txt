@@ -197,6 +197,13 @@ if(BUILD_TESTING)
   target_compile_definitions(test_path_segment PRIVATE
     PATH_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../xju_slam/path")
 
+  # config 里的每种局部、全局规划，都真的装上用一次
+  find_package(rclcpp_lifecycle REQUIRED)
+  ament_add_gtest(test_planner_plugins test/test_planner_plugins.cpp TIMEOUT 300)
+  ament_target_dependencies(test_planner_plugins
+    "geometry_msgs" "nav2_core" "nav2_costmap_2d" "nav_msgs" "pluginlib" "rclcpp_lifecycle")
+  target_compile_definitions(test_planner_plugins PRIVATE CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
+
   ament_add_gtest(test_route_file test/test_route_file.cpp)
   ament_target_dependencies(test_route_file "geometry_msgs" "map_msgs" "nav_msgs" "tf2" "tf2_geometry_msgs")
   target_link_libraries(test_route_file xju_pnc_core)
