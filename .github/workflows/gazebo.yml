@@ -1,0 +1,64 @@
+# 在 GitHub 的机器上用软件渲染跑 Gazebo。只在 ci-planner 分支上，不合并到 main
+name: gazebo
+
+on:
+  push:
+    branches: [ci-planner]
+
+jobs:
+  sim:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      image: ros:jazzy
+      options: --shm-size=4g --cap-add=SYS_PTRACE
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: t_normal, run: "back", env: "MODE=back CASES='up down middle standard down up'", sh: elev.sh}
+          - {name: t_hall, run: "back", env: "MODE=back CASES='walker queue spot_taken walker everyday everyday'", sh: elev.sh}
+          - {name: t_people1, run: "back", env: "MODE=back CASES='leaving rider full rush via_in via_out'", sh: elev.sh}
+          - {name: t_people2, run: "back", env: "MODE=back CASES='step_out blocker stubborn crowd boarding first_out'", sh: elev.sh}
+          - {name: t_people3, run: "back", env: "MODE=back CASES='doorside between squeeze door_held everyday crowd'", sh: elev.sh}
+          - {name: t_front1, run: "back", env: "MODE=front CASES='up walker leaving rider queue everyday'", sh: elev.sh}
+          - {name: t_front2, run: "back", env: "MODE=front CASES='crowd rush via_in boarding doorside spot_taken'", sh: elev.sh}
+          - {name: t_arm1, run: "back", env: "MODE=back SIMARGS=arm:=true SET='controls=[arm, link]' CASES='leaving rider via_in via_out everyday crowd'", sh: elev.sh}
+          - {name: t_arm2, run: "back", env: "MODE=front SIMARGS=arm:=true CASES='arm_away arm arm_rider arm_takeover arm_via_in arm_panel'", sh: elev.sh}
+          - {name: t_lidar, run: "back", env: "MODE=back CASES='laser_lost laser_frozen laser_blocked lidar3d_lost lidars_lost lidars_lost_all'", sh: elev.sh}
+          - {name: t_blind, run: "back", env: "MODE=back CASES='back_blind back_blind_enter back_camera_lost back_lidar3d_lost camera_lost lidar3d_lost_held'", sh: elev.sh}
+          - {name: t_odom, run: "back", env: "MODE=back CASES='ranging_lost ranging_lost_cabin odom_lost odom_frozen imu_lost'", sh: elev.sh}
+          - {name: m_normal, run: "back", env: "MODE=back NAVARGS=controller:=mppi CASES='up down middle standard down up'", sh: elev.sh}
+          - {name: m_hall, run: "back", env: "MODE=back NAVARGS=controller:=mppi CASES='walker queue spot_taken walker everyday everyday'", sh: elev.sh}
+          - {name: m_front1, run: "back", env: "MODE=front NAVARGS=controller:=mppi CASES='up walker leaving rider queue everyday'", sh: elev.sh}
+          - {name: unit, run: "unit", env: "A=1", sh: elev.sh}
+          - {name: o_nav, run: "nav apartment", env: "A=1", sh: run_all.sh}
+          - {name: o_big, run: "bigscene zone", env: "A=1", sh: run_all.sh}
+          - {name: o_traffic, run: "traffic explore", env: "A=1", sh: run_all.sh}
+          - {name: o_lattice, run: "lattice ackermann", env: "A=1", sh: run_all.sh}
+          - {name: o_swap, run: "swap", env: "A=1", sh: run_all.sh}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
+        run: |
+          apt-get update
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
+          rosdep install --from-paths src --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || (tail -50 /tmp/rosdep.log; exit 1)
+          tail -3 /tmp/rosdep.log
+          apt-get install -y xvfb xdotool imagemagick mesa-utils libgl1-mesa-dri procps python3-pil python3-tk ros-jazzy-ros2controlcli gdb ros-jazzy-rmw-cyclonedds-cpp > /tmp/apt.log 2>&1 || tail -20 /tmp/apt.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+      - name: run
+        run: env ${{ matrix.env }} bash src/elevator-robot-ros2/ci/${{ matrix.sh }} ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: out-${{ matrix.name }}
+          path: out
