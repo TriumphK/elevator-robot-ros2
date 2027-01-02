@@ -17,21 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: A, files: "A"}
-          - {name: A10, files: "A10"}
-          - {name: A10s60, files: "A10s60"}
-          - {name: C, files: "C"}
-          - {name: C10, files: "C10"}
-          - {name: C10b, files: "C10b"}
-          - {name: C10s40, files: "C10s40"}
-          - {name: C10i, files: "C10i"}
-          - {name: C_theta, files: "C,theta"}
-          - {name: C_smac2d, files: "C,smac2d"}
-          - {name: C_astar, files: "C,navfn_astar"}
-          - {name: C_infl50, files: "C,infl50"}
-          - {name: A_theta, files: "A,theta"}
-          - {name: mppi_tuned, files: "mppi_tuned"}
-          - {name: mppi, files: "navfn"}
+          - {name: F_navfn, files: "F,navfn"}
+          - {name: F_theta5, files: "F,theta5"}
+          - {name: F_theta10, files: "F,theta10"}
+          - {name: F_smac2d4, files: "F,smac2d4"}
+          - {name: F_smac2d8, files: "F,smac2d8"}
     defaults:
       run:
         shell: bash
