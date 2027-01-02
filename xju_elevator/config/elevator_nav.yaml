@@ -7,11 +7,24 @@ controller_server:
       required_movement_angle: 0.3
     goal_checker:
       yaw_goal_tolerance: 0.15
+    # 在厅里走用的局部规划，启动时用 controller:= 选。要过 0.9 m 的门，走慢一些；进出电梯前后要转身，转快一些，少占用电梯。
+    # 几种规划器的参数名字不一样，都写在这里，用到哪种就只有哪种的起作用。底盘转不了这么快就都改小，velocity_smoother 也要改
     FollowPath:
-      vx_max: 0.6                  # 要过 0.9 m 的门，走慢一些
-      wz_max: 0.8                  # 进出电梯前后要转身，转快一些，少占用电梯。底盘转不了这么快就改小
+      # TEB、DWB
+      max_vel_x: 0.6
+      max_speed_xy: 0.6
+      max_vel_theta: 0.8
+      # MPPI
+      vx_max: 0.6
+      wz_max: 0.8
+      # 纯跟踪
+      desired_linear_vel: 0.6
+      # Graceful
+      v_linear_max: 0.6
+      v_angular_max: 0.8
+      # 纯跟踪，还有 MPPI、DWB 外面那一层 RotationShimController：原地转多快。门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
       rotate_to_heading_angular_vel: 0.8
-      angular_dist_threshold: 0.35    # 门口和轿厢里地方小，车头和路径差 20° 以上就先原地转正，再往前走
+      angular_dist_threshold: 0.35
       angular_disengage_threshold: 0.15
     # 倒着进、往前出轿厢，elevator.yaml 里 enter_backward 打开时用；在轿厢里挪动、就在原地转身，一直用它。和 FollowPath 一样，只有几处不同：
     #   车头、车尾哪一头合适就用哪一头，MPPI 可以倒着走，去掉了偏爱往前走的 PreferForwardCritic

@@ -79,6 +79,17 @@ ament_target_dependencies(
   "tf2_geometry_msgs"
 )
 
+# TEB 局部规划器的插件
+add_library(teb_plugins SHARED src/teb_controller.cpp)
+ament_target_dependencies(
+  teb_plugins
+  "geometry_msgs"
+  "nav2_core"
+  "nav2_costmap_2d"
+  "nav_msgs"
+  "pluginlib"
+)
+
 # 任务状态机
 add_executable(state_machine_node src/state_machine_node.cpp)
 ament_target_dependencies(
@@ -135,10 +146,12 @@ install(TARGETS
   xju_pnc_core
   either_end_plugins
   lattice_plugins
+  teb_plugins
   DESTINATION lib)
 
 pluginlib_export_plugin_description_file(nav2_core lattice_plugins.xml)
 pluginlib_export_plugin_description_file(nav2_core either_end_plugins.xml)
+pluginlib_export_plugin_description_file(nav2_core teb_plugins.xml)
 
 install(DIRECTORY
   include/

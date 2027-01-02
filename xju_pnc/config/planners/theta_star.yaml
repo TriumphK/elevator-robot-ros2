@@ -1,0 +1,9 @@
+# 全局规划：Theta*，planner:=theta_star。不限方向，路线由直线段连成，最短
+planner_server:
+  ros__parameters:
+    GridBased:
+      plugin: "nav2_theta_star_planner::ThetaStarPlanner"
+      how_many_corners: 8
+      w_euc_cost: 1.0
+      w_traversal_cost: 2.0
+      allow_unknown: true

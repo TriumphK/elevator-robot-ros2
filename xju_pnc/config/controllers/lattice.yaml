@@ -1,28 +1,4 @@
-# 状态格子规划器，代替原来的 SBPL，以及和它配套的控制器。叠加在 nav2.yaml 和车型参数后面用
-# lattice_filepath 在 launch 里给出，文件由 scripts/mprim_to_lattice.py 从原来的 xjureso005.mprim 转换
-planner_server:
-  ros__parameters:
-    planner_plugins: ["GridBased"]
-    GridBased:
-      plugin: "xju_pnc::LatticePlanner"    # 就是 nav2_smac_planner::SmacPlannerLattice，另外补上路径里缺的点
-      allow_unknown: true
-      tolerance: 0.25
-      max_iterations: 1000000
-      max_on_approach_iterations: 1000
-      max_planning_time: 5.0
-      analytic_expansion_ratio: 3.5
-      analytic_expansion_max_length: 3.0
-      reverse_penalty: 5.0         # 对应 mprim 里倒车的代价倍数 5
-      non_straight_penalty: 2.0    # 对应 mprim 里转弯的代价倍数 2
-      change_penalty: 0.05
-      cost_penalty: 2.0
-      rotation_penalty: 5.0
-      retrospective_penalty: 0.015
-      lookup_table_size: 20.0
-      allow_reverse_expansion: true
-      cache_obstacle_heuristic: false
-      smooth_path: true
-
+# 局部规划：配合状态格子的纯跟踪，controller:=lattice。照着全局路线走，包括倒车的那几段
 controller_server:
   ros__parameters:
     # 到点以后要前后倒几把才能摆正，位置基本不变，所以把转过的角度也算作有进展
@@ -64,12 +40,3 @@ controller_server:
       # 倒车和前进的两段路径挨在一起。只在前面一小段路径里找最近点，才会按顺序走，不会跳到后面去
       # 必须比路径上相邻两点的间距大，否则 Nav2 1.3.14 的 controller_server 会崩溃，见 lattice_planner.cpp
       max_robot_pose_search_dist: 0.3
-
-# 膨胀半径要比车体外接圆（最大约 0.46 m）大，规划器才能先用代价排除大部分碰撞检查
-global_costmap:
-  global_costmap:
-    ros__parameters:
-      inflation_layer:
-        inflation_radius: 0.5
-      keep_out_layer:
-        inflation_radius: 0.5

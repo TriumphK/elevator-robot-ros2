@@ -15,6 +15,8 @@ def generate_launch_description():
 
     # param
     use_sim_time = DeclareLaunchArgument(name="use_sim_time", default_value="true")
+    controller = DeclareLaunchArgument(name="controller", default_value="teb", description="局部规划, xju_pnc/config/controllers 目录下的文件名")
+    planner = DeclareLaunchArgument(name="planner", default_value="navfn", description="全局规划, xju_pnc/config/planners 目录下的文件名")
     rviz = DeclareLaunchArgument(name="rviz", default_value="true")
     frontier_reso = DeclareLaunchArgument(name="frontier_reso", default_value="2.0", description="去过的边界点周围这么大范围内不再去, 单位 m")
 
@@ -36,6 +38,8 @@ def generate_launch_description():
         launch_arguments=[
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("localization", "none"),
+            ("controller", LaunchConfiguration("controller")),
+            ("planner", LaunchConfiguration("planner")),
             ("tasks", "false"),
             ("vehicle_params", os.path.join(explore_dir, "config", "explore.yaml")),
             ("rviz", LaunchConfiguration("rviz")),
@@ -52,6 +56,6 @@ def generate_launch_description():
         output="screen"
     )
 
-    ld = LaunchDescription([use_sim_time, rviz, frontier_reso, carto, navigation, explore])
+    ld = LaunchDescription([use_sim_time, controller, planner, rviz, frontier_reso, carto, navigation, explore])
 
     return ld

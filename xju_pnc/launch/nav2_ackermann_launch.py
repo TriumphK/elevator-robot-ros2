@@ -24,7 +24,8 @@ def generate_launch_description():
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("map", LaunchConfiguration("map")),
             ("vehicle_params", "ackermann.yaml"),
-            ("planner_params", "planner_lattice.yaml"),
+            ("planner", "lattice"),
+            ("controller", "lattice"),
             ("behavior_tree", "navigate_to_pose_lattice.xml"),
             ("rviz", LaunchConfiguration("rviz"))
         ]

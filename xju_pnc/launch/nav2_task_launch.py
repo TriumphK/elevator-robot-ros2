@@ -14,6 +14,8 @@ def generate_launch_description():
     use_sim_time = DeclareLaunchArgument(name="use_sim_time", default_value="true")
     localization = DeclareLaunchArgument(name="localization", default_value="2d", description="2d / 3d / none")
     map_yaml = DeclareLaunchArgument(name="map", default_value="simple.yaml", description="xju_slam/map 目录下的文件名, 或者完整路径")
+    controller = DeclareLaunchArgument(name="controller", default_value="teb", description="局部规划, xju_pnc/config/controllers 目录下的文件名")
+    planner = DeclareLaunchArgument(name="planner", default_value="navfn", description="全局规划, xju_pnc/config/planners 目录下的文件名")
     rviz = DeclareLaunchArgument(name="rviz", default_value="true")
 
     # 导航 + 状态机 + 禁行区 + 覆盖规划, 对应原来的 move_base_flex.launch
@@ -25,10 +27,12 @@ def generate_launch_description():
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("localization", LaunchConfiguration("localization")),
             ("map", LaunchConfiguration("map")),
+            ("controller", LaunchConfiguration("controller")),
+            ("planner", LaunchConfiguration("planner")),
             ("rviz", LaunchConfiguration("rviz"))
         ]
     )
 
-    ld = LaunchDescription([use_sim_time, localization, map_yaml, rviz, navigation])
+    ld = LaunchDescription([use_sim_time, localization, map_yaml, controller, planner, rviz, navigation])
 
     return ld

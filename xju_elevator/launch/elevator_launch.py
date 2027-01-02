@@ -27,6 +27,8 @@ def generate_launch_description():
     initial_floor = DeclareLaunchArgument(name="initial_floor", default_value="F1", description="启动时在哪一层")
     map_yaml = DeclareLaunchArgument(name="map", default_value="elevator_f1.yaml", description="启动时那一层的地图, xju_slam/map 目录下的文件名, 或者完整路径")
     tag = DeclareLaunchArgument(name="tag", default_value="true", description="是否识别楼层标签")
+    controller = DeclareLaunchArgument(name="controller", default_value="teb", description="在厅里走用的局部规划, xju_pnc/config/controllers 目录下的文件名")
+    planner = DeclareLaunchArgument(name="planner", default_value="navfn", description="全局规划, xju_pnc/config/planners 目录下的文件名")
     rviz = DeclareLaunchArgument(name="rviz", default_value="true")
 
     # 定位和导航。速度先发到 cmd_vel_smoothed, 由 sensor_guard_node 检查以后再给底盘
@@ -37,6 +39,8 @@ def generate_launch_description():
         launch_arguments=[
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("map", LaunchConfiguration("map")),
+            ("controller", LaunchConfiguration("controller")),
+            ("planner", LaunchConfiguration("planner")),
             ("vehicle_params", os.path.join(elevator_dir, "config", "elevator_nav.yaml")),
             ("cmd_vel_topic", "cmd_vel_smoothed"),
             ("tasks", "false"),
@@ -69,7 +73,7 @@ def generate_launch_description():
         output="screen"
     )
 
-    ld = LaunchDescription([use_sim_time, params_file, voice_file, voice, voice_dir, initial_floor, map_yaml, tag, rviz,
+    ld = LaunchDescription([use_sim_time, params_file, voice_file, voice, voice_dir, initial_floor, map_yaml, tag, controller, planner, rviz,
                             navigation, elevator_nodes, apriltag])
 
     return ld

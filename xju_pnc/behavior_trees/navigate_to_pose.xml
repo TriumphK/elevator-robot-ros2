@@ -2,16 +2,17 @@
     点到点导航的行为树：每秒重新规划一次全局路径，失败时清空代价地图再试
     和原来 move_base_flex 的设置一致：规划、跟踪各重试一次，恢复行为只清代价地图
     没有原地旋转，阿克曼车型也能用
-    用哪个控制器可以换：往话题 controller_selector 发控制器的名字，没有人发就用 FollowPath
+    局部规划、全局规划可以在运行中换：往话题 controller_selector、planner_selector 发名字，没有人发就用 FollowPath、GridBased
 -->
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
     <RecoveryNode number_of_retries="2" name="NavigateRecovery">
       <PipelineSequence name="NavigateWithReplanning">
         <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+        <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
         <RateController hz="1.0">
           <RecoveryNode number_of_retries="1" name="ComputePathToPose">
-            <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+            <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
             <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
           </RecoveryNode>
         </RateController>

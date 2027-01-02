@@ -1,0 +1,8 @@
+# 全局规划：NavFn，Dijkstra，planner:=navfn。代替原来的 global_planner/GlobalPlanner
+planner_server:
+  ros__parameters:
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true

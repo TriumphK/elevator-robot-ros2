@@ -25,7 +25,8 @@ def generate_launch_description():
             ("use_sim_time", LaunchConfiguration("use_sim_time")),
             ("localization", LaunchConfiguration("localization")),
             ("map", LaunchConfiguration("map")),
-            ("planner_params", "planner_lattice.yaml"),
+            ("planner", "lattice"),
+            ("controller", "lattice"),
             ("behavior_tree", "navigate_to_pose_lattice.xml"),
             ("rviz", LaunchConfiguration("rviz"))
         ]

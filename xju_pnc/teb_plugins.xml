@@ -1,0 +1,5 @@
+<library path="teb_plugins">
+  <class type="xju_pnc::TebController" base_class_type="nav2_core::Controller">
+    <description>和 teb_local_planner::TebLocalPlannerROS 一样，只是这一下算不出来时先停住，接着再算，不马上放弃这次导航</description>
+  </class>
+</library>

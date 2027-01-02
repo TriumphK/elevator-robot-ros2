@@ -1,0 +1,8 @@
+# 全局规划：NavFn，A*，planner:=navfn_astar。比 Dijkstra 快一倍，路线差不多
+planner_server:
+  ros__parameters:
+    GridBased:
+      plugin: "nav2_navfn_planner::NavfnPlanner"
+      tolerance: 0.5
+      use_astar: true
+      allow_unknown: true
