@@ -1,0 +1,6 @@
+# 全局代价地图的膨胀半径 0.36 → 0.50，局部的不动
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      inflation_layer:
+        inflation_radius: 0.5

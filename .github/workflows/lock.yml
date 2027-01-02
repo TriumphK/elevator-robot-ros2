@@ -1,0 +1,53 @@
+# 临时：不开 Gazebo，一步一步地跑，比较各种规划器和参数。只在 ci-planner 分支上，不合并到 main
+name: lock
+
+on:
+  push:
+    branches: [ci-planner]
+    paths: ["ci/lock/**", ".github/workflows/lock.yml"]
+
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    container:
+      image: ros:jazzy
+      options: --shm-size=2g
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: A, files: "A"}
+          - {name: A10, files: "A10"}
+          - {name: A10s60, files: "A10s60"}
+          - {name: C, files: "C"}
+          - {name: C10, files: "C10"}
+          - {name: C10b, files: "C10b"}
+          - {name: C10s40, files: "C10s40"}
+          - {name: C10i, files: "C10i"}
+          - {name: C_theta, files: "C,theta"}
+          - {name: C_smac2d, files: "C,smac2d"}
+          - {name: C_astar, files: "C,navfn_astar"}
+          - {name: C_infl50, files: "C,infl50"}
+          - {name: A_theta, files: "A,theta"}
+          - {name: mppi_tuned, files: "mppi_tuned"}
+          - {name: mppi, files: "navfn"}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/elevator-robot-ros2
+      - name: deps
+        run: |
+          apt-get update
+          for i in 1 2 3 4 5; do rosdep update --rosdistro jazzy && break; sleep 20; done
+          cd src/elevator-robot-ros2
+          rosdep install --from-paths ci/lock thirdparty xju_pnc xju_costmap_plugins xju_interfaces --ignore-src -r -y --rosdistro jazzy > /tmp/rosdep.log 2>&1 || tail -5 /tmp/rosdep.log
+      - name: build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF --packages-select xju_interfaces costmap_converter_msgs costmap_converter teb_msgs teb_local_planner xju_costmap_plugins xju_pnc lockstep
+      - name: run
+        run: bash src/elevator-robot-ros2/ci/lock/run.sh ${{ matrix.name }} ${{ matrix.files }}

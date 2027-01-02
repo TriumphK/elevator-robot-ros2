@@ -1,0 +1,7 @@
+# 代价地图里的障碍由 lockstep 直接写真值，只留膨胀层；也不要它自己起线程
+local_costmap:
+  local_costmap:
+    ros__parameters: {plugins: ["inflation_layer"], update_frequency: 0.0, publish_frequency: 0.0, robot_base_frame: base_link}
+global_costmap:
+  global_costmap:
+    ros__parameters: {plugins: ["inflation_layer"], update_frequency: 0.0, publish_frequency: 0.0, rolling_window: false, width: 68, height: 16, origin_x: 0.0, origin_y: 0.0, resolution: 0.05}
